@@ -69,3 +69,34 @@ test('bytes are counted in UTF-8', () => {
   expect(utf8Bytes('—')).toBe(3)
   expect(utf8Bytes('👑')).toBe(4)
 })
+
+// 0.6.1: everyone opens everyone's full sheet; only summary and advice stay with owners and admins.
+test('a member opens any sheet: webs, talent DNA, partners and areas of that person, without summary or advice', () => {
+  const team = syntheticTeam(18, false)
+  const files = portalFiles(syntheticProfile(team), team, syntheticTalent())
+  const page = files[0]?.content ?? ''
+  expect(page).toMatch(/const hasMember = k => !!team && k >= 0 && k < people\.length/)
+  expect(page).not.toMatch(/team\.admin && k >= 0/)
+  for (const piece of ['talentHtml(p) + memberBuddies(k) + memberAreas(p)', 'buddiesOf({ k, name: p.nombre, own: false', 'X100_AREAS.person(p.areas']) expect(page.includes(piece)).toBe(true)
+  // The archetypes' fixed texts travel once in the page; per person only { listo, par, top, puntajes }.
+  const arch = JSON.parse(page.match(/<script type="application\/json" id="arch">([\s\S]*?)<\/script>/)?.[1] ?? '{}')
+  expect(Object.values(arch).every(item => Array.isArray(item) && item.length === 10 && Array.isArray((item as unknown[])[8]))).toBe(true)
+  const data = files.slice(1).map(file => file.content).join('')
+  expect(data.includes('"talento":{"listo":true')).toBe(true)
+  expect(data.includes('"areas":{')).toBe(true)
+  expect(data.includes('Recomendación sintética')).toBe(false)
+  expect(data.includes('Resumen sintético')).toBe(false)
+  expect(data.includes('evidence')).toBe(false)
+  // The inline detail row is gone: a row opens the sheet.
+  expect(page.includes("tr.insertAdjacentHTML('afterend', detail(")).toBe(false)
+})
+
+test('the ranking starts at 10 rows with Mostrar más / todo / menos and no #team-web link', () => {
+  const team = syntheticTeam(18, true)
+  const page = portalFiles(syntheticProfile(team), team, null)[0]?.content ?? ''
+  expect(page).toMatch(/const STEP = 10/)
+  expect(page).not.toMatch(/limit = 50|limit \+ 50/)
+  for (const label of ['Mostrar más', 'Mostrar todo', 'Mostrar menos']) expect(page.includes(label)).toBe(true)
+  expect(page.includes('href="#team-web"')).toBe(false)
+  expect(page.includes('class="dcue"')).toBe(false)
+})

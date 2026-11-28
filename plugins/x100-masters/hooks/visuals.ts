@@ -532,7 +532,8 @@ const PORTAL_JS = String.raw`(() => {
   const LEVELS = J('levels') || []
   const levelNo = v => Math.max(1, Math.min(10, Math.floor(v / 10) + 1))
   const levelLabel = v => typeof v !== 'number' || !isFinite(v) ? '–' : 'Nivel ' + levelNo(v) + ' · ' + (LEVELS[levelNo(v) - 1] || '')
-  const hasMember = k => !!team && !!team.admin && k >= 0 && k < people.length
+  // 0.6.1: everyone opens everyone's full sheet (summary and advice stay admin-only: the server filters them).
+  const hasMember = k => !!team && k >= 0 && k < people.length
 
   // The filter registry (hierarchies: a parent matches when the person has it or any of its children).
   const optBy = {}
@@ -674,15 +675,6 @@ const PORTAL_JS = String.raw`(() => {
     })
     edges()
   }
-  const detail = (p, span) => {
-    const m = p.metricas || {}
-    const groups = CAT_IDS.map(c => {
-      const items = DIMS.filter(id => NAMES[id][1] === c && m[id])
-      if (items.length === 0) return ''
-      return '<div><h4>' + esc((CATS[c] || [c])[0]) + '</h4>' + items.map(id => { const n = m[id][0], r = m[id][1]; return '<div class="det-row"><span>' + esc(NAMES[id][0]) + '</span><span class="mini"><i class="r" style="width:' + ((r == null ? 0 : r) * 20) + '%"></i><i class="n" style="width:' + ((n == null ? 0 : n) * 20) + '%"></i></span><b>' + (n == null ? '–' : n) + '</b><b class="r">' + (r == null ? '–' : r) + '</b></div>' }).join('') + '</div>'
-    }).join('')
-    return '<tr class="det"><td colspan="' + span + '">' + (groups === '' ? '<span class="empty">Esta persona aún usa una versión que no envía el detalle.</span>' : '<div class="det-grid">' + groups + '</div>') + '</td></tr>'
-  }
   const nameCell = p => {
     const s = segOf(p)
     return '<td class="s1"><span class="nm" title="' + esc(p.nombre) + '">' + (s === 'none' ? '' : '<i class="seg" style="background:' + SEGC[s] + '" title="' + SEGN[s] + '"></i>') +
@@ -718,9 +710,7 @@ const PORTAL_JS = String.raw`(() => {
     $('#rank-body').querySelectorAll('tr.row').forEach(tr => tr.onclick = ev => {
       if (ev.target.closest && ev.target.closest('.info')) return
       const k = +tr.dataset.k
-      if (hasMember(k)) { location.hash = '#ranking/m-' + k; return }
-      const d = tr.nextElementSibling
-      if (d && d.classList.contains('det')) d.remove(); else tr.insertAdjacentHTML('afterend', detail(people[k], keys.length))
+      if (hasMember(k)) location.hash = '#ranking/m-' + k
     })
     const left = rows.length - limit
     // «Mostrar más» carries the animated double chevron (the old cue under the table); no link, no hash.
@@ -976,24 +966,25 @@ const PORTAL_JS = String.raw`(() => {
     GA.querySelectorAll('.switch button[data-gp]').forEach(b => b.onclick = () => { gpaint = b.dataset.gp; drawGauss() })
   }
 
-  // «Mi nivel»: who would be my ideal partner and my ideal master.
-  const drawBuddies = () => {
-    const root = document.getElementById('buddies')
-    if (!root || !team || !people.length) return
-    const mine = MINE.metricas || {}
-    const mineIds = Object.keys(mine).filter(id => NAMES[id])
-    const others = people.map((p, k) => ({ p, k })).filter(x => !x.p.yo && x.p.metricas)
-    if (mineIds.length === 0 || others.length === 0) return
+  // Ideal partner and ideal master of a subject: «Mi nivel» (MINE, the viewer) or any person of the team (their sheet).
+  // subject = { k: index in people (-1 for MINE), name, own, metricas: { id: [now, real] }, talento: { archetype: 0-100 } | null }.
+  // The subject is never its own candidate. Returns null when there is not enough data.
+  const buddiesOf = subject => {
+    if (!team || !people.length) return null
+    const mine = subject.metricas || {}
+    const others = people.map((p, k) => ({ p, k })).filter(x => (subject.k < 0 ? !x.p.yo : x.k !== subject.k) && x.p.metricas)
     const my = id => { const m = mine[id]; return m ? (m[1] == null ? m[0] : m[1]) : null }
     const their = (p, id) => { const m = p.metricas[id]; return m ? (m[1] == null ? m[0] : m[1]) : null }
-    const ids = mineIds.filter(id => my(id) !== null).sort((a, b) => my(a) - my(b))
-    if (ids.length < 3) return
+    const ids = Object.keys(mine).filter(id => NAMES[id] && my(id) !== null).sort((a, b) => my(a) - my(b))
+    if (ids.length < 3 || others.length === 0) return null
+    const first = String(subject.name || '').split(' ')[0]
+    const you = subject.own ? 'tú' : first, yours = subject.own ? 'tu ' : ''
     const link = (x, inner) => hasMember(x.k) ? '<a class="pp" href="#ranking/m-' + x.k + '">' + inner + '</a>' : '<div class="pp">' + inner + '</div>'
     const card = (x, tail) => {
       const a = leadArch(x.p) ? ARCH[leadArch(x.p)] : null
       return '<span class="pp-i">' + (a ? a[3] : '') + '</span><span class="pp-b"><b class="pp-n">' + esc(x.p.nombre) + '</b>' + (a ? '<small style="color:' + a[2] + '">' + esc(adnText(x.p)) + '</small>' : '') + '<span class="pp-r">' + esc(tail.reason) + '</span></span><span class="pp-s">' + tail.score + '</span>'
     }
-    // Ideal master: the highest real level on my weakest dimensions.
+    // Ideal master: the highest real level on the subject's weakest dimensions.
     const weak = ids.filter(id => others.some(x => their(x.p, id) !== null)).slice(0, 5)
     const masters = others.map(x => {
       const vals = weak.map(id => ({ id, v: their(x.p, id) })).filter(y => y.v !== null)
@@ -1002,10 +993,10 @@ const PORTAL_JS = String.raw`(() => {
       const wins = vals.filter(y => y.v > my(y.id)).sort((a, b) => (b.v - my(b.id)) - (a.v - my(a.id)))
       return wins.length === 0 ? null : { x, avg, wins }
     }).filter(Boolean).sort((a, b) => b.avg - a.avg || b.wins.length - a.wins.length).slice(0, 3)
-    const mBox = document.getElementById('bd-master')
-    mBox.innerHTML = masters.length === 0 ? '<p class="empty">Aún no hay alguien del equipo por encima de ti en tus dimensiones más bajas.</p>' : masters.map(m => link(m.x, card(m.x, { score: num1(m.avg), reason: 'Más alto que tú en ' + m.wins.slice(0, 3).map(y => NAMES[y.id][0] + ' (' + y.v + ' frente a tu ' + my(y.id) + ')').join(', ') + '.' }))).join('')
-    // Ideal partner: strong where I am weak, in the talent X-ray and in the dimensions.
-    const tm = MINE.talento || null
+    const master = masters.length === 0 ? '<p class="empty">Aún no hay alguien del equipo por encima de ' + (subject.own ? 'ti' : esc(first)) + ' en sus dimensiones más bajas.</p>' :
+      masters.map(m => link(m.x, card(m.x, { score: num1(m.avg), reason: 'Más alto que ' + you + ' en ' + m.wins.slice(0, 3).map(y => NAMES[y.id][0] + ' (' + y.v + ' frente a ' + yours + my(y.id) + ')').join(', ') + '.' }))).join('')
+    // Ideal partner: strong where the subject is weak, in the talent X-ray and in the dimensions.
+    const tm = subject.talento || null
     const mates = others.map(x => {
       let tf = null, topA = []
       const tp = x.p.talento && x.p.talento.listo ? x.p.talento.puntajes : null
@@ -1023,17 +1014,62 @@ const PORTAL_JS = String.raw`(() => {
       const score = tf === null ? mf : mf === null ? tf : .5 * tf + .5 * mf
       return { x, score, topA, gaps: gaps.sort((a, b) => b.g - a.g).slice(0, 2) }
     }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 5)
-    const tBox = document.getElementById('bd-mate')
-    tBox.innerHTML = mates.length === 0 ? '<p class="empty">Aún no hay datos suficientes del equipo para sugerirte un compañero.</p>' : mates.map(m => {
+    const mate = mates.length === 0 ? '<p class="empty">Aún no hay datos suficientes del equipo para sugerir un compañero.</p>' : mates.map(m => {
       const parts = []
-      if (m.topA.length) parts.push('Fuerte en ' + m.topA.join(' y ') + ', donde tu radiografía es baja')
-      if (m.gaps.length) parts.push((parts.length ? 'y te' : 'Te') + ' complementa en ' + m.gaps.map(y => NAMES[y.id][0]).join(' y '))
+      if (m.topA.length) parts.push('Fuerte en ' + m.topA.join(' y ') + ', donde ' + (subject.own ? 'tu' : 'su') + ' radiografía es baja')
+      if (m.gaps.length) parts.push((parts.length ? 'y ' : '') + (subject.own ? (parts.length ? 'te' : 'Te') : (parts.length ? 'le' : 'Le')) + ' complementa en ' + m.gaps.map(y => NAMES[y.id][0]).join(' y '))
       return link(m.x, card(m.x, { score: Math.round(m.score * 100), reason: parts.join(' ') + '.' }))
     }).join('')
+    return { mate, master }
+  }
+  // «Mi nivel»: my ideal partner and my ideal master.
+  const drawBuddies = () => {
+    const root = document.getElementById('buddies')
+    if (!root) return
+    const b = buddiesOf({ k: -1, name: '', own: true, metricas: MINE.metricas || {}, talento: MINE.talento || null })
+    if (!b) return
+    document.getElementById('bd-mate').innerHTML = b.mate
+    document.getElementById('bd-master').innerHTML = b.master
     root.hidden = false
   }
 
-  // Owners and admins: a member's full view, drawn here from the data the page already has (no extra files).
+  // A person's talent DNA, drawn from what the team sends ({ listo, par, top, puntajes }) and the archetypes' fixed
+  // texts. Nothing local travels: no evidence, no phrases. ARCH[id] = [name, alias, color, icon, talent, genius, kryptonite, gives, roles, xray].
+  const talentWebOf = t => {
+    const ids = Object.keys(ARCH), n = ids.length, w = 860, cx = 430, cy = 360, r = 230
+    const lead = t.top[0], tone = ARCH[lead] ? ARCH[lead][2] : '#84888E'
+    const at = (i, s) => { const a = (i / n) * Math.PI * 2 - Math.PI / 2; return [cx + Math.cos(a) * r * s, cy + Math.sin(a) * r * s] }
+    const pts = sh => sh.map((s, i) => at(i, s).map(x => x.toFixed(1)).join(',')).join(' ')
+    let g = [.2, .4, .6, .8, 1].map(s => '<polygon points="' + pts(ids.map(() => s)) + '" fill="none" stroke="' + (s === 1 ? '#3A3E43' : '#24272A') + '" stroke-width="' + (s === 1 ? 1 : .75) + '"' + (s === 1 ? ' stroke-dasharray="2 4"' : '') + '/>').join('')
+    g += ids.map((_, i) => '<line x1="' + cx + '" y1="' + cy + '" x2="' + at(i, 1)[0].toFixed(1) + '" y2="' + at(i, 1)[1].toFixed(1) + '" stroke="#24272A" stroke-width=".75"/>').join('')
+    const shares = ids.map(id => Math.max(.04, (t.puntajes[id] || 0) / 100))
+    g += '<polygon points="' + pts(shares) + '" fill="' + tone + '" fill-opacity=".14" stroke="' + tone + '" stroke-width="1.6" stroke-linejoin="round"/>'
+    ids.forEach((id, i) => {
+      const a = ARCH[id], top = t.top.slice(0, 2).indexOf(id) >= 0, [px, py] = at(i, shares[i]), [x, y] = at(i, 1.14)
+      const anchor = x < cx - 12 ? 'end' : x > cx + 12 ? 'start' : 'middle'
+      g += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (top ? 5 : 3) + '" fill="' + (top ? '#E9D25B' : a[2]) + '"/>'
+      g += '<g class="ax" data-tip="' + esc(a[0] + ' · ' + a[1] + ': ' + (t.puntajes[id] || 0) + NL + (a[9] || '')) + '"><text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="15" font-weight="' + (top ? 600 : 450) + '" fill="' + a[2] + '" fill-opacity="' + (top ? 1 : .82) + '" font-family="' + SANS + '">' + esc(a[0]) + '<tspan fill="#84888E" font-family="' + MONO + '" font-size="12"> ' + (t.puntajes[id] || 0) + '</tspan></text>' +
+        '<text x="' + x.toFixed(1) + '" y="' + (y + 17).toFixed(1) + '" text-anchor="' + anchor + '" font-size="11.5" fill="#84888E" font-family="' + SANS + '">' + esc(a[1]) + '</text></g>'
+    })
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' 720" role="img" aria-label="Spiderweb del ADN de talento"><rect width="' + w + '" height="720" fill="#0D0E11"/><rect x=".5" y=".5" width="' + (w - 1) + '" height="719" fill="none" stroke="#24272A"/>' + g + '</svg>'
+  }
+  const talentHtml = p => {
+    const t = p.talento
+    const head = '<h2 class="adn-title">ADN de talento de ' + esc(p.nombre) + info('Su radiografía de talento: sus dos ejes más altos. Informativo, no suma a su Claude Score. Solo viajan sus intensidades por arquetipo; nunca sus prompts ni su evidencia.') + '</h2>'
+    if (!t || !t.listo || !t.top || !t.top[0] || !ARCH[t.top[0]]) return '<section class="talent"><div class="adn"><div class="adn-head"><div>' + head + '<h3 class="adn-name" style="color:#84888E">En formación</h3></div></div><div class="adn-duo"><div><b>En formación</b><p>Su ADN aparece cuando tenga suficientes días de co-creación con Claude.</p></div></div></div></section>'
+    const a = ARCH[t.top[0]], b = ARCH[t.top[1]] || null
+    const name = t.par || (b ? a[1] + ' + ' + b[1] : a[1])
+    const low = Object.keys(ARCH).filter(id => typeof t.puntajes[id] === 'number').sort((x, y) => t.puntajes[x] - t.puntajes[y]).slice(0, 2).map(id => ARCH[id])
+    const roles = Array.from(new Set((a[8] || []).concat(b ? b[8] || [] : []))).slice(0, 4)
+    return '<section class="talent"><div class="adn"><div class="adn-head"><span class="adn-ic">' + a[3] + (b ? b[3] : '') + '</span><div>' + head +
+      '<h3 class="adn-name" style="color:' + a[2] + '">' + esc(name) + '<small>' + esc(a[0] + (b ? ' + ' + b[0] : '')) + '</small></h3></div></div>' +
+      '<div class="adn-duo"><div><b>Su superpoder' + info(esc(a[4] || '')) + '</b><p>' + esc(a[5] || '') + '</p></div><div class="kr"><b>Su kriptonita' + info('El lado de su fortaleza que más le puede costar.') + '</b><p>' + esc(a[6] || '') + '</p></div></div>' +
+      '<div class="viz">' + talentWebOf(t) + '</div>' +
+      '<div class="adn-grid">' + (low.length === 2 ? '<div><b>Su complemento ideal' + info('Sus ejes más bajos son ' + esc(low[0][0]) + ' y ' + esc(low[1][0]) + '. Alguien fuerte ahí completa su juego.') + '</b><p>Personas que ' + esc(low[0][7] || '') + ' y que ' + esc(low[1][7] || '') + '.</p></div>' : '') +
+      (roles.length ? '<div><b>Roles 2027 donde brillaría' + info('Roles emergentes según el Future of Jobs 2025 del WEF y LinkedIn.') + '</b><p>' + roles.map(esc).join(' · ') + '</p></div>' : '') + '</div></div></section>'
+  }
+
+  // A member's full view (0.6.1: everyone sees everyone's), drawn here from the data the page already has (no extra files).
   // Same Spiderweb Charts as the person's own: today in blue, the real level in dashed gold, the group's Master in mint.
   // The hover of each axis opens the floating card with the guide (same content as the person's own card).
   const HEADS = J('heads') || {}, TITLES = J('titles') || {}
@@ -1110,8 +1146,16 @@ const PORTAL_JS = String.raw`(() => {
       '<h2>' + (p.licencia === 'premium' ? '<i class="prem" data-tip="Licencia premium" aria-label="Licencia premium"></i>' : '') + esc(p.nombre) + '</h2>' +
       '<p class="sub msub">' + (real === null ? '' : '<span>Nivel real <b style="color:#E9D25B">' + real + '</b> <span class="lvs r">' + esc(levelLabel(real)) + '</span></span>') + '<span>Momento actual <b>' + p.puntaje + '</b> <span class="lvs">' + esc(levelLabel(p.puntaje)) + '</span></span><span>' + p.dias + ' días</span></p>' +
       (p.resumen ? '<p class="msum">' + esc(p.resumen) + '</p>' : '') +
-      CAT_IDS.map(c => { const tips = climb(p, c); return '<div class="cat in"><div class="viz">' + memberWeb(p, c) + '</div><aside>' + (tips.length ? '<h3>Cómo subir</h3><ul>' + tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') + '</aside></div>' }).join('') + '</section>'
+      CAT_IDS.map(c => { const tips = climb(p, c); return '<div class="cat in"><div class="viz">' + memberWeb(p, c) + '</div><aside>' + (tips.length ? '<h3>Cómo subir</h3><ul>' + tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') + '</aside></div>' }).join('') +
+      talentHtml(p) + memberBuddies(k) + memberAreas(p) + '</section>'
   }
+  const memberBuddies = k => {
+    const p = people[k], b = buddiesOf({ k, name: p.nombre, own: false, metricas: p.metricas || {}, talento: p.talento && p.talento.listo ? p.talento.puntajes : null })
+    if (!b) return ''
+    const first = esc(String(p.nombre || '').split(' ')[0])
+    return '<section class="buddies"><div class="bd"><h3>¿Quién sería el compañero ideal de ' + first + '?</h3><div>' + b.mate + '</div></div><div class="bd"><h3>¿Quién sería el maestro ideal de ' + first + '?</h3><div>' + b.master + '</div></div></section>'
+  }
+  const memberAreas = p => window.X100_AREAS ? window.X100_AREAS.person(p.areas || null, 'Áreas de negocio de ' + (p.nombre || ''), 'Dónde trabaja con Claude y dónde piensa como alguien de cada área, con todo su historial. La barra llena es «hace este trabajo»; la clara, «piensa como esta área». Solo viajan los puntajes: nunca sus frases ni su evidencia.') : ''
   const show = () => {
     hideTip()
     const paneRank = document.getElementById('pane-rank')
@@ -1176,7 +1220,7 @@ export const portalFiles = (profile: MastersProfile, team: Team | null = null, t
   const metricNames = json(Object.fromEntries(ALL_METRICS.map(metric => [metric.id, [metric.name, metric.category]])))
   const catNames = json(Object.fromEntries(CATEGORIES.map(category => [category, [CATEGORY_NAMES[category], CATEGORY_ABOUT[category]]])))
   const guideJson = json(Object.fromEntries(ALL_METRICS.map(metric => { const g = guideOf(metric.id); return [metric.id, [g.measure, g.how, g.examples]] })))
-  const archJson = json(Object.fromEntries(ARCHETYPES.map(item => [item.id, [item.name, item.alias, ARCHETYPE_COLOR[item.id], archetypeIcon(item.id, 18)]])))
+  const archJson = json(Object.fromEntries(ARCHETYPES.map(item => [item.id, [item.name, item.alias, ARCHETYPE_COLOR[item.id], archetypeIcon(item.id, 18), item.talent, item.genius, item.kryptonite, item.gives, item.roles, item.xray]])))
   const mineJson = json({ metricas: Object.fromEntries(profile.metrics.map(metric => [metric.id, [metric.level, metric.potential ?? metric.level]])), talento: talent !== null && talent.ready ? talent.scores : null })
   const sections = CATEGORIES.map(category => {
     const tips = improvements(profile, category)
@@ -1288,13 +1332,6 @@ th.s1,td.s1{position:sticky;left:var(--s0);z-index:3;width:var(--s1);min-width:v
 th.over{background:rgba(109,146,214,.12)}th.hl,td[data-hl]{background:rgba(109,146,214,.06)}
 th.tn{text-align:left}
 tbody tr.row{cursor:pointer}tbody tr.row:hover td{background:rgba(255,255,255,.025)}tbody tr.row:hover td.s0,tbody tr.row:hover td.s1{background:#14161A}
-tr.det td{white-space:normal;background:#111316;padding:18px 16px}
-.det-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px 28px}
-.det-grid h4{margin:0 0 8px;font:500 11px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
-.det-row{display:grid;grid-template-columns:1fr 70px 34px 34px;gap:8px;align-items:center;font-size:13px;color:var(--ink2);padding:3px 0}
-.det-row .mini{height:5px;border-radius:3px;background:var(--hair);position:relative;overflow:hidden}
-.det-row .mini i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}.det-row .mini i.r{background:var(--warm);opacity:.55}.det-row .mini i.n{background:var(--accent)}
-.det-row b{font:400 12px ${MONO};text-align:right;color:var(--ink)}.det-row b.r{color:var(--warm)}
 .info{position:relative;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;margin-left:6px;border:1px solid var(--hair2);border-radius:50%;font:italic 600 10px Georgia,serif;color:var(--ink3);cursor:help;vertical-align:middle;text-transform:none;letter-spacing:0}
 .info:hover,.info:focus{color:var(--ink);border-color:var(--ink3)}
 .talent{padding:72px 0 24px;border-top:1px solid var(--hair)}
