@@ -20,7 +20,7 @@ import {
 import { ARCHETYPE_CUTS, AREA_CUTS, CONSENSUS, DIM_CUTS, SUB_CUTS } from './baseline-table'
 import { PERSONAS, PERSONA_NOW, personaRates, personaTalent, personaText, personaUsage } from './baseline-personas'
 import { AREAS, AREA_CASES, AREA_PERSONAS, AREA_TOP_ANCHOR, SHAPE_CASES, SUB_CASES, areaSeniority, blendR1, scoreR1, shapeOf, subSeniority } from './baseline-areas-fixtures'
-import { ALL_METRICS, CATEGORIES, CODE_METRICS, TEXT_METRICS, TIERS, codeLevel } from './rubric'
+import { ALL_METRICS, CATEGORIES, CODE_METRICS, TEXT_METRICS, TIERS, codeLevel, levelName } from './rubric'
 import { buildProfile, codeValues, prune } from './score'
 import { addTalent, emptyTalent, talentProfile } from './talent-score'
 
@@ -73,9 +73,10 @@ test('E3: 41 dimensions, 4 categories, Nivel momentáneo and Nivel real of each 
     for (const category of CATEGORIES) expect(`${category}:${categorySeniorityOf(category, profile.categories[category] ?? 0).id}`).toBe(`${category}:${spec.id}`)
     expect(seniorityOf(profile.score).level).toBe(e1)
     expect(Math.abs(profile.score - (SENIORITY[e1]?.anchor ?? 0))).toBeLessThanOrEqual(5)
-    expect(profile.tier).toBe(SENIORITY[e1]?.name)
+    // 0.6.1: the tier names the score with the display scale (LEVELS); the seniority above still sets the band.
+    expect(profile.tier).toBe(levelName(profile.score))
     expect(realSeniorityOf(profile.potential?.score ?? 0).level).toBe(e1)
-    expect(profile.potential?.tier).toBe(SENIORITY[e1]?.name)
+    expect(profile.potential?.tier).toBe(levelName(profile.potential?.score ?? 0))
   })
 })
 

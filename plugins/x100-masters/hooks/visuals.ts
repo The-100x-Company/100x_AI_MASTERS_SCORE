@@ -2,7 +2,7 @@
 // Visual first: shapes, motion and headlines on screen; the dense detail lives in the hover cards.
 // Two webs per spider: today (the recent average) and the real level (what the person showed on good days).
 // 100x look: graphite paper, hairlines, one blue accent, warm gold for the real level, slow motion.
-import { ALL_METRICS, CATEGORIES, CATEGORY_ABOUT, CATEGORY_NAMES, TIERS } from './rubric'
+import { ALL_METRICS, CATEGORIES, CATEGORY_ABOUT, CATEGORY_NAMES, LEVELS, levelLabel } from './rubric'
 import { BASELINE } from './baseline'
 import { GUIDE } from './guide'
 import type { Category, MastersProfile, MetricResult, Team, TeamPerson } from '../types'
@@ -10,7 +10,7 @@ import { ARCHETYPES } from './talent'
 import { ARCHETYPE_COLOR, archetypeIcon } from './icons'
 import type { TalentProfile } from './talent-score'
 // areas: business-area bars and the team's consolidated view (hooks/areas-view.ts); the filter registers from register.tsx.
-import { AREAS_CSS, areasPortalFilter, areasSection, areasTeamSection } from './areas-view'
+import { areasAssets, areasPortalFilter, areasSection, areasTeamSection, clip, tipList } from './areas-view'
 import type { AreasPayload } from './areas'
 
 const PAPER = '#0D0E11'
@@ -45,14 +45,6 @@ export const baselineForPage = () => ({
   cats: Object.fromEntries(CATEGORIES.map(category => [category, categoryRings(category)])),
   segments: { top: BASELINE.segments.top, low: BASELINE.segments.low },
 })
-
-// Submissions made before 0.6 carry the old tier names; they map by position to the new scale.
-const OLD_TIERS = ['Inicial', 'Básico', 'Competente', 'Avanzado', 'Experto']
-export const tierName = (name: string | null | undefined) => {
-  if (name === null || name === undefined) return ''
-  const at = OLD_TIERS.indexOf(name)
-  return at < 0 ? name : TIERS[at] ?? name
-}
 
 export const TITLE = 'Tu Claude Score'
 export const BYLINE = 'by The 100x Co'
@@ -138,10 +130,14 @@ const card = (id: string, x: number, y: number, w: number, title: string, blocks
       at += 30
       parts.push(`<line x1="${x + 16}" y1="${at}" x2="${x + w - 16}" y2="${at}" stroke="${HAIR_2}" stroke-width=".75"/>`)
     } else if (block.kind === 'text') {
-      at += 6
-      for (const line of wrap(block.text, chars)) {
-        at += 19
-        parts.push(`<text x="${x + 16}" y="${at}" font-size="14" fill="${block.tone}" font-family="${SANS}">${esc(line)}</text>`)
+      // 0.6.1: no paragraphs in a hover: each line of a text is a bullet.
+      for (const item of block.text.split('\n')) {
+        at += 4
+        wrap(item, chars - 3).forEach((line, i) => {
+          at += 19
+          if (i === 0) parts.push(`<circle cx="${x + 20}" cy="${at - 5}" r="1.8" fill="${block.tone}"/>`)
+          parts.push(`<text x="${x + 30}" y="${at}" font-size="14" fill="${block.tone}" font-family="${SANS}">${esc(line)}</text>`)
+        })
       }
     } else if (block.kind === 'label') {
       at += 26
@@ -273,16 +269,17 @@ export const spider = (profile: MastersProfile, category: Category, width = 600,
       ...(mates?.master === null || mates?.master === undefined ? [] : ([{ kind: 'text', text: `Master del grupo: ${who(mates.master)}${mates.master_nivel === null || mates.master_nivel === undefined ? '' : ` · nivel ${lvl(mates.master_nivel)}`}`, tone: MINT }] as Block[])),
       { kind: 'text', text: guide.measure, tone: INK },
       { kind: 'label', text: 'Cómo hacerlo' },
-      { kind: 'bullets', items: guide.how, tone: INK_2 },
-      { kind: 'label', text: 'Ejemplos' },
-      { kind: 'bullets', items: guide.examples.map(example => `«${example}»`), tone: ACCENT },
+      { kind: 'bullets', items: guide.how.slice(0, 2), tone: INK_2 },
+      { kind: 'label', text: 'Ejemplo' },
+      { kind: 'bullets', items: guide.examples.slice(0, 1).map(example => `«${example}»`), tone: ACCENT },
     ]
     return card(`${category}-tip-${i}`, cardX, cardY, cardW, nameOf(metric.id), blocks)
   })
   const value = profile.categories[category]
   const realValue = profile.potential?.categories[category] ?? null
   const group = team?.categorias[category]
-  const listing = metrics.map(metric => `${nameOf(metric.id)} ${lvl(metric.level)}${hasReal ? ` · real ${lvl(metric.potential ?? metric.level)}` : ''}`)
+  const ranked = metrics.filter(metric => metric.level !== null).sort((a, b) => (b.level ?? 0) - (a.level ?? 0))
+  const listing = ranked.length < 2 ? [] : [`Más alta: ${nameOf(ranked[0]!.id)} ${lvl(ranked[0]!.level)}`, `Siguiente salto: ${nameOf(ranked[ranked.length - 1]!.id)} ${lvl(ranked[ranked.length - 1]!.level)}`]
   const summaryTip = card(`${category}-tip-all`, w - 20 - cardW, 64, cardW, CATEGORY_NAMES[category], [
     {
       kind: 'stats',
@@ -294,8 +291,7 @@ export const spider = (profile: MastersProfile, category: Category, width = 600,
     },
     ...(group?.master === null || group?.master === undefined ? [] : ([{ kind: 'text', text: `Master del grupo: ${who(group.master)}`, tone: MINT }] as Block[])),
     { kind: 'text', text: CATEGORY_ABOUT[category], tone: INK_2 },
-    { kind: 'label', text: 'Tus dimensiones (1 a 5)' },
-    { kind: 'bullets', items: listing, tone: INK },
+    ...(listing.length === 0 ? [] : ([{ kind: 'label', text: 'Tus dimensiones (1 a 5)' }, { kind: 'bullets', items: listing, tone: INK }] as Block[])),
   ])
   const h = Math.max(620, cardY + Math.max(...tips.map(tip => tip.h), summaryTip.h) + 16)
   const hover = [...metrics.map((_, i) => `svg:has(#${category}-ax-${i}:hover) #${category}-tip-${i}`), `svg:has(#${category}-score:hover) #${category}-tip-all`].join(',')
@@ -352,7 +348,7 @@ const ring = (category: Category, value: number | null, real: number | null, i: 
   const share = (value ?? 0) / 100
   const realShare = (real ?? 0) / 100
   const realArc = real === null ? '' : `<circle class="arc" cx="42" cy="42" r="${r + 5}" fill="none" stroke="${WARM}" stroke-width="1.2" stroke-dasharray="${f(2 * Math.PI * (r + 5))}" stroke-dashoffset="${f(2 * Math.PI * (r + 5))}" transform="rotate(-90 42 42)" style="--to:${f(2 * Math.PI * (r + 5) * (1 - realShare))}"/>`
-  return `<a class="ring" href="#cat-${category}" style="--d:${0.3 + i * 0.12}s"><svg viewBox="-2 -2 88 88" width="88" height="88"><circle cx="42" cy="42" r="${r}" fill="none" stroke="${HAIR}" stroke-width="1"/>${realArc}<circle class="arc" cx="42" cy="42" r="${r}" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round" transform="rotate(-90 42 42)" stroke-dasharray="${f(c)}" stroke-dashoffset="${f(c)}" style="--to:${f(c * (1 - share))}"/><text x="42" y="47" text-anchor="middle" font-size="17" fill="${INK}" font-family="${MONO}">${value ?? '—'}</text></svg><span>${esc(CATEGORY_NAMES[category])}</span><em class="bubble">${esc(CATEGORY_ABOUT[category])}${real === null ? '' : `<br><b style="color:${WARM};font-weight:500">Nivel real ${real}</b>`}<span class="tl">Cómo hacerlo</span><ul class="tb">${extra.how.map(text => `<li>${esc(text)}</li>`).join('')}</ul><span class="tl">Ejemplos</span><ul class="tb ex">${extra.examples.map(text => `<li>«${esc(text)}»</li>`).join('')}</ul></em></a>`
+  return `<a class="ring" href="#cat-${category}" style="--d:${0.3 + i * 0.12}s"><svg viewBox="-2 -2 88 88" width="88" height="88"><circle cx="42" cy="42" r="${r}" fill="none" stroke="${HAIR}" stroke-width="1"/>${realArc}<circle class="arc" cx="42" cy="42" r="${r}" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round" transform="rotate(-90 42 42)" stroke-dasharray="${f(c)}" stroke-dashoffset="${f(c)}" style="--to:${f(c * (1 - share))}"/><text x="42" y="47" text-anchor="middle" font-size="17" fill="${INK}" font-family="${MONO}">${value ?? '—'}</text></svg><span>${esc(CATEGORY_NAMES[category])}</span><em class="bubble"><ul class="tb">${[...CATEGORY_ABOUT[category].split('\n'), ...(real === null ? [] : [`Nivel real ${real}`]), ...extra.how.slice(0, 2)].map(text => `<li>${esc(text)}</li>`).join('')}${extra.examples.slice(0, 1).map(text => `<li class="ex">«${esc(text)}»</li>`).join('')}</ul></em></a>`
 }
 
 // ── Filters of the ranking ──────────────────────────────────────────────────────────────────────────────────────
@@ -370,6 +366,9 @@ export type PortalFilter = {
   measure?: boolean
   options: (team: Team) => FilterOption[]
   values: (person: TeamPerson) => Record<string, number>
+  // Optional: what «Medir por» reads when membership and measure differ (an archetype belongs to its top two, but
+  // every person has an intensity on all eleven). Flat ids; without it the measure reads `values`.
+  measureValues?: (person: TeamPerson) => Record<string, number>
 }
 export const PORTAL_FILTERS: PortalFilter[] = []
 // Adds a filter, or replaces the one with the same id. Order of registration = order in the bar.
@@ -384,7 +383,7 @@ registerPortalFilter({
   id: 'arquetipo',
   label: 'Arquetipo',
   all: 'Todos los arquetipos',
-  info: 'Filtra por los dos arquetipos del ADN de talento de cada persona. Como medida, ordena por la intensidad de ese arquetipo (0 a 100).',
+  info: 'Los dos arquetipos del ADN de cada persona\nComo medida: intensidad del arquetipo, de 0 a 100',
   measure: true,
   options: () => ARCHETYPES.map(item => ({ id: item.id, label: `${item.name} · ${item.alias}`, color: ARCHETYPE_COLOR[item.id] })),
   values: person => {
@@ -392,16 +391,49 @@ registerPortalFilter({
     if (t === null || t === undefined || !t.listo) return {}
     return Object.fromEntries(t.top.slice(0, 2).map(id => [id, t.puntajes[id] ?? 0]))
   },
+  measureValues: person => (person.talento?.listo === true ? { ...person.talento.puntajes } : {}),
 })
 // areas: «Áreas de negocio › subárea» (hooks/areas-view.ts does not import this file, so there is no cycle).
 registerPortalFilter(areasPortalFilter)
 
+// 0.6.1: categories and dimensions as a scope. Everyone has a value on them, so membership needs a rule: the real
+// level at or above the Senior ring of the baseline (the dotted ring of every Spiderweb). A category matches people
+// Senior or more in it or in any of its dimensions; a dimension, only in it. Not a measure: «Medir por» already has them.
+export const STRONG_FILTER: PortalFilter = {
+  id: 'fuerte',
+  label: 'Fuerte en',
+  all: 'Cualquier categoría o dimensión',
+  info: 'Nivel real Senior o más: el anillo Senior del Spiderweb\nCategoría: en ella o en alguna de sus dimensiones\nDimensión: solo en ella',
+  options: () => CATEGORIES.map(category => ({ id: category, label: CATEGORY_NAMES[category], children: ALL_METRICS.filter(metric => metric.category === category).map(metric => ({ id: `${category}/${metric.id}`, label: metric.name })) })),
+  values: person => {
+    const out: Record<string, number> = {}
+    for (const category of CATEGORIES) {
+      const value = person.potencial?.categorias?.[category] ?? person.categorias[category] ?? null
+      const senior = categoryRings(category)?.[1]
+      if (value !== null && senior !== undefined && value >= senior) out[category] = value
+    }
+    for (const metric of ALL_METRICS) {
+      const pair = person.metricas?.[metric.id]
+      const level = pair === undefined ? null : (pair[1] ?? pair[0])
+      const senior = dimensionRings(metric.id)?.[1]
+      if (level !== null && senior !== undefined && level >= senior) out[`${metric.category}/${metric.id}`] = Math.round(level * 20)
+    }
+    return out
+  },
+}
+registerPortalFilter(STRONG_FILTER)
+
 // What travels with each person to the page. Advice and summary only for owners and admins (the member's view).
 const slim = (person: TeamPerson, admin: boolean) => {
-  const { recomendaciones, resumen, ...base } = person
-  const rest = { ...base, nivel: tierName(base.nivel), ...(base.potencial === null || base.potencial === undefined ? {} : { potencial: { ...base.potencial, ...(base.potencial.nivel === undefined ? {} : { nivel: tierName(base.potencial.nivel) }) } }) }
+  // The level's name is drawn on the page from the number (LEVELS); the stored names (three generations) do not travel.
+  const { recomendaciones, resumen, nivel, ...base } = person
+  const { nivel: realNivel, ...potencial } = base.potencial ?? {}
+  void nivel, realNivel
+  const rest = { ...base, potencial: base.potencial === null || base.potencial === undefined ? null : potencial }
   const fx = Object.fromEntries(PORTAL_FILTERS.map(filter => [filter.id, filter.values(person)]).filter(([, v]) => Object.keys(v as object).length > 0))
-  return admin ? { ...rest, recomendaciones, resumen, fx } : { ...rest, fx }
+  const mx = Object.fromEntries(PORTAL_FILTERS.filter(filter => filter.measureValues !== undefined).map(filter => [filter.id, filter.measureValues?.(person) ?? {}]).filter(([, v]) => Object.keys(v as object).length > 0))
+  const extra = Object.keys(mx).length > 0 ? { fx, mx } : { fx }
+  return admin ? { ...rest, recomendaciones, resumen, ...extra } : { ...rest, ...extra }
 }
 
 // Bytes of a string in UTF-8: the host's write limit counts bytes, not characters.
@@ -510,9 +542,11 @@ const PORTAL_JS = String.raw`(() => {
   let gxHtml = null
   const tipHtml = t => {
     if (t.dataset && t.dataset.gx !== undefined && gxHtml) return gxHtml(t)
-    if (t.dataset && t.dataset.tip !== undefined) return esc(t.dataset.tip).split(NL).join('<br>')
+    if (t.dataset && t.dataset.tip !== undefined) return bullets(t.dataset.tip)
     const em = t.querySelector('em'); return em ? em.innerHTML : ''
   }
+  // 0.6.1: one line of a hover = one bullet; a single line stays a plain label.
+  function bullets(text) { const ls = String(text || '').split(NL).filter(l => l.trim() !== ''); return ls.length < 2 ? esc(ls[0] || '') : '<ul class="tb">' + ls.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' }
   const tipTarget = e => e.target && e.target.closest ? e.target.closest('.info,.ring,[data-tip],[data-gx]') : null
   document.addEventListener('mouseover', e => { const t = tipTarget(e); if (t) { const h = tipHtml(t); if (h) placeTip(h, t) } })
   document.addEventListener('mouseout', e => { const t = tipTarget(e); if (t && !(e.relatedTarget && t.contains(e.relatedTarget))) hideTip() })
@@ -533,7 +567,12 @@ const PORTAL_JS = String.raw`(() => {
   const dataLost = !!team && (!!window.__x100x || people.length < (team.n || 0))
   const realOf = p => (p.potencial && typeof p.potencial.puntaje === 'number') ? p.potencial.puntaje : null
   const num1 = v => v === null || v === undefined ? '–' : (Math.round(v * 10) / 10).toString()
-  const hasMember = k => !!team && !!team.admin && k >= 0 && k < people.length
+  // 0.6.1 display levels, always from the number (never from a stored name): «Nivel 7 · AI Master nivel 1».
+  const LEVELS = J('levels') || []
+  const levelNo = v => Math.max(1, Math.min(10, Math.floor(v / 10) + 1))
+  const levelLabel = v => typeof v !== 'number' || !isFinite(v) ? '–' : 'Nivel ' + levelNo(v) + ' · ' + (LEVELS[levelNo(v) - 1] || '')
+  // 0.6.1: everyone opens everyone's full sheet (summary and advice stay admin-only: the server filters them).
+  const hasMember = k => !!team && k >= 0 && k < people.length
 
   // The filter registry (hierarchies: a parent matches when the person has it or any of its children).
   const optBy = {}
@@ -549,7 +588,9 @@ const PORTAL_JS = String.raw`(() => {
   const passesFx = p => { for (const fid in pick) { if (pick[fid] && fxv(p, fid, optBy[fid][pick[fid]]) === null) return false } return true }
   const indent = d => d > 0 ? '   '.repeat(d) + '› ' : ''
 
-  let by = 'real', measure = 'total', seg = 'all', limit = 50
+  // The ranking shows STEP rows at first; «Mostrar más» adds STEP, «Mostrar todo» shows the rest, «Mostrar menos» goes back.
+  const STEP = 10
+  let by = 'real', measure = 'total', seg = 'all', limit = STEP
   const sort = { key: null, dir: -1 }
   const filters = {}
   const openF = new Set()
@@ -560,7 +601,8 @@ const PORTAL_JS = String.raw`(() => {
   const isCat = () => measure.indexOf('cat:') === 0
   const isFx = () => measure.indexOf('fx:') === 0
   const fxParts = m => { const rest = m.slice(3), i = rest.indexOf(':'); return [rest.slice(0, i), rest.slice(i + 1)] }
-  const fxMeasure = p => { const [fid, oid] = fxParts(measure); return fxv(p, fid, optBy[fid] && optBy[fid][oid]) }
+  const fxMeasureOf = (p, fid, o) => { const m = p.mx && p.mx[fid]; if (m && o && typeof m[o.id] === 'number') return m[o.id]; return fxv(p, fid, o) }
+  const fxMeasure = p => { const [fid, oid] = fxParts(measure); return fxMeasureOf(p, fid, optBy[fid] && optBy[fid][oid]) }
   const mval = p => measure === 'total' ? totalVal(p) : isCat() ? catVal(p, measure.slice(4)) : isFx() ? fxMeasure(p) : metricVal(p, measure.slice(4))
   const measureHi = () => isDim() ? 5 : 100
   const measureName = () => {
@@ -583,12 +625,17 @@ const PORTAL_JS = String.raw`(() => {
 
   // Bubbles.
   const info = html => '<i class="info" tabindex="0">i<em>' + html + '</em></i>'
+  // A text bubble: each line (\n) is a bullet.
+  const infoT = text => info('<ul class="tb">' + String(text || '').split(NL).filter(l => l.trim() !== '').map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>')
   const list = (items, cls) => '<ul class="tb ' + (cls || '') + '">' + items.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>'
-  const guideInfo = id => { const g = GUIDE[id]; return g ? esc(g[0]) + '<span class="tl">Cómo hacerlo</span>' + list(g[1]) + '<span class="tl">Ejemplos</span>' + list(g[2].map(t => '«' + t + '»'), 'ex') : '' }
+  // A dimension: what it measures, two first steps, one prompt.
+  const guideList = g => '<ul class="tb"><li>' + esc(g[0]) + '</li>' + g[1].slice(0, 2).map(t => '<li>' + esc(t) + '</li>').join('') + g[2].slice(0, 1).map(t => '<li class="ex">«' + esc(t) + '»</li>').join('') + '</ul>'
+  const guideInfo = id => { const g = GUIDE[id]; return g ? guideList(g) : '' }
   const catInfo = c => {
     const ids = DIMS.filter(id => NAMES[id][1] === c)
-    return esc((CATS[c] || [c, ''])[0] + ': ' + (CATS[c] || ['', ''])[1]) + '<span class="tl">Cómo hacerlo</span>' + list(ids.map(id => NAMES[id][0] + ': ' + ((GUIDE[id] || [0, ['']])[1][0] || ''))) +
-      '<span class="tl">Ejemplos</span>' + list(ids.slice(0, 3).map(id => '«' + ((GUIDE[id] || [0, 0, ['']])[2][0] || '') + '»'), 'ex')
+    const about = String((CATS[c] || ['', ''])[1] || '').split(NL)
+    return '<ul class="tb">' + about.map(t => '<li>' + esc(t) + '</li>').join('') + ids.slice(0, 2).map(id => '<li>' + esc(NAMES[id][0]) + ': ' + esc((GUIDE[id] || [0, ['']])[1][0] || '') + '</li>').join('') +
+      ids.slice(0, 1).map(id => '<li class="ex">«' + esc((GUIDE[id] || [0, 0, ['']])[2][0] || '') + '»</li>').join('') + '</ul>'
   }
   // The card of an axis in a member's light chart: same content as the person's own card.
   gxHtml = t => {
@@ -596,7 +643,7 @@ const PORTAL_JS = String.raw`(() => {
     const st = (l, x, c) => x ? '<span class="st"><small>' + l + '</small><b' + (c ? ' style="color:' + c + '"' : '') + '>' + esc(x) + '</b></span>' : ''
     return '<b class="tt">' + esc(NAMES[id] ? NAMES[id][0] : id) + '</b><span class="sts">' + st('Su puntaje', v[0]) + st('Nivel real', v[1], '#E9D25B') + st('Media equipo', v[2]) + '</span>' +
       (v[3] ? '<span class="mst">Master del grupo: ' + esc(v[3]) + (v[4] ? ' · nivel ' + esc(v[4]) : '') + '</span>' : '') +
-      (g ? '<span class="gm">' + esc(g[0]) + '</span><span class="tl">Cómo hacerlo</span>' + list(g[1]) + '<span class="tl">Ejemplos</span>' + list(g[2].map(x => '«' + x + '»'), 'ex') : '')
+      (g ? guideList(g) : '')
   }
 
   // Columns: # and Persona fixed; Nivel real, Nivel momentáneo and ADN first.
@@ -606,25 +653,25 @@ const PORTAL_JS = String.raw`(() => {
   const fmtTok = n => n === null ? '–' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n)
   const adnText = p => { const t = p.talento; if (!t || !t.listo || !t.top || !t.top[0]) return ''; return t.par || t.top.map(id => (ARCH[id] || [id])[0]).join(' + ') }
   const leadArch = p => { const t = p.talento; return t && t.listo && t.top && t.top[0] ? t.top[0] : null }
-  const barCell = (v, cls) => '<td><span class="bar ' + cls + '"><i data-w="' + (v == null ? 0 : v) + '"></i></span><span class="n">' + (v == null ? '–' : v) + '</span></td>'
+  const barCell = (v, cls) => '<td><span class="bar ' + cls + '"><i data-w="' + (v == null ? 0 : v) + '"></i></span><span class="n">' + (v == null ? '–' : v) + '</span>' + (v == null ? '' : '<span class="lvn ' + cls + '">' + esc(levelLabel(v)) + '</span>') + '</td>'
   const numCell = v => '<td class="n">' + (v == null ? '–' : num1(v)) + '</td>'
   const cols = [
     { key: 'pos', label: '#', num: true, fixed: true, get: p => rankOf.get(p) },
     { key: 'nombre', label: 'Persona', fixed: true, get: p => p.nombre || '' },
-    { key: 'real', label: 'Nivel real', num: true, def: true, group: 'Base', info: 'El nivel más alto que la persona alcanzó al menos 4 veces en 45 días, 2 de ellas en 10 días seguidos. Se queda 120 días.', get: p => realOf(p), cell: p => barCell(realOf(p), 'real') },
-    { key: 'now', label: 'Nivel momentáneo', num: true, def: true, group: 'Base', info: 'Promedio de sus últimos 10 días de trabajo.', get: p => p.puntaje, cell: p => barCell(p.puntaje, 'now') },
-    { key: 'adn', label: 'ADN', def: true, group: 'Base', info: 'Su arquetipo de talento principal y el nombre del par que forma con el segundo. Aparece cuando su radiografía ya está lista.', get: p => adnText(p),
+    { key: 'real', label: 'Nivel real', num: true, def: true, group: 'Base', info: 'Su nivel más alto, repetido 4 veces en 45 días\n2 de esas veces en 10 días seguidos\nSe queda 120 días', get: p => realOf(p), cell: p => barCell(realOf(p), 'real') },
+    { key: 'now', label: 'Nivel momentáneo', num: true, def: true, group: 'Base', info: 'Promedio de sus últimos 10 días de trabajo\nSube y baja con lo que hace cada día', get: p => p.puntaje, cell: p => barCell(p.puntaje, 'now') },
+    { key: 'adn', label: 'ADN', def: true, group: 'Base', info: 'Su arquetipo principal y el par que forma con el segundo\nAparece cuando su radiografía está lista', get: p => adnText(p),
       cell: p => { const a = leadArch(p) ? ARCH[leadArch(p)] : null; return a ? '<td class="adn-c"><span class="adn-i">' + a[3] + '</span><span class="adn-t">' + esc(adnText(p)) + '</span></td>' : '<td class="adn-c dash">—</td>' } },
   ]
   CAT_IDS.forEach(c => cols.push({ key: 'cat:' + c, label: CAT_SHORT[c], num: true, def: true, group: 'Categorías', infoHtml: catInfo(c), get: p => catVal(p, c), cell: p => numCell(catVal(p, c)) }))
-  cols.push({ key: 'dias', label: 'Días', num: true, def: true, group: 'Base', info: 'Días de trabajo detrás de su nivel momentáneo.', get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
-  if (hasCons) cols.push({ key: 'consumo', label: 'Consumo', num: true, group: 'Base', info: 'Tokens (entrada + salida) que el propio mod gastó evaluando a esta persona, últimos 30 días. Sirve para vigilar costo. Solo lo ven owners y admins.', get: p => tok(p),
+  cols.push({ key: 'dias', label: 'Días', num: true, def: true, group: 'Base', info: 'Días de trabajo detrás de su nivel momentáneo\nMás días: dato más firme', get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
+  if (hasCons) cols.push({ key: 'consumo', label: 'Consumo', num: true, group: 'Base', info: 'Tokens que el mod gastó al evaluarla, últimos 30 días\nEntrada + salida, para vigilar costo\nSolo lo ven owners y admins', get: p => tok(p),
     cell: p => { const c = p.consumo; return c ? '<td class="n" data-tip="' + esc('Entrada ' + nf.format(c.entrada || 0) + NL + 'Salida ' + nf.format(c.salida || 0) + NL + 'Caché leída ' + nf.format(c.cache_leida || 0) + NL + 'Caché escrita ' + nf.format(c.cache_escrita || 0) + NL + 'Llamadas ' + nf.format(c.llamadas || 0) + NL + 'Últimos ' + (c.dias || 30) + ' días') + '">' + fmtTok(tok(p)) + '</td>' : '<td class="n">–</td>' } })
   DIMS.forEach(id => cols.push({ key: 'dim:' + id, label: NAMES[id][0], num: true, group: 'Dimensiones · ' + (CATS[NAMES[id][1]] || [NAMES[id][1]])[0], infoHtml: guideInfo(id), get: p => metricVal(p, id), cell: p => numCell(metricVal(p, id)) }))
   // Every top-level option of a measurable filter is also a hidden column (Áreas de negocio, arquetipos).
   FILTERS.filter(F => F.measure).forEach(F => F.options.forEach(o => {
     const key = 'fx:' + F.id + ':' + o.id
-    cols.push({ key, label: o.label.split(' · ')[0], num: true, group: F.label, info: F.label + ' › ' + o.label, get: p => fxv(p, F.id, o), cell: p => numCell(fxv(p, F.id, o)) })
+    cols.push({ key, label: o.label.split(' · ')[0], num: true, group: F.label, info: F.label + ' › ' + o.label + NL + 'De 0 a 100', get: p => fxMeasureOf(p, F.id, o), cell: p => numCell(fxMeasureOf(p, F.id, o)) })
   }))
   const colBy = Object.fromEntries(cols.map(c => [c.key, c]))
   let order = cols.map(c => c.key)
@@ -650,7 +697,7 @@ const PORTAL_JS = String.raw`(() => {
     $('#rank-head').innerHTML = '<tr>' + keys.map(k => {
       const c = colBy[k], f = filters[k] || '', open = openF.has(k) || f !== ''
       const cls = (k === 'pos' ? 's0 ' : k === 'nombre' ? 's1 ' : '') + (k === measure ? 'hl ' : '') + (c.num ? 'tn' : '')
-      const infoMark = c.infoHtml ? info(c.infoHtml) : c.info ? info(esc(c.info)) : ''
+      const infoMark = c.infoHtml ? info(c.infoHtml) : c.info ? infoT(c.info) : ''
       return '<th class="' + cls + '" data-k="' + esc(k) + '"><div class="th-in"><span class="th-lab" data-k="' + esc(k) + '"' + (c.fixed ? '' : ' draggable="true"') + '>' + esc(c.label) + arrow(k) + '</span>' + infoMark +
         (k === 'pos' ? '' : '<button class="th-f' + (f !== '' ? ' on' : '') + '" data-k="' + esc(k) + '" aria-label="Filtrar ' + esc(c.label) + '">' + funnel + '</button>') + '</div>' +
         (open && k !== 'pos' ? '<input class="fi" data-k="' + esc(k) + '" value="' + esc(f) + '" placeholder="' + (c.num ? 'mín.' : 'contiene') + '" aria-label="Filtro de ' + esc(c.label) + '">' : '') + '</th>'
@@ -658,10 +705,10 @@ const PORTAL_JS = String.raw`(() => {
     const head = $('#rank-head')
     head.querySelectorAll('.th-lab').forEach(el => el.onclick = () => {
       const k = el.dataset.k; if (sort.key === k) sort.dir = -sort.dir; else { sort.key = k; sort.dir = colBy[k].num && k !== 'pos' ? -1 : 1 }
-      limit = 50; drawHead(); drawBody()
+      limit = STEP; drawHead(); drawBody()
     })
-    head.querySelectorAll('.th-f').forEach(el => el.onclick = () => { const k = el.dataset.k; if (openF.has(k) || (filters[k] || '') !== '') { openF.delete(k); delete filters[k] } else openF.add(k); limit = 50; drawHead(); drawScoped() })
-    head.querySelectorAll('.fi').forEach(el => { el.oninput = () => { filters[el.dataset.k] = el.value; limit = 50; drawScoped() }; el.onclick = e => e.stopPropagation() })
+    head.querySelectorAll('.th-f').forEach(el => el.onclick = () => { const k = el.dataset.k; if (openF.has(k) || (filters[k] || '') !== '') { openF.delete(k); delete filters[k] } else openF.add(k); limit = STEP; drawHead(); drawScoped() })
+    head.querySelectorAll('.fi').forEach(el => { el.oninput = () => { filters[el.dataset.k] = el.value; limit = STEP; drawScoped() }; el.onclick = e => e.stopPropagation() })
     // Drag a header to move its column.
     let drag = null
     head.querySelectorAll('.th-lab[draggable]').forEach(el => el.ondragstart = e => { drag = el.dataset.k; try { e.dataTransfer.setData('text/plain', drag); e.dataTransfer.effectAllowed = 'move' } catch (x) {} })
@@ -672,15 +719,6 @@ const PORTAL_JS = String.raw`(() => {
       th.ondrop = e => { e.preventDefault(); th.classList.remove('over'); if (!drag || drag === k || colBy[k].fixed) return; const from = order.indexOf(drag), to = order.indexOf(k); order.splice(from, 1); order.splice(to, 0, drag); drag = null; drawHead(); drawBody() }
     })
     edges()
-  }
-  const detail = (p, span) => {
-    const m = p.metricas || {}
-    const groups = CAT_IDS.map(c => {
-      const items = DIMS.filter(id => NAMES[id][1] === c && m[id])
-      if (items.length === 0) return ''
-      return '<div><h4>' + esc((CATS[c] || [c])[0]) + '</h4>' + items.map(id => { const n = m[id][0], r = m[id][1]; return '<div class="det-row"><span>' + esc(NAMES[id][0]) + '</span><span class="mini"><i class="r" style="width:' + ((r == null ? 0 : r) * 20) + '%"></i><i class="n" style="width:' + ((n == null ? 0 : n) * 20) + '%"></i></span><b>' + (n == null ? '–' : n) + '</b><b class="r">' + (r == null ? '–' : r) + '</b></div>' }).join('') + '</div>'
-    }).join('')
-    return '<tr class="det"><td colspan="' + span + '">' + (groups === '' ? '<span class="empty">Esta persona aún usa una versión que no envía el detalle.</span>' : '<div class="det-grid">' + groups + '</div>') + '</td></tr>'
   }
   const nameCell = p => {
     const s = segOf(p)
@@ -717,15 +755,21 @@ const PORTAL_JS = String.raw`(() => {
     $('#rank-body').querySelectorAll('tr.row').forEach(tr => tr.onclick = ev => {
       if (ev.target.closest && ev.target.closest('.info')) return
       const k = +tr.dataset.k
-      if (hasMember(k)) { location.hash = '#ranking/m-' + k; return }
-      const d = tr.nextElementSibling
-      if (d && d.classList.contains('det')) d.remove(); else tr.insertAdjacentHTML('afterend', detail(people[k], keys.length))
+      if (hasMember(k)) location.hash = '#ranking/m-' + k
     })
     const left = rows.length - limit
+    // «Mostrar más» carries the animated double chevron (the old cue under the table); no link, no hash.
+    const cueIcon = '<svg class="cue-ic" viewBox="0 0 28 34" width="20" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l8 8 8-8"/><path d="M6 18l8 8 8-8"/></svg>'
     moreBox.innerHTML = left > 0 ?
-      '<button class="more-b" data-m="50">' + chevD('M6 9l6 6 6-6') + '<span>Mostrar más</span></button>' +
-      '<button class="more-b" data-m="all">' + chevD('M6 6l6 6 6-6M6 13l6 6 6-6') + '<span>Mostrar todo</span></button>' : ''
-    moreBox.querySelectorAll('.more-b').forEach(b => b.onclick = () => { limit = b.dataset.m === 'all' ? 1e9 : limit + 50; drawBody() })
+      '<button type="button" class="more-b" data-m="more">' + cueIcon + '<span>Mostrar más</span></button>' +
+      '<button type="button" class="more-b" data-m="all">' + chevD('M6 6l6 6 6-6M6 18h12') + '<span>Mostrar todo</span></button>' :
+      rows.length > STEP ? '<button type="button" class="more-b less" data-m="less">' + chevD('M6 15l6-6 6 6') + '<span>Mostrar menos</span></button>' : ''
+    moreBox.querySelectorAll('.more-b').forEach(b => b.onclick = () => {
+      const m = b.dataset.m
+      limit = m === 'all' ? rows.length : m === 'less' ? STEP : limit + STEP
+      drawBody()
+      if (m === 'less') moreBox.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
+    })
     box.classList.remove('shown')
     requestAnimationFrame(() => requestAnimationFrame(() => { box.classList.add('shown'); box.querySelectorAll('.bar i').forEach(b => b.style.transform = 'scaleX(' + (b.dataset.w / 100) + ')') }))
     edges()
@@ -760,12 +804,13 @@ const PORTAL_JS = String.raw`(() => {
   const buildFilters = () => {
     const host = $('#f-x'); if (!host) return
     host.innerHTML = FILTERS.map(F => '<span class="fx"><select class="f-sel" data-f="' + esc(F.id) + '" aria-label="' + esc(F.label) + '"><option value="">' + esc(F.all) + '</option>' +
-      flat(F).map(o => '<option value="' + esc(o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</select>' + (F.info ? info(esc(F.info)) : '') + '</span>').join('')
-    host.querySelectorAll('.f-sel').forEach(s => s.onchange = () => { pick[s.dataset.f] = s.value; limit = 50; drawScoped() })
+      flat(F).map(o => '<option value="' + esc(o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</select>' + (F.info ? infoT(F.info) : '') + '</span>').join('')
+    host.querySelectorAll('.f-sel').forEach(s => s.onchange = () => { pick[s.dataset.f] = s.value; limit = STEP; drawScoped() })
   }
   const measureInfo = () => {
     const el = $('#f-info em'); if (!el) return
-    el.innerHTML = measure === 'total' ? 'Puntaje total: el promedio ponderado de las cuatro categorías.' : isCat() ? catInfo(measure.slice(4)) : isFx() ? esc(measureName() + ': intensidad de 0 a 100.') : guideInfo(measure.slice(4))
+    const ul = t => '<ul class="tb">' + t.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>'
+    el.innerHTML = measure === 'total' ? ul(['Puntaje total', 'Promedio ponderado de las 4 categorías']) : isCat() ? catInfo(measure.slice(4)) : isFx() ? ul([measureName(), 'Intensidad de 0 a 100']) : guideInfo(measure.slice(4))
   }
   const syncBar = () => {
     sel.value = measure
@@ -774,12 +819,22 @@ const PORTAL_JS = String.raw`(() => {
     document.querySelectorAll('#f-x .f-sel').forEach(s => { s.value = pick[s.dataset.f] || ''; s.classList.toggle('on', !!s.value) })
     measureInfo()
   }
-  function drawScoped() { drawBody(); drawTeamWeb(); drawGauss() }
+  // The team's business areas follow the same scope; the open / closed state of each area survives the redraw.
+  function drawAreasTeam() {
+    const el = document.getElementById('areas-team')
+    if (!el || !window.X100_AREAS || !team || !people.length) return
+    const closed = new Set(Array.from(el.querySelectorAll('details.ar-row:not([open])')).map(d => d.dataset.area))
+    const r = window.X100_AREAS.team(people.filter(inScope))
+    el.innerHTML = r.html
+    el.classList.toggle('calc', r.calc); el.classList.add('in')
+    el.querySelectorAll('details.ar-row').forEach(d => { if (closed.has(d.dataset.area)) d.open = false })
+  }
+  function drawScoped() { drawBody(); drawTeamWeb(); drawGauss(); drawAreasTeam() }
   function redraw() { refresh(); syncBar(); drawHead(); drawScoped() }
   if (team && sel) {
     buildMeasure(); buildFilters(); syncBar()
-    sel.onchange = () => { measure = sel.value; sort.key = null; limit = 50; redraw() }
-    document.querySelectorAll('#f-seg button').forEach(b => b.onclick = () => { seg = b.dataset.s; limit = 50; redraw() })
+    sel.onchange = () => { measure = sel.value; sort.key = null; limit = STEP; redraw() }
+    document.querySelectorAll('#f-seg button').forEach(b => b.onclick = () => { seg = b.dataset.s; limit = STEP; redraw() })
     document.querySelectorAll('.switch button[data-by]').forEach(b => b.onclick = () => { by = b.dataset.by; redraw() })
     // Column chooser.
     const pop = $('#cols-pop'), btn = $('#cols-btn')
@@ -792,50 +847,98 @@ const PORTAL_JS = String.raw`(() => {
     }
     btn.onclick = e => { e.stopPropagation(); pop.hidden = !pop.hidden; if (!pop.hidden) drawPop() }
     document.addEventListener('click', e => { if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) pop.hidden = true })
-    $('#f-clear').onclick = () => { for (const k in filters) delete filters[k]; for (const k in pick) delete pick[k]; openF.clear(); seg = 'all'; measure = 'total'; sort.key = null; limit = 50; redraw() }
+    $('#f-clear').onclick = () => { for (const k in filters) delete filters[k]; for (const k in pick) delete pick[k]; openF.clear(); seg = 'all'; measure = 'total'; sort.key = null; limit = STEP; redraw() }
+  }
+
+  // 0.6.1 groupings, for the color of the team's web and of the bell: every family is a way to group the team.
+  // person (web only) · seg (desempeño) · arch (lead archetype) · area (top area) · sub (top subarea) · cat (strongest
+  // category) · dim (strongest dimension). Category and dimension follow the level switch (real / momentáneo).
+  const AMETA = (() => { try { return JSON.parse(document.getElementById('areas-meta').textContent || '{}') } catch (e) { return {} } })()
+  const AREA_IDS = (AMETA.areas || []).map(a => a.id), AREA_BY = {}, SUB_BY = {}
+  ;(AMETA.areas || []).forEach(a => { AREA_BY[a.id] = a })
+  ;(AMETA.subs || []).forEach((s, i) => { SUB_BY[s.id] = { id: s.id, name: s.name, area: s.area, i } })
+  const hue = i => 'hsl(' + Math.round((i * 137.5) % 360) + ',46%,62%)'
+  const CATC = { herramienta: '#7E9ED6', estructura: '#C7B26A', sistema: '#B48CC4', valor: '#94B27E' }
+  const NONE = { key: 'none', label: 'Sin dato', color: '#4B4F55' }
+  const bestKey = (keys, get) => { let b = null, bv = 0; keys.forEach(id => { const v = get(id); if (typeof v === 'number' && v > bv) { bv = v; b = id } }); return b }
+  const areasOk = p => p.areas && p.areas.listo ? p.areas : null
+  const topArea = p => { const x = areasOk(p); return x ? bestKey(Object.keys(x.a || {}), id => x.a[id][0]) : null }
+  const topSub = p => { const x = areasOk(p); return x ? bestKey(Object.keys(x.s || {}), id => x.s[id][0]) : null }
+  const GROUP_NAMES = { person: 'Por persona', seg: 'Por desempeño', arch: 'Por arquetipo', area: 'Por área', sub: 'Por subárea', cat: 'Por categoría', dim: 'Por dimensión' }
+  const groupOf = (p, k, fam) => {
+    if (fam === 'seg') { const s = segOf(p); return { key: s, label: SEGN[s], color: SEGC[s] } }
+    if (fam === 'arch') { const a = leadArch(p); return a && ARCH[a] ? { key: a, label: ARCH[a][0], color: ARCH[a][2] } : NONE }
+    if (fam === 'area') { const a = topArea(p); return a && AREA_BY[a] ? { key: a, label: AREA_BY[a].name, color: AREA_BY[a].color } : NONE }
+    if (fam === 'sub') { const s = topSub(p); return s && SUB_BY[s] ? { key: s, label: SUB_BY[s].name, color: hue(SUB_BY[s].i) } : NONE }
+    if (fam === 'cat') { const c = bestKey(CAT_IDS, c => catVal(p, c)); return c ? { key: c, label: (CATS[c] || [c])[0], color: CATC[c] } : NONE }
+    if (fam === 'dim') { const d = bestKey(DIMS, d => metricVal(p, d)); return d ? { key: d, label: NAMES[d][0], color: hue(DIMS.indexOf(d)) } : NONE }
+    return { key: 'p' + k, label: p.nombre, color: hue(k) }
+  }
+  // The groups present in a scope, biggest first: [{ key, label, color, ks: [person indexes] }].
+  const groupsIn = (ks, fam) => {
+    const by = {}
+    ks.forEach(k => { const g = groupOf(people[k], k, fam); (by[g.key] = by[g.key] || Object.assign({ ks: [] }, g)).ks.push(k) })
+    return Object.keys(by).map(key => by[key]).sort((a, b) => (a.key === 'none') - (b.key === 'none') || b.ks.length - a.ks.length)
+  }
+  // A color control: the main families as buttons, the rest in a «Más colores» list.
+  const paintCtl = (host, main, more, cur, set) => {
+    if (!host) return
+    host.querySelectorAll('button[data-pf]').forEach(b => { b.classList.toggle('on', b.dataset.pf === cur); b.onclick = () => set(b.dataset.pf) })
+    const sel = host.querySelector('select[data-pf]')
+    if (sel) { sel.value = more.indexOf(cur) >= 0 ? cur : ''; sel.classList.toggle('on', !!sel.value); sel.onchange = () => set(sel.value || main[0]) }
   }
 
   // Owners and admins: the whole team on one Spiderweb Chart. Click a name or a shape to light it; double-click to open it.
+  // Axes: categories, dimensions, archetypes or business areas. A click on an axis measures by it (again: back to the total).
   const TW = document.getElementById('team-web')
   let axesBy = 'cat', paintBy = 'person'
   const picked = new Set()
-  const hue = i => 'hsl(' + Math.round((i * 137.5) % 360) + ',46%,62%)'
-  const paint = k => { if (paintBy === 'arch') { const a = leadArch(people[k]); return a && ARCH[a] ? ARCH[a][2] : '#4B4F55' } return hue(k) }
+  const paint = k => groupOf(people[k], k, paintBy).color
   const SVG_FONT = 'Host Grotesk, Segoe UI, system-ui, sans-serif'
+  const measureMode = () => isDim() ? 'dim' : isCat() ? 'cat' : isFx() ? ({ arquetipo: 'arch', area: 'area' })[fxParts(measure)[0]] || null : null
+  const measureAxis = () => { if (isCat() || isDim()) return measure.slice(4); if (!isFx()) return null; const oid = fxParts(measure)[1]; return measureMode() === 'area' ? oid.split('/')[0] : oid }
+  const axisKey = (mode, a) => mode === 'cat' ? 'cat:' + a : mode === 'dim' ? 'dim:' + a : mode === 'arch' ? 'fx:arquetipo:' + a : 'fx:area:' + a
   function drawTeamWeb() {
     if (!TW || !team || !people.length) return
-    const mode = isDim() ? 'dim' : isCat() ? 'cat' : axesBy
-    const hl = isCat() || isDim() ? measure.slice(4) : null
+    const mode = measureMode() || axesBy
+    const hl = measureAxis()
     const idx = people.map((p, k) => k).filter(k => inScope(people[k]))
-    const axes = mode === 'cat' ? CAT_IDS : DIMS
-    const label = a => mode === 'cat' ? (CATS[a] || [a])[0] : NAMES[a][0]
+    const axes = mode === 'cat' ? CAT_IDS : mode === 'dim' ? DIMS : mode === 'arch' ? Object.keys(ARCH) : AREA_IDS
+    const label = a => mode === 'cat' ? (CATS[a] || [a])[0] : mode === 'dim' ? NAMES[a][0] : mode === 'arch' ? ARCH[a][0] : (AREA_BY[a] || { short: a }).short
     const val = (p, a) => {
       if (mode === 'cat') { const v = catVal(p, a); return v === null ? 0 : v / 100 }
-      const v = metricVal(p, a); return v === null ? 0 : v / 5
+      if (mode === 'dim') { const v = metricVal(p, a); return v === null ? 0 : v / 5 }
+      if (mode === 'arch') return p.talento && p.talento.listo ? (p.talento.puntajes[a] || 0) / 100 : 0
+      const x = areasOk(p); return x && x.a && x.a[a] ? x.a[a][0] / 100 : 0
     }
     TW.querySelectorAll('.switch button[data-ax]').forEach(x => x.classList.toggle('on', x.dataset.ax === mode))
-    TW.querySelectorAll('.switch button[data-paint]').forEach(x => x.classList.toggle('on', x.dataset.paint === paintBy))
+    paintCtl(TW.querySelector('.tw-paint'), ['person', 'arch', 'area'], ['seg', 'cat', 'dim', 'sub'], paintBy, v => { paintBy = v; picked.clear(); drawTeamWeb() })
     const W = 940, cx = W / 2, cy = 470, R = 330, n = axes.length
     const pt = (i, s) => { const an = (i / n) * Math.PI * 2 - Math.PI / 2; return [cx + Math.cos(an) * R * s, cy + Math.sin(an) * R * s] }
     const poly = vals => vals.map((v, i) => pt(i, Math.max(.03, v)).map(x => x.toFixed(1)).join(',')).join(' ')
     let svg = '<svg viewBox="-170 0 ' + (W + 340) + ' 960" class="tw-svg">'
     for (const s of [.2, .4, .6, .8, 1]) svg += '<polygon points="' + poly(axes.map(() => s)) + '" fill="none" stroke="' + (s === 1 ? '#3A3E43' : '#24272A') + '" stroke-width=".8"/>'
-    const ringAt = a => mode === 'cat' ? (BASE.cats[a] ? BASE.cats[a].map(v => v / 100) : null) : (BASE.dims[a] ? BASE.dims[a].map(v => v / 5) : null)
+    const ringAt = a => mode === 'cat' ? (BASE.cats[a] ? BASE.cats[a].map(v => v / 100) : null) : mode === 'dim' ? (BASE.dims[a] ? BASE.dims[a].map(v => v / 5) : null) : null
     if (axes.every(ringAt)) {
       for (const k of [0, 1]) svg += '<polygon points="' + poly(axes.map(a => ringAt(a)[k])) + '" ' + RING_ATTR + '><title>' + RN[k] + '</title></polygon>'
       svg += '<line x1="-150" y1="28" x2="-124" y2="28" stroke="#84888E" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/><text x="-116" y="32" font-size="13" fill="#84888E" font-family="' + SVG_FONT + '">' + RN.join(' · ') + '</text>'
     }
     axes.forEach((a, i) => {
       const on = hl === null || hl === a
-      const [x, y] = pt(i, 1); const [lx, ly] = pt(i, mode === 'cat' ? 1.12 : 1.06); const anchor = lx < cx - 8 ? 'end' : lx > cx + 8 ? 'start' : 'middle'
-      svg += '<line x1="' + cx + '" y1="' + cy + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + (hl === a ? '#6D92D6' : '#24272A') + '" stroke-width="' + (hl === a ? 1.6 : 1) + '"/><text x="' + lx.toFixed(1) + '" y="' + (ly + 4).toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + (mode === 'cat' ? 17 : 10.5) + '" fill="' + (hl === a ? '#E6E8EA' : on ? '#A9ADB1' : '#4B4F55') + '"' + (hl === a ? ' font-weight="600"' : '') + '>' + esc(label(a)) + '</text>'
+      const [x, y] = pt(i, 1); const [lx, ly] = pt(i, mode === 'cat' ? 1.12 : mode === 'dim' ? 1.06 : 1.1); const anchor = lx < cx - 8 ? 'end' : lx > cx + 8 ? 'start' : 'middle'
+      const fs = mode === 'cat' ? 17 : mode === 'dim' ? 10.5 : 14
+      svg += '<line x1="' + cx + '" y1="' + cy + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + (hl === a ? '#6D92D6' : '#24272A') + '" stroke-width="' + (hl === a ? 1.6 : 1) + '"/>' +
+        '<text class="tw-ax" data-axk="' + esc(axisKey(mode, a)) + '" data-tip="' + esc(label(a) + NL + (hl === a ? 'Clic para volver al puntaje total' : 'Clic para medir por este eje')) + '" x="' + lx.toFixed(1) + '" y="' + (ly + 4).toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + fs + '" fill="' + (hl === a ? '#E6E8EA' : on ? '#A9ADB1' : '#4B4F55') + '"' + (hl === a ? ' font-weight="600"' : '') + '>' + esc(label(a)) + '</text>'
     })
     const shown = idx.map(k => people[k])
     const withData = shown.filter(p => axes.some(a => val(p, a) > 0))
+    const legendBox = TW.querySelector('.tw-lg')
     if (withData.length < 2) {
       svg += '<text x="' + cx + '" y="' + (cy - 8) + '" text-anchor="middle" fill="#A9ADB1" font-size="22" font-family="' + SVG_FONT + '">' + (people.length >= 2 ? 'Ninguna figura cumple estos filtros' : 'Aquí verás el Spiderweb del equipo') + '</text>'
-      svg += '<text x="' + cx + '" y="' + (cy + 22) + '" text-anchor="middle" fill="#84888E" font-size="15" font-family="' + SVG_FONT + '">' + (people.length >= 2 ? 'Quita un filtro de arriba para ver más personas.' : 'Aparece cuando al menos 2 personas reinicien Claude y envíen sus datos.') + '</text></svg>'
+      svg += '<text x="' + cx + '" y="' + (cy + 22) + '" text-anchor="middle" fill="#84888E" font-size="15" font-family="' + SVG_FONT + '">' + (people.length >= 2 ? 'Quita un filtro de arriba o cambia los ejes para ver más personas.' : 'Aparece cuando al menos 2 personas reinicien Claude y envíen sus datos.') + '</text></svg>'
       TW.querySelector('.tw-body').innerHTML = svg
+      if (legendBox) legendBox.innerHTML = ''
+      bindAxes()
       return
     }
     const avg = axes.map(a => shown.reduce((t, p) => t + val(p, a), 0) / Math.max(1, shown.length))
@@ -849,21 +952,38 @@ const PORTAL_JS = String.raw`(() => {
     const chips = '<div class="tw-chips"><button class="chip all' + (picked.size === 0 ? ' on' : '') + '" data-k="all">Todas (' + idx.length + ')</button>' + chipIdx.map(k => { const p = people[k]; return '<button class="chip' + (picked.has(k) ? ' on' : '') + '" data-k="' + k + '" style="--c:' + paint(k) + '"><i></i><span class="cn">' + esc(p.nombre) + '</span></button>' }).join('') +
       (idx.length > chipIdx.length ? '<span class="chip-more">+' + (idx.length - chipIdx.length) + '</span>' : '') + '</div>'
     TW.querySelector('.tw-body').innerHTML = chips + svg
+    // The legend of the grouping: a click lights the whole group (again: all).
+    if (legendBox) {
+      const gs = paintBy === 'person' ? [] : groupsIn(idx, paintBy)
+      legendBox.innerHTML = gs.map(g => { const all = g.ks.length === picked.size && g.ks.every(k => picked.has(k)); return '<button class="lg-b' + (all ? ' on' : '') + '" data-g="' + esc(g.key) + '" style="--c:' + g.color + '"><i></i>' + esc(g.label) + ' <b>' + g.ks.length + '</b></button>' }).join('')
+      legendBox.querySelectorAll('.lg-b').forEach(b => b.onclick = () => {
+        const g = gs.find(x => x.key === b.dataset.g); if (!g) return
+        const all = g.ks.length === picked.size && g.ks.every(k => picked.has(k))
+        picked.clear(); if (!all) g.ks.forEach(k => picked.add(k)); drawTeamWeb()
+      })
+    }
     const toggle = k => { if (k === 'all') picked.clear(); else { k = +k; picked.has(k) ? picked.delete(k) : picked.add(k) } drawTeamWeb() }
     const zoom = k => { if (k !== 'all' && hasMember(+k)) location.hash = '#ranking/m-' + k }
     TW.querySelectorAll('.chip[data-k]').forEach(c => { c.onclick = () => toggle(c.dataset.k); c.ondblclick = () => zoom(c.dataset.k) })
     TW.querySelectorAll('.tw-p').forEach(pl => { pl.onclick = () => toggle(pl.dataset.k); pl.ondblclick = () => zoom(pl.dataset.k) })
+    bindAxes()
+  }
+  function bindAxes() {
+    TW.querySelectorAll('.tw-ax').forEach(t => t.onclick = () => {
+      const key = t.dataset.axk, mode = measureMode() || axesBy
+      axesBy = mode
+      measure = measure === key ? 'total' : key; sort.key = null; limit = STEP; redraw()
+    })
   }
   if (TW) {
-    TW.querySelectorAll('.switch button[data-ax]').forEach(b => b.onclick = () => { axesBy = b.dataset.ax; if (isCat() || isDim()) { measure = 'total'; sort.key = null; redraw() } else drawTeamWeb() })
-    TW.querySelectorAll('.switch button[data-paint]').forEach(b => b.onclick = () => { paintBy = b.dataset.paint; drawTeamWeb() })
+    TW.querySelectorAll('.switch button[data-ax]').forEach(b => b.onclick = () => { axesBy = b.dataset.ax; if (measureMode() && measureMode() !== axesBy) { measure = 'total'; sort.key = null; redraw() } else drawTeamWeb() })
   }
 
   // Owners and admins: the bell curve of the measure, as tall as the team's web. Each person is a dot; a click on a
   // stretch lists its people, a click on a dot opens that person. Three views: bell, bars and one bell per category.
   const GA = document.getElementById('gauss')
   let gview = 'bell', gpaint = 'seg', gpick = null
-  const dotColor = x => gpaint === 'arch' ? ((ARCH[leadArch(x.p)] || [0, 0, '#4B4F55'])[2]) : SEGC[segOf(x.p)]
+  const dotColor = x => groupOf(x.p, x.k, gpaint).color
   const bellPanel = (all, o) => {
     const { x0, y0, w, h, hi, title, mark, key } = o
     const lo = 0, N = all.length
@@ -917,7 +1037,7 @@ const PORTAL_JS = String.raw`(() => {
     if (!GA || !team || !people.length) return
     const body = GA.querySelector('.g-body'), lg = GA.querySelector('.g-lg')
     GA.querySelectorAll('.switch button[data-gv]').forEach(x => x.classList.toggle('on', x.dataset.gv === gview))
-    GA.querySelectorAll('.switch button[data-gp]').forEach(x => x.classList.toggle('on', x.dataset.gp === gpaint))
+    paintCtl(GA.querySelector('.g-paint'), ['seg', 'arch', 'area'], ['cat', 'dim', 'sub'], gpaint, v => { gpaint = v; drawGauss() })
     const scoped = people.map((p, k) => ({ p, k })).filter(x => inScope(x.p))
     GA.querySelector('.g-t').textContent = (gview === 'cats' ? 'Las cuatro categorías' : measureName()) + (by === 'real' ? ' · nivel real' : ' · nivel momentáneo') + ' · ' + scoped.length + (scoped.length === 1 ? ' persona' : ' personas')
     const W = 1280, H = 960
@@ -944,8 +1064,8 @@ const PORTAL_JS = String.raw`(() => {
       }
     }
     body.innerHTML = g + '</svg>'
-    const keys = gpaint === 'arch' ? Object.keys(ARCH).filter(a => scoped.some(x => leadArch(x.p) === a)).map(a => [ARCH[a][2], ARCH[a][0]]) : ['top', 'mid', 'low'].map(s => [SEGC[s], SEGN[s]])
-    lg.innerHTML = keys.map(([c, t]) => '<span><i style="background:' + c + '"></i>' + esc(t) + '</span>').join('') + (stats ? '<span class="mono">' + stats + '</span>' : '')
+    const gs = gpaint === 'seg' ? ['top', 'mid', 'low'].map(s => ({ color: SEGC[s], label: SEGN[s], ks: scoped.filter(x => segOf(x.p) === s) })) : groupsIn(scoped.map(x => x.k), gpaint)
+    lg.innerHTML = gs.slice(0, 14).map(g => '<span><i style="background:' + g.color + '"></i>' + esc(g.label) + ' <b class="mono">' + g.ks.length + '</b></span>').join('') + (gs.length > 14 ? '<span class="mono">+' + (gs.length - 14) + '</span>' : '') + (stats ? '<span class="mono">' + stats + '</span>' : '')
     body.querySelectorAll('.g-dot').forEach(c => c.onclick = () => { if (hasMember(+c.dataset.k)) location.hash = '#ranking/m-' + c.dataset.k })
     body.querySelectorAll('.g-bin').forEach(b => b.onclick = () => {
       const same = gpick && gpick.key === b.dataset.key && gpick.i === +b.dataset.i
@@ -964,27 +1084,27 @@ const PORTAL_JS = String.raw`(() => {
   }
   if (GA) {
     GA.querySelectorAll('.switch button[data-gv]').forEach(b => b.onclick = () => { gview = b.dataset.gv; gpick = null; drawGauss() })
-    GA.querySelectorAll('.switch button[data-gp]').forEach(b => b.onclick = () => { gpaint = b.dataset.gp; drawGauss() })
   }
 
-  // «Mi nivel»: who would be my ideal partner and my ideal master.
-  const drawBuddies = () => {
-    const root = document.getElementById('buddies')
-    if (!root || !team || !people.length) return
-    const mine = MINE.metricas || {}
-    const mineIds = Object.keys(mine).filter(id => NAMES[id])
-    const others = people.map((p, k) => ({ p, k })).filter(x => !x.p.yo && x.p.metricas)
-    if (mineIds.length === 0 || others.length === 0) return
+  // Ideal partner and ideal master of a subject: «Mi nivel» (MINE, the viewer) or any person of the team (their sheet).
+  // subject = { k: index in people (-1 for MINE), name, own, metricas: { id: [now, real] }, talento: { archetype: 0-100 } | null }.
+  // The subject is never its own candidate. Returns null when there is not enough data.
+  const buddiesOf = subject => {
+    if (!team || !people.length) return null
+    const mine = subject.metricas || {}
+    const others = people.map((p, k) => ({ p, k })).filter(x => (subject.k < 0 ? !x.p.yo : x.k !== subject.k) && x.p.metricas)
     const my = id => { const m = mine[id]; return m ? (m[1] == null ? m[0] : m[1]) : null }
     const their = (p, id) => { const m = p.metricas[id]; return m ? (m[1] == null ? m[0] : m[1]) : null }
-    const ids = mineIds.filter(id => my(id) !== null).sort((a, b) => my(a) - my(b))
-    if (ids.length < 3) return
+    const ids = Object.keys(mine).filter(id => NAMES[id] && my(id) !== null).sort((a, b) => my(a) - my(b))
+    if (ids.length < 3 || others.length === 0) return null
+    const first = String(subject.name || '').split(' ')[0]
+    const you = subject.own ? 'tú' : first, yours = subject.own ? 'tu ' : ''
     const link = (x, inner) => hasMember(x.k) ? '<a class="pp" href="#ranking/m-' + x.k + '">' + inner + '</a>' : '<div class="pp">' + inner + '</div>'
     const card = (x, tail) => {
       const a = leadArch(x.p) ? ARCH[leadArch(x.p)] : null
       return '<span class="pp-i">' + (a ? a[3] : '') + '</span><span class="pp-b"><b class="pp-n">' + esc(x.p.nombre) + '</b>' + (a ? '<small style="color:' + a[2] + '">' + esc(adnText(x.p)) + '</small>' : '') + '<span class="pp-r">' + esc(tail.reason) + '</span></span><span class="pp-s">' + tail.score + '</span>'
     }
-    // Ideal master: the highest real level on my weakest dimensions.
+    // Ideal master: the highest real level on the subject's weakest dimensions.
     const weak = ids.filter(id => others.some(x => their(x.p, id) !== null)).slice(0, 5)
     const masters = others.map(x => {
       const vals = weak.map(id => ({ id, v: their(x.p, id) })).filter(y => y.v !== null)
@@ -993,10 +1113,10 @@ const PORTAL_JS = String.raw`(() => {
       const wins = vals.filter(y => y.v > my(y.id)).sort((a, b) => (b.v - my(b.id)) - (a.v - my(a.id)))
       return wins.length === 0 ? null : { x, avg, wins }
     }).filter(Boolean).sort((a, b) => b.avg - a.avg || b.wins.length - a.wins.length).slice(0, 3)
-    const mBox = document.getElementById('bd-master')
-    mBox.innerHTML = masters.length === 0 ? '<p class="empty">Aún no hay alguien del equipo por encima de ti en tus dimensiones más bajas.</p>' : masters.map(m => link(m.x, card(m.x, { score: num1(m.avg), reason: 'Más alto que tú en ' + m.wins.slice(0, 3).map(y => NAMES[y.id][0] + ' (' + y.v + ' frente a tu ' + my(y.id) + ')').join(', ') + '.' }))).join('')
-    // Ideal partner: strong where I am weak, in the talent X-ray and in the dimensions.
-    const tm = MINE.talento || null
+    const master = masters.length === 0 ? '<p class="empty">Aún no hay alguien del equipo por encima de ' + (subject.own ? 'ti' : esc(first)) + ' en sus dimensiones más bajas.</p>' :
+      masters.map(m => link(m.x, card(m.x, { score: num1(m.avg), reason: 'Más alto que ' + you + ' en ' + m.wins.slice(0, 3).map(y => NAMES[y.id][0] + ' (' + y.v + ' frente a ' + yours + my(y.id) + ')').join(', ') + '.' }))).join('')
+    // Ideal partner: strong where the subject is weak, in the talent X-ray and in the dimensions.
+    const tm = subject.talento || null
     const mates = others.map(x => {
       let tf = null, topA = []
       const tp = x.p.talento && x.p.talento.listo ? x.p.talento.puntajes : null
@@ -1014,17 +1134,62 @@ const PORTAL_JS = String.raw`(() => {
       const score = tf === null ? mf : mf === null ? tf : .5 * tf + .5 * mf
       return { x, score, topA, gaps: gaps.sort((a, b) => b.g - a.g).slice(0, 2) }
     }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 5)
-    const tBox = document.getElementById('bd-mate')
-    tBox.innerHTML = mates.length === 0 ? '<p class="empty">Aún no hay datos suficientes del equipo para sugerirte un compañero.</p>' : mates.map(m => {
+    const mate = mates.length === 0 ? '<p class="empty">Aún no hay datos suficientes del equipo para sugerir un compañero.</p>' : mates.map(m => {
       const parts = []
-      if (m.topA.length) parts.push('Fuerte en ' + m.topA.join(' y ') + ', donde tu radiografía es baja')
-      if (m.gaps.length) parts.push((parts.length ? 'y te' : 'Te') + ' complementa en ' + m.gaps.map(y => NAMES[y.id][0]).join(' y '))
+      if (m.topA.length) parts.push('Fuerte en ' + m.topA.join(' y ') + ', donde ' + (subject.own ? 'tu' : 'su') + ' radiografía es baja')
+      if (m.gaps.length) parts.push((parts.length ? 'y ' : '') + (subject.own ? (parts.length ? 'te' : 'Te') : (parts.length ? 'le' : 'Le')) + ' complementa en ' + m.gaps.map(y => NAMES[y.id][0]).join(' y '))
       return link(m.x, card(m.x, { score: Math.round(m.score * 100), reason: parts.join(' ') + '.' }))
     }).join('')
+    return { mate, master }
+  }
+  // «Mi nivel»: my ideal partner and my ideal master.
+  const drawBuddies = () => {
+    const root = document.getElementById('buddies')
+    if (!root) return
+    const b = buddiesOf({ k: -1, name: '', own: true, metricas: MINE.metricas || {}, talento: MINE.talento || null })
+    if (!b) return
+    document.getElementById('bd-mate').innerHTML = b.mate
+    document.getElementById('bd-master').innerHTML = b.master
     root.hidden = false
   }
 
-  // Owners and admins: a member's full view, drawn here from the data the page already has (no extra files).
+  // A person's talent DNA, drawn from what the team sends ({ listo, par, top, puntajes }) and the archetypes' fixed
+  // texts. Nothing local travels: no evidence, no phrases. ARCH[id] = [name, alias, color, icon, talent, genius, kryptonite, gives, roles, xray].
+  const talentWebOf = t => {
+    const ids = Object.keys(ARCH), n = ids.length, w = 860, cx = 430, cy = 360, r = 230
+    const lead = t.top[0], tone = ARCH[lead] ? ARCH[lead][2] : '#84888E'
+    const at = (i, s) => { const a = (i / n) * Math.PI * 2 - Math.PI / 2; return [cx + Math.cos(a) * r * s, cy + Math.sin(a) * r * s] }
+    const pts = sh => sh.map((s, i) => at(i, s).map(x => x.toFixed(1)).join(',')).join(' ')
+    let g = [.2, .4, .6, .8, 1].map(s => '<polygon points="' + pts(ids.map(() => s)) + '" fill="none" stroke="' + (s === 1 ? '#3A3E43' : '#24272A') + '" stroke-width="' + (s === 1 ? 1 : .75) + '"' + (s === 1 ? ' stroke-dasharray="2 4"' : '') + '/>').join('')
+    g += ids.map((_, i) => '<line x1="' + cx + '" y1="' + cy + '" x2="' + at(i, 1)[0].toFixed(1) + '" y2="' + at(i, 1)[1].toFixed(1) + '" stroke="#24272A" stroke-width=".75"/>').join('')
+    const shares = ids.map(id => Math.max(.04, (t.puntajes[id] || 0) / 100))
+    g += '<polygon points="' + pts(shares) + '" fill="' + tone + '" fill-opacity=".14" stroke="' + tone + '" stroke-width="1.6" stroke-linejoin="round"/>'
+    ids.forEach((id, i) => {
+      const a = ARCH[id], top = t.top.slice(0, 2).indexOf(id) >= 0, [px, py] = at(i, shares[i]), [x, y] = at(i, 1.14)
+      const anchor = x < cx - 12 ? 'end' : x > cx + 12 ? 'start' : 'middle'
+      g += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (top ? 5 : 3) + '" fill="' + (top ? '#E9D25B' : a[2]) + '"/>'
+      g += '<g class="ax" data-tip="' + esc(a[0] + ' · ' + a[1] + ': ' + (t.puntajes[id] || 0) + NL + (a[9] || '')) + '"><text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="15" font-weight="' + (top ? 600 : 450) + '" fill="' + a[2] + '" fill-opacity="' + (top ? 1 : .82) + '" font-family="' + SANS + '">' + esc(a[0]) + '<tspan fill="#84888E" font-family="' + MONO + '" font-size="12"> ' + (t.puntajes[id] || 0) + '</tspan></text>' +
+        '<text x="' + x.toFixed(1) + '" y="' + (y + 17).toFixed(1) + '" text-anchor="' + anchor + '" font-size="11.5" fill="#84888E" font-family="' + SANS + '">' + esc(a[1]) + '</text></g>'
+    })
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' 720" role="img" aria-label="Spiderweb del ADN de talento"><rect width="' + w + '" height="720" fill="#0D0E11"/><rect x=".5" y=".5" width="' + (w - 1) + '" height="719" fill="none" stroke="#24272A"/>' + g + '</svg>'
+  }
+  const talentHtml = p => {
+    const t = p.talento
+    const head = '<h2 class="adn-title">ADN de talento de ' + esc(p.nombre) + infoT('Sus dos ejes de talento más altos\nInformativo: no suma a su Claude Score\nSolo viajan sus intensidades, nunca sus prompts') + '</h2>'
+    if (!t || !t.listo || !t.top || !t.top[0] || !ARCH[t.top[0]]) return '<section class="talent"><div class="adn"><div class="adn-head"><div>' + head + '<h3 class="adn-name" style="color:#84888E">En formación</h3></div></div><div class="adn-duo"><div><b>En formación</b><p>Su ADN aparece cuando tenga suficientes días de co-creación con Claude.</p></div></div></div></section>'
+    const a = ARCH[t.top[0]], b = ARCH[t.top[1]] || null
+    const name = t.par || (b ? a[1] + ' + ' + b[1] : a[1])
+    const low = Object.keys(ARCH).filter(id => typeof t.puntajes[id] === 'number').sort((x, y) => t.puntajes[x] - t.puntajes[y]).slice(0, 2).map(id => ARCH[id])
+    const roles = Array.from(new Set((a[8] || []).concat(b ? b[8] || [] : []))).slice(0, 4)
+    return '<section class="talent"><div class="adn"><div class="adn-head"><span class="adn-ic">' + a[3] + (b ? b[3] : '') + '</span><div>' + head +
+      '<h3 class="adn-name" style="color:' + a[2] + '">' + esc(name) + '<small>' + esc(a[0] + (b ? ' + ' + b[0] : '')) + '</small></h3></div></div>' +
+      '<div class="adn-duo"><div><b>Su superpoder' + infoT(a[4] || '') + '</b><p>' + esc(a[5] || '') + '</p></div><div class="kr"><b>Su kriptonita' + infoT('El lado de su fortaleza que más le puede costar\nVigílalo cuando vaya con prisa') + '</b><p>' + esc(a[6] || '') + '</p></div></div>' +
+      '<div class="viz">' + talentWebOf(t) + '</div>' +
+      '<div class="adn-grid">' + (low.length === 2 ? '<div><b>Su complemento ideal' + infoT('Sus ejes más bajos: ' + low[0][0] + ' y ' + low[1][0] + NL + 'Alguien fuerte ahí completa su juego') + '</b><p>Personas que ' + esc(low[0][7] || '') + ' y que ' + esc(low[1][7] || '') + '.</p></div>' : '') +
+      (roles.length ? '<div><b>Roles 2027 donde brillaría' + infoT('Roles emergentes: Future of Jobs 2025 (WEF) y LinkedIn' + NL + 'No la encasillan en su puesto actual') + '</b><p>' + roles.map(esc).join(' · ') + '</p></div>' : '') + '</div></div></section>'
+  }
+
+  // A member's full view (0.6.1: everyone sees everyone's), drawn here from the data the page already has (no extra files).
   // Same Spiderweb Charts as the person's own: today in blue, the real level in dashed gold, the group's Master in mint.
   // The hover of each axis opens the floating card with the guide (same content as the person's own card).
   const HEADS = J('heads') || {}, TITLES = J('titles') || {}
@@ -1076,8 +1241,8 @@ const PORTAL_JS = String.raw`(() => {
     const value = p.categorias ? p.categorias[c] : null
     const realValue = p.potencial && p.potencial.categorias ? p.potencial.categorias[c] : null
     const grp = team.categorias && team.categorias[c] || {}
-    const tip = [(CATS[c] || [c])[0] + ': momento ' + (value == null ? '–' : value) + (realValue == null ? '' : ' · real ' + realValue) + ' · media del equipo ' + (grp.media == null ? '–' : grp.media)]
-      .concat(grp.master ? ['Master del grupo: ' + grp.master] : [], [(CATS[c] || ['', ''])[1]], ids.map(id => NAMES[id][0] + ' ' + lvl(lv(id)) + (hasReal ? ' · real ' + lvl(pv(id) === null ? lv(id) : pv(id)) : ''))).join(NL)
+    const tip = ['Momento ' + (value == null ? '–' : value) + (realValue == null ? '' : ' · real ' + realValue) + ' · media del equipo ' + (grp.media == null ? '–' : grp.media)]
+      .concat(grp.master ? ['Master del grupo: ' + grp.master] : [], String((CATS[c] || ['', ''])[1] || '').split(NL)).join(NL)
     const legend = '<g font-family="' + SANS + '" font-size="11.5"><line x1="20" y1="86" x2="40" y2="86" stroke="#E6E8EA" stroke-width="1.6"/><text x="46" y="90" fill="#A9ADB1">Momento actual</text>' +
       (hasReal ? '<line x1="150" y1="86" x2="170" y2="86" stroke="#E9D25B" stroke-width="1.6" stroke-dasharray="5 3"/><text x="176" y="90" fill="#A9ADB1">Nivel real</text>' : '') +
       (hasMaster ? '<circle cx="264" cy="86" r="3.4" fill="#0D0E11" stroke="#4FD1A5" stroke-width="1.6"/><text x="273" y="90" fill="#A9ADB1">Master del grupo</text>' : '') +
@@ -1099,10 +1264,18 @@ const PORTAL_JS = String.raw`(() => {
     const p = people[k], real = realOf(p)
     return '<section class="member" id="m-' + k + '"><a class="back" href="#ranking">← ' + esc(team.ranking || 'Ranking') + '</a>' +
       '<h2>' + (p.licencia === 'premium' ? '<i class="prem" data-tip="Licencia premium" aria-label="Licencia premium"></i>' : '') + esc(p.nombre) + '</h2>' +
-      '<p class="sub">' + (real === null ? '' : 'Nivel real <b style="color:#E9D25B">' + real + '</b> · ') + 'Momento actual <b>' + p.puntaje + '</b> · ' + esc(p.nivel || '') + ' · ' + p.dias + ' días</p>' +
+      '<p class="sub msub">' + (real === null ? '' : '<span>Nivel real <b style="color:#E9D25B">' + real + '</b> <span class="lvs r">' + esc(levelLabel(real)) + '</span></span>') + '<span>Momento actual <b>' + p.puntaje + '</b> <span class="lvs">' + esc(levelLabel(p.puntaje)) + '</span></span><span>' + p.dias + ' días</span></p>' +
       (p.resumen ? '<p class="msum">' + esc(p.resumen) + '</p>' : '') +
-      CAT_IDS.map(c => { const tips = climb(p, c); return '<div class="cat in"><div class="viz">' + memberWeb(p, c) + '</div><aside>' + (tips.length ? '<h3>Cómo subir</h3><ul>' + tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') + '</aside></div>' }).join('') + '</section>'
+      CAT_IDS.map(c => { const tips = climb(p, c); return '<div class="cat in"><div class="viz">' + memberWeb(p, c) + '</div><aside>' + (tips.length ? '<h3>Cómo subir</h3><ul>' + tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') + '</aside></div>' }).join('') +
+      talentHtml(p) + memberBuddies(k) + memberAreas(p) + '</section>'
   }
+  const memberBuddies = k => {
+    const p = people[k], b = buddiesOf({ k, name: p.nombre, own: false, metricas: p.metricas || {}, talento: p.talento && p.talento.listo ? p.talento.puntajes : null })
+    if (!b) return ''
+    const first = esc(String(p.nombre || '').split(' ')[0])
+    return '<section class="buddies"><div class="bd"><h3>¿Quién sería el compañero ideal de ' + first + '?</h3><div>' + b.mate + '</div></div><div class="bd"><h3>¿Quién sería el maestro ideal de ' + first + '?</h3><div>' + b.master + '</div></div></section>'
+  }
+  const memberAreas = p => window.X100_AREAS ? window.X100_AREAS.person(p.areas || null, 'Áreas de negocio de ' + (p.nombre || ''), 'Dónde trabaja con Claude, con todo su historial\nBarra sólida: hace este trabajo\nMarca ◆ y barra clara: piensa como esta área\nSolo viajan puntajes, nunca sus frases') : ''
   const show = () => {
     hideTip()
     const paneRank = document.getElementById('pane-rank')
@@ -1167,7 +1340,7 @@ export const portalFiles = (profile: MastersProfile, team: Team | null = null, t
   const metricNames = json(Object.fromEntries(ALL_METRICS.map(metric => [metric.id, [metric.name, metric.category]])))
   const catNames = json(Object.fromEntries(CATEGORIES.map(category => [category, [CATEGORY_NAMES[category], CATEGORY_ABOUT[category]]])))
   const guideJson = json(Object.fromEntries(ALL_METRICS.map(metric => { const g = guideOf(metric.id); return [metric.id, [g.measure, g.how, g.examples]] })))
-  const archJson = json(Object.fromEntries(ARCHETYPES.map(item => [item.id, [item.name, item.alias, ARCHETYPE_COLOR[item.id], archetypeIcon(item.id, 18)]])))
+  const archJson = json(Object.fromEntries(ARCHETYPES.map(item => [item.id, [item.name, item.alias, ARCHETYPE_COLOR[item.id], archetypeIcon(item.id, 18), item.talent, item.genius, item.kryptonite, item.gives, item.roles, item.xray]])))
   const mineJson = json({ metricas: Object.fromEntries(profile.metrics.map(metric => [metric.id, [metric.level, metric.potential ?? metric.level]])), talento: talent !== null && talent.ready ? talent.scores : null })
   const sections = CATEGORIES.map(category => {
     const tips = improvements(profile, category)
@@ -1180,11 +1353,15 @@ ${tips.length === 0 ? '' : `<h3>Cómo subir</h3><ul>${tips.map(tip => `<li>${esc
   const teamJson = json(teamMeta)
   const flow = `<div class="flow" id="flow" aria-hidden="true"><div class="lane r">${[0, 1, 2, 3, 4].map(k => `<i style="--k:${k}"></i>`).join('')}</div><div class="lane l">${[0, 1, 2, 3, 4].map(k => `<i style="--k:${k + 0.5}"></i>`).join('')}</div></div>`
   const head = real === null
-    ? `<div class="score one"><div class="big now"><small>${NOW_NAME}</small><b class="count" data-to="${profile.score}">0</b><span class="tier">${esc(profile.tier)}</span><p>${esc(NOW_ABOUT)}</p></div></div>`
-    : `<div class="score"><div class="big real"><small>${REAL_NAME}</small><b class="count" data-to="${real.score}">0</b><span class="tier">${esc(real.tier)}</span><p>${esc(real.confidence < 0.5 ? REAL_UNSURE : REAL_ABOUT)}</p></div>${flow}
-<div class="big now"><small>${NOW_NAME}</small><b class="count" data-to="${profile.score}">0</b><span class="tier">${esc(profile.tier)}</span><p>${esc(NOW_ABOUT)}</p></div></div>`
+    ? `<div class="score one"><div class="big now"><small>${NOW_NAME}</small><b class="count" data-to="${profile.score}">0</b><span class="tier">${esc(levelLabel(profile.score))}</span><p>${esc(NOW_ABOUT)}</p></div></div>`
+    : `<div class="score"><div class="big real"><small>${REAL_NAME}</small><b class="count" data-to="${real.score}">0</b><span class="tier">${esc(levelLabel(real.score))}</span><p>${esc(real.confidence < 0.5 ? REAL_UNSURE : REAL_ABOUT)}</p></div>${flow}
+<div class="big now"><small>${NOW_NAME}</small><b class="count" data-to="${profile.score}">0</b><span class="tier">${esc(levelLabel(profile.score))}</span><p>${esc(NOW_ABOUT)}</p></div></div>`
   const chevron = (d: string) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`
-  const bubble = (text: string) => `<i class="info" tabindex="0">i<em>${esc(text)}</em></i>`
+  const bubble = bubbleOf
+  const areasKit = areasAssets()
+  // A color control: the main groupings as buttons and the rest in a list (the page script wires both).
+  const paintSwitch = (cls: string, main: [string, string][], more: [string, string][]) =>
+    `<span class="pctl ${cls}"><span class="switch" role="group" aria-label="Color">${main.map(([id, name], i) => `<button data-pf="${id}"${i === 0 ? ' class="on"' : ''}>${name}</button>`).join('')}</span><select data-pf aria-label="Más colores"><option value="">Más colores</option>${more.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></span>`
 
   const page = `<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${TITLE} ${BYLINE}</title>
@@ -1278,13 +1455,6 @@ th.s1,td.s1{position:sticky;left:var(--s0);z-index:3;width:var(--s1);min-width:v
 th.over{background:rgba(109,146,214,.12)}th.hl,td[data-hl]{background:rgba(109,146,214,.06)}
 th.tn{text-align:left}
 tbody tr.row{cursor:pointer}tbody tr.row:hover td{background:rgba(255,255,255,.025)}tbody tr.row:hover td.s0,tbody tr.row:hover td.s1{background:#14161A}
-tr.det td{white-space:normal;background:#111316;padding:18px 16px}
-.det-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px 28px}
-.det-grid h4{margin:0 0 8px;font:500 11px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
-.det-row{display:grid;grid-template-columns:1fr 70px 34px 34px;gap:8px;align-items:center;font-size:13px;color:var(--ink2);padding:3px 0}
-.det-row .mini{height:5px;border-radius:3px;background:var(--hair);position:relative;overflow:hidden}
-.det-row .mini i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}.det-row .mini i.r{background:var(--warm);opacity:.55}.det-row .mini i.n{background:var(--accent)}
-.det-row b{font:400 12px ${MONO};text-align:right;color:var(--ink)}.det-row b.r{color:var(--warm)}
 .info{position:relative;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;margin-left:6px;border:1px solid var(--hair2);border-radius:50%;font:italic 600 10px Georgia,serif;color:var(--ink3);cursor:help;vertical-align:middle;text-transform:none;letter-spacing:0}
 .info:hover,.info:focus{color:var(--ink);border-color:var(--ink3)}
 .talent{padding:72px 0 24px;border-top:1px solid var(--hair)}
@@ -1319,10 +1489,13 @@ a.pp:hover .pp-n{color:var(--accent)}
 .chip .cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c,var(--ink))}.chip:hover{color:var(--ink)}.chip.on{color:var(--ink);border-color:var(--c,var(--ink));background:rgba(255,255,255,.04)}
 .tw-svg{width:100%;max-width:1180px;height:auto;display:block;margin:0 auto}
-.tw-sw{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0 12px}.chip-more{color:var(--ink3);font:12px ${MONO};align-self:center}a.chip{text-decoration:none}
+.tw-sw{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0 12px}.pctl{display:inline-flex;gap:8px;flex-wrap:wrap;align-items:center}.pctl select{padding-top:6px;padding-bottom:6px}
+.switch{flex-wrap:wrap;border-radius:20px}.tw-ax{cursor:pointer}.tw-ax:hover{fill:var(--ink)}
+.tw-lg{display:flex;flex-wrap:wrap;gap:6px 8px;margin:0 0 8px}.lg-b{display:inline-flex;align-items:center;gap:7px;background:none;border:1px solid var(--hair);border-radius:99px;color:var(--ink2);font:inherit;font-size:12.5px;padding:4px 11px;cursor:pointer}.lg-b i{width:8px;height:8px;border-radius:50%;background:var(--c)}.lg-b b{font:400 11.5px ${MONO};color:var(--ink3)}.lg-b:hover,.lg-b.on{color:var(--ink);border-color:var(--c)}
+.g-lg b{font-weight:400;color:var(--ink3)}.chip-more{color:var(--ink3);font:12px ${MONO};align-self:center}a.chip{text-decoration:none}
 .g-list .gl-h{display:flex;align-items:center;gap:14px;margin:16px 0 10px;color:var(--ink2);font-size:14px}.gl-b{display:flex;flex-wrap:wrap;gap:8px}.g-list .chip b{font-weight:400;color:var(--ink3);margin-left:4px}
 .g-bin{cursor:pointer}.g-bin:hover{fill:rgba(109,146,214,.07)}
-.dcue{display:flex;justify-content:center;margin:30px auto 0;width:max-content;color:var(--ink3);transition:color .2s}.dcue:hover{color:var(--ink)}.dcue svg{animation:bob 1.6s ease-in-out infinite}.dcue svg path:nth-child(2){animation:blink 1.6s ease-in-out infinite}
+.more-b .cue-ic{animation:bob 1.6s ease-in-out infinite}.more-b .cue-ic path:nth-child(2){animation:blink 1.6s ease-in-out infinite}.more-b.less svg{animation:none}
 .prem{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--warm);opacity:.8;margin-right:7px;vertical-align:middle}
 .fx{display:inline-flex;align-items:center}.fx-host{display:contents}select.on{border-color:var(--accent)}
 .tw-p{cursor:pointer;transition:fill-opacity .3s,stroke-opacity .3s,stroke-width .3s;transform-origin:50% 49%;animation:grow 1.1s cubic-bezier(.16,1,.3,1) both;animation-delay:var(--d)}
@@ -1344,6 +1517,8 @@ tbody tr{opacity:0;transition:opacity .6s}
 .bar i{display:block;height:100%;width:100%;border-radius:3px;transform:scaleX(0);transform-origin:left;transition:transform 1.2s cubic-bezier(.16,1,.3,1)}
 .bar.real i{background:var(--warm)}.bar.now i{background:var(--accent)}
 .pos{font-family:${MONO};color:var(--ink3)}
+.lvn{display:inline-block;margin-left:10px;font-size:12.5px;color:var(--ink3);vertical-align:middle}.lvn.real{color:rgba(233,210,91,.75)}
+.msub{display:flex;flex-wrap:wrap;gap:6px 26px}.lvs{color:var(--ink2);margin-left:4px}.lvs.r{color:rgba(233,210,91,.85)}
 .adn-c{display:flex;align-items:center;gap:8px;min-width:200px}.adn-c.dash{color:var(--ink3);display:table-cell}.adn-i svg{width:20px;height:20px;display:block}.adn-t{font-size:13.5px;color:var(--ink2)}
 td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:middle;margin-right:8px}td.adn-c .adn-t{vertical-align:middle}
 .tag{font-size:11px;color:var(--warm);margin-left:8px;border:1px solid rgba(233,210,91,.4);border-radius:99px;padding:1px 7px}
@@ -1358,7 +1533,7 @@ td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:
 @media (max-width:720px){.tbl-wrap{--s0:44px;--s1:170px}.nm{max-width:110px}.fb-r{margin-left:0}.fbar{position:static}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.g-draw{stroke-dashoffset:0}h1 span,.by,.big,.ring,.cat,.cue,tbody tr{opacity:1;transform:none}.lane i{opacity:.45;left:calc(var(--k)*20%)}.g-draw{stroke-dashoffset:0}}
 .solo .hero{min-height:100vh;padding-top:clamp(28px,5vw,64px)}
-${AREAS_CSS /* areas: */}
+${areasKit.css /* areas: */}
 </style></head><body${company ? '' : ' class="solo"'}><canvas id="field"></canvas><div id="gtip" role="tooltip" hidden></div>
 ${company ? `<nav class="tabs"><a href="#mi-nivel" data-tab="me" class="on">Mi nivel</a><a href="#ranking" data-tab="rank">${esc(rankName)}</a></nav>` : ''}
 <div class="wrap">
@@ -1381,19 +1556,18 @@ ${company ? `<section id="pane-rank" class="rank" hidden>
 <h2>${esc(rankName)}</h2>
 <div class="fbar" id="fbar">
 <span class="fx"><select id="f-measure" aria-label="Medir por"></select><i class="info" id="f-info" tabindex="0">i<em></em></i></span>
-<span class="fx"><span class="seg-sw" id="f-seg" role="group" aria-label="Desempeño"><button data-s="all" class="on">Todos</button><button data-s="top">Top</button><button data-s="mid">Mid</button><button data-s="low">Low</button></span>${bubble('Sobre el nivel real. Top: desde 57,5. Low: menos de 30. Mid: todas las demás. Los cortes son fijos: no cambian con la medida ni con el equipo.')}</span>
+<span class="fx"><span class="seg-sw" id="f-seg" role="group" aria-label="Desempeño"><button data-s="all" class="on">Todos</button><button data-s="top">Top</button><button data-s="mid">Mid</button><button data-s="low">Low</button></span>${bubble('Sobre el nivel real\nTop: desde 57,5 · Low: menos de 30 · Mid: el resto\nCortes fijos: no cambian con la medida ni con el equipo')}</span>
 <span id="f-x" class="fx-host"></span>
 <div class="switch" role="group" aria-label="Nivel"><button data-by="real" class="on">Nivel real</button><button data-by="now">Nivel momentáneo</button></div>
 <div class="fb-r"><div class="cp-wrap"><button class="btn" id="cols-btn">Columnas</button><div class="cols-pop" id="cols-pop" hidden></div></div><button class="btn" id="f-clear">Limpiar filtros</button></div>
 </div>
 <div class="tbl-wrap"><button class="edge l" id="edge-l" hidden aria-label="Desplazar a la izquierda">${chevron('M15 6l-6 6 6 6')}</button><div class="scroller" id="rank-sc"><div id="rank-table"><table><thead id="rank-head"></thead><tbody id="rank-body"></tbody></table></div></div><button class="edge r" id="edge-r" hidden aria-label="Desplazar a la derecha">${chevron('M9 6l6 6-6 6')}</button></div>
 <div class="more" id="rank-more"></div>
-${team?.admin === true ? `<a class="dcue" href="#team-web" aria-label="Bajar al Spiderweb y la campana del equipo"><svg width="28" height="34" viewBox="0 0 28 34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8l8 8 8-8"/><path d="M6 18l8 8 8-8"/></svg></a>
-<section id="team-web" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>El equipo en un Spiderweb Chart${bubble('Toca nombres o figuras para encenderlas y compararlas; doble clic para entrar a la vista de esa persona. La línea punteada blanca es la media de las personas dibujadas. Responde a los filtros de arriba.')}</h3>
-<div class="tw-sw"><div class="switch" role="group" aria-label="Ejes"><button data-ax="cat" class="on">Categorías</button><button data-ax="dim">Las dimensiones</button></div><div class="switch" role="group" aria-label="Color"><button data-paint="person" class="on">Por persona</button><button data-paint="arch">Por arquetipo</button></div></div><div class="tw-body"></div></section>
-<section id="gauss" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>La campana del equipo${bubble('La distribución de la medida elegida en las personas filtradas. Cada punto es una persona: clic para abrirla. Clic en un tramo para ver quiénes están ahí. Responde a los mismos filtros que la tabla y el Spiderweb.')}</h3>
+${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>El equipo en un Spiderweb Chart${bubble('Clic en un nombre o figura: la enciende\nDoble clic: abre la hoja de esa persona\nClic en un eje: mide por ese eje\nLínea punteada blanca: la media del grupo\nResponde a los filtros de arriba')}</h3>
+<div class="tw-sw"><div class="switch" role="group" aria-label="Ejes"><button data-ax="cat" class="on">Categorías</button><button data-ax="dim">Las dimensiones</button><button data-ax="arch">Arquetipos</button><button data-ax="area">Áreas</button></div>${paintSwitch('tw-paint', [['person', 'Por persona'], ['arch', 'Por arquetipo'], ['area', 'Por área']], [['seg', 'Por desempeño'], ['cat', 'Por categoría'], ['dim', 'Por dimensión'], ['sub', 'Por subárea']])}</div><div class="tw-lg"></div><div class="tw-body"></div></section>
+<section id="gauss" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>La campana del equipo${bubble('Cómo se reparte la medida elegida\nCada punto es una persona: clic para abrirla\nClic en un tramo: quiénes están ahí\nMismos filtros que la tabla y el Spiderweb')}</h3>
 <p class="sub g-t"></p>
-<div class="tw-sw"><div class="switch" role="group" aria-label="Vista"><button data-gv="bell" class="on">Campana</button><button data-gv="bars">Barras</button><button data-gv="cats">Por categoría</button></div><div class="switch" role="group" aria-label="Color"><button data-gp="seg" class="on">Por desempeño</button><button data-gp="arch">Por arquetipo</button></div></div>
+<div class="tw-sw"><div class="switch" role="group" aria-label="Vista"><button data-gv="bell" class="on">Campana</button><button data-gv="bars">Barras</button><button data-gv="cats">Por categoría</button></div>${paintSwitch('g-paint', [['seg', 'Por desempeño'], ['arch', 'Por arquetipo'], ['area', 'Por área']], [['cat', 'Por categoría'], ['dim', 'Por dimensión'], ['sub', 'Por subárea']])}</div>
 <div class="g-lg"></div><div class="g-body"></div><div class="g-list"></div></section>${areasTeamSection(team) /* areas: admins only, under the bell */}` : ''}
 </div>
 <div id="members"></div>
@@ -1408,6 +1582,8 @@ ${team?.admin === true ? `<a class="dcue" href="#team-web" aria-label="Bajar al 
 <script type="application/json" id="filters">${json(filters)}</script>
 <script type="application/json" id="heads">${json(HEADLINES)}</script>
 <script type="application/json" id="titles">${json(SPIDER_TITLES)}</script>
+${areasKit.head /* areas: the page renderer (X100_AREAS), before PORTAL_JS */}
+<script type="application/json" id="levels">${json(LEVELS)}</script>
 <script type="application/json" id="base">${json(baselineForPage())}</script>
 ${peopleFiles.map(file => `<script src="${file.name}?v=${stamp}" onerror="window.__x100x=1"></script>`).join('')}
 <script>
@@ -1419,7 +1595,8 @@ ${PORTAL_JS.replace('__ACCENT__', ACCENT)}
 
 // ── Radiografía de talento ────────────────────────────────────────────────────────────────────────────
 // The big Spiderweb Chart inside the single «Tu ADN de talento» box: 11 archetypes, informative only, never part of the score.
-const bubbleOf = (text: string) => `<i class="info" tabindex="0">i<em>${esc(text)}</em></i>`
+// 0.6.1: every hover is a short list (one line = one bullet), the same everywhere in the portal.
+const bubbleOf = (text: string) => `<i class="info" tabindex="0">i<em>${tipList(text)}</em></i>`
 
 export const talentWeb = (talent: TalentProfile, width = 1000) => {
   const w = 1000
@@ -1473,11 +1650,9 @@ ${archetypeIcon(item.id, ICON, Number(f(ix)), Number(f(iy)))}
     const blocks: Block[] = [
       { kind: 'stats', items: [{ label: 'Tu intensidad', value: talent.ready ? String(talent.scores[item.id]) : '–', tone: ARCHETYPE_COLOR[item.id] }, { label: 'Puntos', value: f(talent.points[item.id] ?? 0), tone: INK_2 }, { label: 'Arquetipo', value: item.alias, tone: INK }] },
       { kind: 'text', text: item.xray, tone: INK },
-      { kind: 'label', text: 'Talento oculto' },
-      { kind: 'text', text: item.talent, tone: INK_2 },
       { kind: 'label', text: 'Qué pide naturalmente a Claude' },
       { kind: 'text', text: item.signal, tone: INK_2 },
-      ...(seen.length === 0 ? [] : ([{ kind: 'label', text: 'Lo vimos cuando' }, { kind: 'bullets', items: seen, tone: ARCHETYPE_COLOR[item.id] }] as Block[])),
+      ...(seen.length === 0 ? [] : ([{ kind: 'label', text: 'Lo vimos cuando' }, { kind: 'bullets', items: seen.slice(0, 1).map(line => clip(line, 100)), tone: ARCHETYPE_COLOR[item.id] }] as Block[])),
       { kind: 'label', text: 'Tu ventaja injusta' },
       { kind: 'text', text: item.genius, tone: WARM },
       { kind: 'label', text: 'Qué vigilar' },
@@ -1506,10 +1681,10 @@ export const talentCard = (talent: TalentProfile) => {
   const bubble = bubbleOf
   return `${talent.named ? `<p class="adn-line">${esc(talent.pair.line)}</p>` : ''}
 <div class="adn-grid">
-${talent.named && talent.pair.fiction !== '' ? `<div><b>Referentes ${bubble('Un personaje de ficción y una figura real con la misma combinación de talentos.')}</b><p>${esc(talent.pair.fiction)} · ${esc(talent.pair.real)}</p></div>` : ''}
-<div><b>Tu complemento ideal ${bubble(`Tus ejes más bajos son ${x.name} y ${y.name}. Alguien fuerte ahí completa tu juego.`)}</b><p>Un ${esc(talent.partner.name.replace(/^(El|La|Los|Las)\s+/i, ''))} (${esc(x.name)} + ${esc(y.name)}): ${esc(x.gives)} y ${esc(y.gives)}.</p></div>
-<div><b>Rutina para tu talento ${bubble('Un micro-hábito con Claude para llevar tu talento natural del 80 al 100 %.')}</b><p>${esc(a.habit)}</p></div>
-<div><b>Roles 2027 donde brillarías ${bubble('Roles emergentes según el Future of Jobs 2025 del WEF y LinkedIn. No te encasillan en tu puesto actual.')}</b><p>${roles.map(esc).join(' · ')}</p></div>
+${talent.named && talent.pair.fiction !== '' ? `<div><b>Referentes ${bubble('Un personaje de ficción y una figura real\nCon tu misma combinación de talentos')}</b><p>${esc(talent.pair.fiction)} · ${esc(talent.pair.real)}</p></div>` : ''}
+<div><b>Tu complemento ideal ${bubble(`Tus ejes más bajos: ${x.name} y ${y.name}\nAlguien fuerte ahí completa tu juego`)}</b><p>Un ${esc(talent.partner.name.replace(/^(El|La|Los|Las)\s+/i, ''))} (${esc(x.name)} + ${esc(y.name)}): ${esc(x.gives)} y ${esc(y.gives)}.</p></div>
+<div><b>Rutina para tu talento ${bubble('Un micro-hábito con Claude\nLleva tu talento natural del 80 al 100 %')}</b><p>${esc(a.habit)}</p></div>
+<div><b>Roles 2027 donde brillarías ${bubble('Roles emergentes: Future of Jobs 2025 (WEF) y LinkedIn\nNo te encasillan en tu puesto actual')}</b><p>${roles.map(esc).join(' · ')}</p></div>
 </div>
 <p class="adn-foot">Informativo: no suma a tu Claude Score. Se calcula solo en tu computadora y no se envía. ${talent.cocreation} % de tus prompts leídos fueron co-creación.</p>`
 }
@@ -1519,7 +1694,7 @@ const talentDuo = (talent: TalentProfile) => {
   const [a] = talent.top
   if (!talent.ready)
     return `<div class="adn-duo"><div><b>En formación</b><p>Faltan ${Math.max(0, Math.ceil(30 - talent.weight))} puntos de co-creación en ${Math.max(0, 5 - talent.days)} días más para ver tu superpoder y tu kriptonita.</p></div></div>`
-  return `<div class="adn-duo"><div><b>Tu superpoder ${bubbleOf(a.talent)}</b><p>${esc(a.genius)}</p></div><div class="kr"><b>Tu kriptonita ${bubbleOf('El lado de tu fortaleza que más te puede costar.')}</b><p>${esc(a.kryptonite)}</p></div></div>`
+  return `<div class="adn-duo"><div><b>Tu superpoder ${bubbleOf(a.talent)}</b><p>${esc(a.genius)}</p></div><div class="kr"><b>Tu kriptonita ${bubbleOf('El lado de tu fortaleza que más te puede costar\nVigílalo cuando vayas con prisa')}</b><p>${esc(a.kryptonite)}</p></div></div>`
 }
 
 // One single box: «Tu ADN de talento» (the main title), the pair's name, superpower and kryptonite, the talent Spiderweb Chart and the card content.
@@ -1529,7 +1704,7 @@ export const talentBox = (talent: TalentProfile) => {
   const name = !talent.ready ? 'En formación' : talent.named ? talent.pair.name : `${a.alias} + ${b.alias}`
   return `<div class="adn">
 <div class="adn-head">${talent.ready ? `<span class="adn-ic">${archetypeIcon(a.id, 92)}${archetypeIcon(b.id, 64)}</span>` : ''}<div>
-<h2 class="adn-title">Tu ADN de talento ${bubbleOf('Tu radiografía de talento: cruzamos tus dos ejes más altos. Solo cuentan los prompts donde pusiste criterio propio; las tareas de formato casi no pesan y lo que haces fuera de horario pesa más. Pasa el cursor por cada eje para ver tu radiografía en ese arquetipo.')}</h2>
+<h2 class="adn-title">Tu ADN de talento ${bubbleOf('Cruza tus dos ejes más altos\nSolo cuentan los prompts con criterio propio\nLas tareas de formato casi no pesan\nPasa el cursor por cada eje para ver su detalle')}</h2>
 <h3 class="adn-name" style="color:${color}">${esc(name)}${talent.ready ? `<small>${esc(a.name)} + ${esc(b.name)}</small>` : ''}</h3>
 </div></div>
 ${talentDuo(talent)}

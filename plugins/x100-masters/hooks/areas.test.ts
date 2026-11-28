@@ -176,7 +176,10 @@ test('the bars draw every area, open into subareas and respect reduced motion', 
   expect(html).toMatch(/corrige error y agrega prueba/)
   expect(areasSection(null)).toMatch(/Calculando/)
   expect(areasAssets().css).toMatch(/prefers-reduced-motion:reduce/)
-  expect(areasAssets().head).toMatch(/X100_FILTERS/)
+  expect(areasAssets().head).toMatch(/X100_AREAS/)
+  expect((html.match(/<details class="ar-row" open/g) ?? []).length).toBe(8)
+  expect(html).toMatch(/Expandir todo/)
+  expect(html).toMatch(/Colapsar todo/)
   const team = synthetic()
   expect(areasTeamSection({ ...team, admin: false })).toBe('')
   const consolidated = areasTeamSection(team)
@@ -240,4 +243,20 @@ test('every 50 prompts the queue is classified, only after the deep calculation'
   expect(store.pending.length).toBe(0)
   expect(store.tallies.software?.h[1]).toBe(AREAS_EVERY)
   expect(levelOf(areasPayload(store).a.ingenieria?.[0] ?? 0)).toBe(2) // 50 phrases that execute: Semi-senior
+})
+
+test('0.6.1: both bars draw without waiting for an observer, and «piensa como esta área» has a ◆ marker, a value and a legend', () => {
+  const css = areasAssets().css
+  expect(css).not.toMatch(/animation-play-state:paused/)
+  expect(css).toMatch(/\.ar-bar i\.t::before/)
+  const html = areasSection(synthetic().personas[0]?.areas ?? null)
+  const mains = Array.from(html.matchAll(/<summary[\s\S]*?<i class="h" style="width:(\d+(?:\.\d+)?)%"/g)).map(m => Number(m[1]))
+  expect(mains.length).toBe(8)
+  expect(mains.some(width => width > 0)).toBe(true)
+  expect(html).toMatch(/<i class="t" style="left:\d/)
+  expect(html).toMatch(/<em data-tip="Piensa como esta área"><i class="dm"><\/i>\d+<\/em>/)
+  expect(html).toMatch(/class="ar-lg"[\s\S]*◆[\s\S]*class="info"/)
+  const team = areasTeamSection(synthetic())
+  expect(team).toMatch(/<i class="h" style="width:[1-9]/)
+  expect(team).toMatch(/class="dm"/)
 })
