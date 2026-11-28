@@ -4,7 +4,8 @@ import { ALL_METRICS, CATEGORIES } from './rubric'
 import { ARCHETYPES, PAIRS } from './talent'
 import { talentProfile } from './talent-score'
 import type { TalentStore } from './talent-score'
-import type { Category, MastersProfile, Team, TeamPerson } from '../types'
+import { AREAS, SUBAREAS } from './areas'
+import type { AreasPayload, Category, MastersProfile, Team, TeamPerson } from '../types'
 
 // A small deterministic generator, so every run draws the same team.
 const rng = (seed: number) => () => {
@@ -17,6 +18,27 @@ const LAST = ['Ríos', 'Vega', 'Soto', 'Mora', 'Lara', 'Cruz', 'Peña', 'Gil', '
 const TIERS = ['Inicial', 'Básico', 'Competente', 'Avanzado', 'Experto']
 const tierOf = (score: number) => TIERS[Math.min(4, Math.floor(score / 20))] ?? 'Inicial'
 const round1 = (n: number) => Math.round(n * 10) / 10
+
+// Business areas: one to four areas the person works in, the rest low. 15 % still calculating.
+const areasOf = (k: number): AreasPayload => {
+  const next = rng(k * 31 + 5)
+  const focus = new Set([...AREAS].sort(() => next() - 0.5).slice(0, 1 + Math.floor(next() * 4)).map(area => area.id))
+  const s: Record<string, [number, number]> = {}
+  for (const sub of SUBAREAS) {
+    const hace = focus.has(sub.area) ? Math.round(20 + next() * 70) : next() > 0.7 ? Math.round(next() * 30) : 0
+    s[sub.id] = [hace, Math.min(100, hace + Math.round(next() * 20))]
+  }
+  const a: Record<string, [number, number]> = {}
+  for (const area of AREAS) {
+    const subs = SUBAREAS.filter(sub => sub.area === area.id).map(sub => s[sub.id] ?? [0, 0]).sort((x, y) => y[0] - x[0])
+    const [b, c] = [subs[0] ?? [0, 0], subs[1] ?? [0, 0]]
+    a[area.id] = [Math.round(b[0] + ((100 - b[0]) * c[0]) / 200), Math.round(b[1] + ((100 - b[1]) * c[1]) / 200)]
+  }
+  const top = Math.max(...Object.values(a).map(v => v[0]))
+  const fuertes = AREAS.filter(area => (a[area.id]?.[0] ?? 0) >= 35 && (a[area.id]?.[0] ?? 0) >= top / 2).map(area => area.id)
+  const perfil: AreasPayload['perfil'] = top < 35 ? 'en formación' : fuertes.length >= 3 ? 'generalista' : 'especialista'
+  return { v: 'r2.b2', listo: next() > 0.15, perfil, fuertes, a, s, frases: Math.round(100 + next() * 1400) }
+}
 
 const person = (k: number, next: () => number, me: boolean): TeamPerson => {
   const skill = 0.15 + next() * 0.8
@@ -54,6 +76,7 @@ const person = (k: number, next: () => number, me: boolean): TeamPerson => {
     recomendaciones: CATEGORIES.map(c => ({ categoria: c, texto: `Recomendación sintética para ${c}: pide a Claude un plan con criterios de terminado antes de ejecutar.` })),
     resumen: 'Resumen sintético: usa Claude a diario, estructura bien y le falta medir el impacto en negocio.',
     talento: ready ? { listo: true, par: PAIRS[pairKey]?.name ?? null, top: [a.id, b.id], puntajes } : { listo: false, par: null, top: [], puntajes: {} },
+    areas: areasOf(k),
     consumo: { entrada: Math.round(next() * 900_000), salida: Math.round(next() * 90_000), cache_leida: Math.round(next() * 2_000_000), cache_escrita: Math.round(next() * 200_000), llamadas: Math.round(next() * 300), dias: 30 },
   }
 }
@@ -61,7 +84,8 @@ const person = (k: number, next: () => number, me: boolean): TeamPerson => {
 // A team of `size` people; the person at `me` is the viewer.
 export const syntheticTeam = (size: number, admin: boolean, me = 2): Team => {
   const next = rng(size * 7919 + (admin ? 1 : 0))
-  const personas = Array.from({ length: size }, (_, k) => person(k, next, k === me))
+  // Members get what the server's `equipo` sends them: no summary, advice nor consumption (0008).
+  const personas = Array.from({ length: size }, (_, k) => person(k, next, k === me)).map(p => (admin ? p : { ...p, resumen: null, recomendaciones: [], consumo: null }))
   const metricas = Object.fromEntries(
     ALL_METRICS.map(metric => {
       const vals = personas.map(p => p.metricas?.[metric.id]?.[0] ?? null).filter((v): v is number => v !== null)

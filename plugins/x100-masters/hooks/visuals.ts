@@ -549,7 +549,9 @@ const PORTAL_JS = String.raw`(() => {
   const passesFx = p => { for (const fid in pick) { if (pick[fid] && fxv(p, fid, optBy[fid][pick[fid]]) === null) return false } return true }
   const indent = d => d > 0 ? '   '.repeat(d) + '› ' : ''
 
-  let by = 'real', measure = 'total', seg = 'all', limit = 50
+  // The ranking shows STEP rows at first; «Mostrar más» adds STEP, «Mostrar todo» shows the rest, «Mostrar menos» goes back.
+  const STEP = 10
+  let by = 'real', measure = 'total', seg = 'all', limit = STEP
   const sort = { key: null, dir: -1 }
   const filters = {}
   const openF = new Set()
@@ -658,10 +660,10 @@ const PORTAL_JS = String.raw`(() => {
     const head = $('#rank-head')
     head.querySelectorAll('.th-lab').forEach(el => el.onclick = () => {
       const k = el.dataset.k; if (sort.key === k) sort.dir = -sort.dir; else { sort.key = k; sort.dir = colBy[k].num && k !== 'pos' ? -1 : 1 }
-      limit = 50; drawHead(); drawBody()
+      limit = STEP; drawHead(); drawBody()
     })
-    head.querySelectorAll('.th-f').forEach(el => el.onclick = () => { const k = el.dataset.k; if (openF.has(k) || (filters[k] || '') !== '') { openF.delete(k); delete filters[k] } else openF.add(k); limit = 50; drawHead(); drawScoped() })
-    head.querySelectorAll('.fi').forEach(el => { el.oninput = () => { filters[el.dataset.k] = el.value; limit = 50; drawScoped() }; el.onclick = e => e.stopPropagation() })
+    head.querySelectorAll('.th-f').forEach(el => el.onclick = () => { const k = el.dataset.k; if (openF.has(k) || (filters[k] || '') !== '') { openF.delete(k); delete filters[k] } else openF.add(k); limit = STEP; drawHead(); drawScoped() })
+    head.querySelectorAll('.fi').forEach(el => { el.oninput = () => { filters[el.dataset.k] = el.value; limit = STEP; drawScoped() }; el.onclick = e => e.stopPropagation() })
     // Drag a header to move its column.
     let drag = null
     head.querySelectorAll('.th-lab[draggable]').forEach(el => el.ondragstart = e => { drag = el.dataset.k; try { e.dataTransfer.setData('text/plain', drag); e.dataTransfer.effectAllowed = 'move' } catch (x) {} })
@@ -722,10 +724,18 @@ const PORTAL_JS = String.raw`(() => {
       if (d && d.classList.contains('det')) d.remove(); else tr.insertAdjacentHTML('afterend', detail(people[k], keys.length))
     })
     const left = rows.length - limit
+    // «Mostrar más» carries the animated double chevron (the old cue under the table); no link, no hash.
+    const cueIcon = '<svg class="cue-ic" viewBox="0 0 28 34" width="20" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l8 8 8-8"/><path d="M6 18l8 8 8-8"/></svg>'
     moreBox.innerHTML = left > 0 ?
-      '<button class="more-b" data-m="50">' + chevD('M6 9l6 6 6-6') + '<span>Mostrar más</span></button>' +
-      '<button class="more-b" data-m="all">' + chevD('M6 6l6 6 6-6M6 13l6 6 6-6') + '<span>Mostrar todo</span></button>' : ''
-    moreBox.querySelectorAll('.more-b').forEach(b => b.onclick = () => { limit = b.dataset.m === 'all' ? 1e9 : limit + 50; drawBody() })
+      '<button type="button" class="more-b" data-m="more">' + cueIcon + '<span>Mostrar más</span></button>' +
+      '<button type="button" class="more-b" data-m="all">' + chevD('M6 6l6 6 6-6M6 18h12') + '<span>Mostrar todo</span></button>' :
+      rows.length > STEP ? '<button type="button" class="more-b less" data-m="less">' + chevD('M6 15l6-6 6 6') + '<span>Mostrar menos</span></button>' : ''
+    moreBox.querySelectorAll('.more-b').forEach(b => b.onclick = () => {
+      const m = b.dataset.m
+      limit = m === 'all' ? rows.length : m === 'less' ? STEP : limit + STEP
+      drawBody()
+      if (m === 'less') moreBox.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
+    })
     box.classList.remove('shown')
     requestAnimationFrame(() => requestAnimationFrame(() => { box.classList.add('shown'); box.querySelectorAll('.bar i').forEach(b => b.style.transform = 'scaleX(' + (b.dataset.w / 100) + ')') }))
     edges()
@@ -761,7 +771,7 @@ const PORTAL_JS = String.raw`(() => {
     const host = $('#f-x'); if (!host) return
     host.innerHTML = FILTERS.map(F => '<span class="fx"><select class="f-sel" data-f="' + esc(F.id) + '" aria-label="' + esc(F.label) + '"><option value="">' + esc(F.all) + '</option>' +
       flat(F).map(o => '<option value="' + esc(o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</select>' + (F.info ? info(esc(F.info)) : '') + '</span>').join('')
-    host.querySelectorAll('.f-sel').forEach(s => s.onchange = () => { pick[s.dataset.f] = s.value; limit = 50; drawScoped() })
+    host.querySelectorAll('.f-sel').forEach(s => s.onchange = () => { pick[s.dataset.f] = s.value; limit = STEP; drawScoped() })
   }
   const measureInfo = () => {
     const el = $('#f-info em'); if (!el) return
@@ -778,8 +788,8 @@ const PORTAL_JS = String.raw`(() => {
   function redraw() { refresh(); syncBar(); drawHead(); drawScoped() }
   if (team && sel) {
     buildMeasure(); buildFilters(); syncBar()
-    sel.onchange = () => { measure = sel.value; sort.key = null; limit = 50; redraw() }
-    document.querySelectorAll('#f-seg button').forEach(b => b.onclick = () => { seg = b.dataset.s; limit = 50; redraw() })
+    sel.onchange = () => { measure = sel.value; sort.key = null; limit = STEP; redraw() }
+    document.querySelectorAll('#f-seg button').forEach(b => b.onclick = () => { seg = b.dataset.s; limit = STEP; redraw() })
     document.querySelectorAll('.switch button[data-by]').forEach(b => b.onclick = () => { by = b.dataset.by; redraw() })
     // Column chooser.
     const pop = $('#cols-pop'), btn = $('#cols-btn')
@@ -792,7 +802,7 @@ const PORTAL_JS = String.raw`(() => {
     }
     btn.onclick = e => { e.stopPropagation(); pop.hidden = !pop.hidden; if (!pop.hidden) drawPop() }
     document.addEventListener('click', e => { if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) pop.hidden = true })
-    $('#f-clear').onclick = () => { for (const k in filters) delete filters[k]; for (const k in pick) delete pick[k]; openF.clear(); seg = 'all'; measure = 'total'; sort.key = null; limit = 50; redraw() }
+    $('#f-clear').onclick = () => { for (const k in filters) delete filters[k]; for (const k in pick) delete pick[k]; openF.clear(); seg = 'all'; measure = 'total'; sort.key = null; limit = STEP; redraw() }
   }
 
   // Owners and admins: the whole team on one Spiderweb Chart. Click a name or a shape to light it; double-click to open it.
@@ -1322,7 +1332,7 @@ a.pp:hover .pp-n{color:var(--accent)}
 .tw-sw{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0 12px}.chip-more{color:var(--ink3);font:12px ${MONO};align-self:center}a.chip{text-decoration:none}
 .g-list .gl-h{display:flex;align-items:center;gap:14px;margin:16px 0 10px;color:var(--ink2);font-size:14px}.gl-b{display:flex;flex-wrap:wrap;gap:8px}.g-list .chip b{font-weight:400;color:var(--ink3);margin-left:4px}
 .g-bin{cursor:pointer}.g-bin:hover{fill:rgba(109,146,214,.07)}
-.dcue{display:flex;justify-content:center;margin:30px auto 0;width:max-content;color:var(--ink3);transition:color .2s}.dcue:hover{color:var(--ink)}.dcue svg{animation:bob 1.6s ease-in-out infinite}.dcue svg path:nth-child(2){animation:blink 1.6s ease-in-out infinite}
+.more-b .cue-ic{animation:bob 1.6s ease-in-out infinite}.more-b .cue-ic path:nth-child(2){animation:blink 1.6s ease-in-out infinite}.more-b.less svg{animation:none}
 .prem{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--warm);opacity:.8;margin-right:7px;vertical-align:middle}
 .fx{display:inline-flex;align-items:center}.fx-host{display:contents}select.on{border-color:var(--accent)}
 .tw-p{cursor:pointer;transition:fill-opacity .3s,stroke-opacity .3s,stroke-width .3s;transform-origin:50% 49%;animation:grow 1.1s cubic-bezier(.16,1,.3,1) both;animation-delay:var(--d)}
@@ -1388,8 +1398,7 @@ ${company ? `<section id="pane-rank" class="rank" hidden>
 </div>
 <div class="tbl-wrap"><button class="edge l" id="edge-l" hidden aria-label="Desplazar a la izquierda">${chevron('M15 6l-6 6 6 6')}</button><div class="scroller" id="rank-sc"><div id="rank-table"><table><thead id="rank-head"></thead><tbody id="rank-body"></tbody></table></div></div><button class="edge r" id="edge-r" hidden aria-label="Desplazar a la derecha">${chevron('M9 6l6 6-6 6')}</button></div>
 <div class="more" id="rank-more"></div>
-${team?.admin === true ? `<a class="dcue" href="#team-web" aria-label="Bajar al Spiderweb y la campana del equipo"><svg width="28" height="34" viewBox="0 0 28 34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8l8 8 8-8"/><path d="M6 18l8 8 8-8"/></svg></a>
-<section id="team-web" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>El equipo en un Spiderweb Chart${bubble('Toca nombres o figuras para encenderlas y compararlas; doble clic para entrar a la vista de esa persona. La línea punteada blanca es la media de las personas dibujadas. Responde a los filtros de arriba.')}</h3>
+${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>El equipo en un Spiderweb Chart${bubble('Toca nombres o figuras para encenderlas y compararlas; doble clic para entrar a la vista de esa persona. La línea punteada blanca es la media de las personas dibujadas. Responde a los filtros de arriba.')}</h3>
 <div class="tw-sw"><div class="switch" role="group" aria-label="Ejes"><button data-ax="cat" class="on">Categorías</button><button data-ax="dim">Las dimensiones</button></div><div class="switch" role="group" aria-label="Color"><button data-paint="person" class="on">Por persona</button><button data-paint="arch">Por arquetipo</button></div></div><div class="tw-body"></div></section>
 <section id="gauss" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>La campana del equipo${bubble('La distribución de la medida elegida en las personas filtradas. Cada punto es una persona: clic para abrirla. Clic en un tramo para ver quiénes están ahí. Responde a los mismos filtros que la tabla y el Spiderweb.')}</h3>
 <p class="sub g-t"></p>
