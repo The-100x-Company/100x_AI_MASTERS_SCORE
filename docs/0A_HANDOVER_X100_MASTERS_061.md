@@ -2,7 +2,11 @@
 
 - Repo `C:\100x\01_APPS\ISM_APP_CLAUDEMODS` · worktree `C:\100x\01_APPS\ISM_APP_CLAUDEMODS_wt061` · rama `x100-masters-061` (sale de `main` 96ace4d).
 - Sin cambio de versión, sin publicar, sin tocar `deploy/`, `scripts/`, SQL ni Managed settings. La sesión integradora sube a 0.6.1 y publica.
-- Commits, en orden: 19d1b97 (5) · d11c001 (LF) · 121f2a0 (1) · 2a01b7f (3) · 9aa1c15 (2) · 5f99e40 (4) · este documento.
+- Commits, en orden: 19d1b97 (5) · d11c001 (solo fin de línea CRLF → LF de `score.ts`, `rubric.ts`, `areas-view.ts`; si choca al fusionar, tomar el contenido de `main` y pasarlo a LF) · 121f2a0 (1) · 2a01b7f (3) · 9aa1c15 (2) · 5f99e40 (4) · este documento.
+
+## Decisión para Tomás
+
+- **Regla de «Fuerte en» (filtro de categoría y dimensión).** Hoy: nivel real ≥ anillo Senior. Recomendado mantenerla: es absoluta como los segmentos Top/Mid/Low y no cambia con el equipo. Alternativa: «su categoría / dimensión más fuerte» (cada persona cae en una sola). Se cambia solo `STRONG_FILTER.values` (`hooks/visuals.ts:398`).
 
 ## Qué cambió
 
@@ -14,9 +18,9 @@
 | 1 | Héroe: «Nivel N · nombre» desde `profile.score` y `real.score` | `hooks/visuals.ts:1344-1346` |
 | 1 | Página: `<script id="levels">`; JS `levelLabel` desde el número en celdas Nivel real / momentáneo y subtítulo de la hoja | `hooks/visuals.ts:565-567`, `:1574` |
 | 2 Hoja completa para todos | `hasMember` sin `team.admin` | `hooks/visuals.ts:569` |
-| 2 | Fila → hoja (se va la fila de detalle en línea y su CSS) | `hooks/visuals.ts` (`drawBody`) |
+| 2 | Fila → hoja (se va la fila de detalle en línea y su CSS) | `hooks/visuals.ts:720` (`drawBody`) |
 | 2 | `buddiesOf(sujeto)`: compañero y maestro ideales de MINE o de la persona; el sujeto nunca es su candidato; textos en 2.ª o 3.ª persona | `hooks/visuals.ts:1080` |
-| 2 | `talentHtml` + `talentWebOf`: ADN desde `TeamTalent` {listo, par, top, puntajes} y los textos fijos de `ARCH` (ahora 10 campos, una sola vez en la página) | `hooks/visuals.ts:1164` y `archJson` |
+| 2 | `talentHtml` + `talentWebOf`: ADN desde `TeamTalent` {listo, par, top, puntajes} y los textos fijos de `ARCH` (ahora 10 campos, una sola vez en la página) | `hooks/visuals.ts:1164`, `:1331` (`archJson`) |
 | 2 | `memberBuddies`, `memberAreas` (usa `X100_AREAS.person`, sin evidencia). Resumen y recomendaciones siguen solo para admins; «Cómo subir» cae a GUIDE | `hooks/visuals.ts:1260-1266` |
 | 3 Áreas expandidas | `<details open>` y `AREAS_TOOLS` («Expandir todo», «Colapsar todo») en la sección personal, la del equipo y la hoja | `hooks/areas-view.ts:38-41` |
 | 3 | `AREAS_JS` reemplaza el puente `X100_FILTERS` (sin uso): define `X100_AREAS.person/team`, un listener delegado en `document` para los botones y el observador que pone `.in` | `hooks/areas-view.ts:205` |
@@ -27,7 +31,7 @@
 | 4 | Color/agrupación (`groupOf`, `groupsIn`, `paintCtl`): persona, desempeño, arquetipo, área, subárea, categoría, dimensión. Botones «Por persona / Por arquetipo / Por área» y «Por desempeño / Por arquetipo / Por área» + lista «Más colores». La leyenda del Spiderweb enciende el grupo | `hooks/visuals.ts:856`, `:1351` |
 | 4 | «Las áreas de negocio del equipo» se redibuja con el alcance filtrado y recuerda qué áreas estaban cerradas | `hooks/visuals.ts:811` |
 | 5 Flecha y botones | Sin `<a class="dcue" href="#team-web">`. `STEP = 10`; «Mostrar más» (+10, con el chevron animado), «Mostrar todo», «Mostrar menos» | `hooks/visuals.ts:586`, `:752` |
-| Pruebas | Equipo sintético con áreas y con la forma que el servidor da a miembros (sin resumen, recomendaciones ni consumo) | `hooks/portal.fixture.ts` |
+| Pruebas | Equipo sintético con áreas y con la forma que el servidor da a miembros (sin resumen, recomendaciones ni consumo) | `hooks/portal.fixture.ts:23`, `:88` |
 | LF | `score.ts`, `rubric.ts`, `areas-view.ts` estaban en CRLF: commit aparte solo de fin de línea (d11c001) | — |
 
 ### Regla de «Fuerte en» (decisión de este hilo)
@@ -49,22 +53,28 @@ Todos tienen valor en cada categoría y dimensión, así que pertenecer necesita
 | Sin scroll horizontal a 375 px | `scrollWidth = 375` en ranking, hoja y «Mi nivel», admin y miembro |
 | 300 personas en el navegador | Medida + filtro en 158 ms; hoja de otra persona con ADN, compañeros y áreas; consola sin errores |
 | Instalación personal | Sin pestañas; Expandir/Colapsar funcionan; héroe con nivel nuevo |
+| Personas con datos incompletos | En la página se quitaron `metricas`, `talento`, `areas`, `fx` y `potencial` a una persona y `talento`/`areas` a otra; se recorrieron los 4 ejes, las 7 agrupaciones, 5 medidas y sus hojas: sin errores. La hoja muestra «En formación» y «Calculando», sin compañeros |
+| Observador de áreas (`.in`) | Verificado **fuera del navegador integrado** (Chrome con chrome-devtools, ventana visible): la sección recibe `.in` al entrar en vista y las barras crecen (675 px). En el navegador integrado el panel estaba oculto |
 
 ## Capturas (carpeta de notas compartida, datos sintéticos)
 
 | Vista | Archivo |
 |---|---|
+| Héroe de «Mi nivel» con «Nivel N · nombre» | `061_heroe_mi_nivel_niveles_nuevos.jpg` |
 | Ranking con niveles nuevos y «Mostrar más / todo» (1440) | `061_admin_ranking_niveles_10_mostrar_mas.jpg` |
+| Ranking tras «Mostrar todo»: 18 filas, «Mostrar menos», sigue en la pestaña | `061_admin_ranking_mostrar_todo_menos.jpg` |
 | Ranking a 375 px con los botones | `061_375_admin_mostrar_mas_todo.jpg` |
 | Hoja de otra persona vista por un miembro: ADN | `061_hoja_otra_persona_no_admin_adn.jpg` |
 | Hoja de otra persona vista por un miembro: compañero, maestro y áreas | `061_hoja_otra_persona_no_admin_companeros_areas.jpg` |
 | Hoja a 375 px con áreas expandidas y botones | `061_375_no_admin_hoja_areas_expandidas.jpg` |
+| Filtro subárea Desarrollo de Software: tabla, Spiderweb y campana (10 personas) | `061_admin_filtro_subarea_software_tabla_web_campana.jpg` |
+| Filtro arquetipo Builder, color por arquetipo: tabla, Spiderweb, campana y áreas (4) | `061_admin_filtro_arquetipo_builder_color_arquetipo.jpg` |
+| «Fuerte en» Valor + medida ROI (dimensión), color por área en Spiderweb y campana (11) | `061_admin_fuerte_en_valor_medida_roi_campana_por_area.jpg` |
 | Spiderweb del equipo con ejes de áreas y medida Ingeniería | `061_admin_spiderweb_ejes_area_medida_ingenieria.jpg` |
 | Spiderweb coloreado por área (leyenda + chips) | `061_admin_spiderweb_color_por_area_chips.jpg` |
-| Campana coloreada por área | `061_admin_campana_por_area.jpg` |
 | Áreas del equipo con filtro Ingeniería (13 personas) | `061_admin_areas_equipo_filtro_ingenieria.jpg` |
 
-El panel del navegador estuvo oculto toda la sesión (la sesión no estaba abierta en ninguna ventana): ahí no corren `IntersectionObserver` ni las animaciones. Para las capturas se inyectó un estilo que pone las animaciones en 0 s y la clase `.in`; el código no cambia. La animación de entrada de las barras de área (observer) no quedó vista en vivo: **sin verificar** en un panel visible.
+El panel del navegador integrado estuvo oculto toda la sesión (la sesión no estaba abierta en ninguna ventana): ahí no corren `IntersectionObserver` ni las animaciones. Para las capturas se inyectó un estilo que pone las animaciones en 0 s y la clase `.in`; el código no cambia. El observador se verificó aparte en Chrome visible (ver Pruebas).
 
 ## Hallazgo de 0.6.0 corregido
 
@@ -77,4 +87,5 @@ El panel del navegador estuvo oculto toda la sesión (la sesión no estaba abier
 - **`nivel` en la base.** `envios.nivel` es `text` sin restricción: los nombres nuevos (hasta 24 caracteres) entran. Los envíos viejos conservan su nombre; el portal ya no lo lee.
 - **Cortes de áreas en las capturas.** El generador de capturas no carga `register.tsx`, así que las bandas por subárea salieron con `b1`; en el mod real `areasMeta()` toma los cortes vigentes (`b2`).
 - **Fila de detalle.** Se quitó (la fila abre la hoja). Si alguien la extraña, la hoja ya tiene el mismo detalle por dimensión en los Spiderweb.
+- **Otros lectores del texto `nivel`.** `tablero/index.html:127-161` agrupa y filtra por `p.nivel` guardado: con envíos viejos y nuevos mezclará tres generaciones de nombres. Solo leído, no tocado (fuera del alcance). Arreglo sugerido: calcular el nivel desde `p.puntaje` igual que el portal.
 - La sesión integradora: subir a 0.6.1, publicar y abrir el portal real de ISMO como admin y como miembro.
