@@ -4,7 +4,7 @@ import type { AreasStore, Reading, Tally } from './areas'
 import { AREAS_PREFIX, AREAS_RUBRIC, SUB_INDEX, areasPrompt } from './areas-rubric'
 import { AREAS_GOLDEN, GOLDEN_THRESHOLD, goldenDeviation } from './areas-golden'
 import { areasAssets, areasPortalFilter, areasSection, areasTeamSection } from './areas-view'
-import { report } from './visuals'
+import { portalFiles } from './visuals'
 import { buildProfile } from './score'
 import type { Team } from '../types'
 
@@ -198,10 +198,12 @@ test('the filter for the portal registry of hilo A: área › subárea options a
 test('the portal carries the person bars, the team bars for admins and the plug-in filter', () => {
   const profile = buildProfile('', {}, {}, {}, [], '', Date.now(), {})
   const team = synthetic()
-  const html = report(profile, team, null, { view: team.personas[1]?.areas ?? null, evidence: {} })
-  expect(html).toMatch(/id="areas"/)
-  expect(html).toMatch(/id="areas-team"/)
-  expect(html.indexOf('id="areas-names"') < html.indexOf('const XF = window.X100_FILTERS')).toBe(true)
+  const files = portalFiles(profile, team, null, 'portal', 1, { view: team.personas[1]?.areas ?? null, evidence: {} })
+  const page = files[0]?.content ?? ''
+  const all = files.map(file => file.content).join(' ')
+  expect(page).toMatch(/id="areas"/)
+  expect(page).toMatch(/id="areas-team"/)
+  expect(all).toMatch(/Áreas de negocio/)
 })
 
 test('every 50 prompts the queue is classified, only after the deep calculation', async ($, on) => {

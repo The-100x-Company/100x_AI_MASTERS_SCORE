@@ -146,9 +146,9 @@ export const scoreOf = (tally: Tally, sub?: string) => {
   return Math.round(lo + (hi - lo) * volume)
 }
 
-// The seniority name of a 0-100 score, by the bands in force.
-export const levelOf = (score: number): Anchor => {
-  const at = AREA_BASELINE.bands.findIndex(([lo, hi], i) => score >= lo && (score < hi || i === 4))
+// The seniority name of a 0-100 score, by the bands in force (the subarea's own when it has them).
+export const levelOf = (score: number, sub?: string): Anchor => {
+  const at = cutsFor(sub).bands.findIndex(([lo, hi], i) => score >= lo && (score < hi || i === 4))
   return (at < 0 ? 0 : at) as Anchor
 }
 

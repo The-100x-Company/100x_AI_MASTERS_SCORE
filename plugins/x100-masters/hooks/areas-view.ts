@@ -58,7 +58,7 @@ export const areasSection = (view: AreasPayload | null, evidence: Record<string,
           const [hace, apto] = s[sub.id] ?? [0, 0]
           const seen = evidence[sub.id] ?? []
           // The seniority level of «hace» and «apto», then the person's own evidence (local only).
-          const tip = hace === 0 && apto === 0 ? undefined : [`${HACE}: ${ANCHOR_NAMES[levelOf(hace)]} · ${PIENSA}: ${ANCHOR_NAMES[levelOf(apto)]}`, ...seen.map(line => `«${line}»`)].join('\n')
+          const tip = hace === 0 && apto === 0 ? undefined : [`${HACE}: ${ANCHOR_NAMES[levelOf(hace, sub.id)]} · ${PIENSA}: ${ANCHOR_NAMES[levelOf(apto, sub.id)]}`, ...seen.map(line => `«${line}»`)].join('\n')
           return { id: sub.id, name: sub.name, hace, apto, ...(tip === undefined ? {} : { tip }) }
         })
         .sort((x, y) => y.hace - x.hace || y.apto - x.apto)

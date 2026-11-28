@@ -13,7 +13,11 @@ import type { Nudge, ScoreLog } from './nudge'
 import { addTalent, emptyTalent, parseLabels, talentProfile } from './talent-score'
 import type { TalentStore } from './talent-score'
 // areas: business areas (deep calculation once, then every 50 prompts) and their scores in each package.
-import { areasDeep, areasObserve, areasPayload, readAreas } from './areas'
+import { applyAreaBaseline, areasDeep, areasObserve, areasPayload, readAreas } from './areas'
+import { AREA_BASELINE_E } from './areas-baseline'
+
+// areas: hilo E's cuts (41 subareas, strong area from 41). Module level, no `$`; the id travels in the package (areas.v = «r2.b2»).
+applyAreaBaseline(AREA_BASELINE_E)
 
 // «Tu Claude Score» by The 100x Co. Measures how well a person uses Claude on 41 metrics in four categories and
 // sends the scores, never the prompts and never the email (only its hash). Any company can use it: the server
@@ -22,7 +26,7 @@ import { areasDeep, areasObserve, areasPayload, readAreas } from './areas'
 // and tool, Haiku reads each 10-prompt window and Sonnet does the full evaluation once a day.
 
 const PANE = 'x100-masters'
-const VERSION = '0.5.4'
+const VERSION = '0.6.0'
 // The band speaks in first person; the portal keeps «Tu Claude Score».
 const BAND_TITLE = 'Mi Claude Score'
 const SWEEP = 'v3'

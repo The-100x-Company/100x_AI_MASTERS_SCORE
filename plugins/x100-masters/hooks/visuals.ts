@@ -2,7 +2,8 @@
 // Visual first: shapes, motion and headlines on screen; the dense detail lives in the hover cards.
 // Two webs per spider: today (the recent average) and the real level (what the person showed on good days).
 // 100x look: graphite paper, hairlines, one blue accent, warm gold for the real level, slow motion.
-import { ALL_METRICS, CATEGORIES, CATEGORY_ABOUT, CATEGORY_NAMES } from './rubric'
+import { ALL_METRICS, CATEGORIES, CATEGORY_ABOUT, CATEGORY_NAMES, TIERS } from './rubric'
+import { BASELINE } from './baseline'
 import { GUIDE } from './guide'
 import type { Category, MastersProfile, MetricResult, Team, TeamPerson } from '../types'
 import { ARCHETYPES } from './talent'
@@ -25,6 +26,33 @@ const WARM = '#E9D25B'
 const MINT = '#4FD1A5'
 const SANS = `'Host Grotesk','Segoe UI',system-ui,sans-serif`
 const MONO = `'Geist Mono',ui-monospace,Consolas,monospace`
+
+// Hilo E reference rings on every Spiderweb Chart: Junior and Senior, a thin dotted line in ink 3, no fill.
+// Dimension view: radius level / 5. Category view: radius percent / 100.
+export const RING_NAMES = ['Junior', 'Senior'] as const
+const RING_STYLE = `fill="none" stroke="${INK_3}" stroke-width="1" stroke-dasharray="1.5 3" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"`
+export const dimensionRings = (id: string): [number, number] | null => {
+  const item = BASELINE.dimensions[id]
+  return item === undefined ? null : [item.junior.level, item.senior.level]
+}
+export const categoryRings = (id: string): [number, number] | null => {
+  const item = (BASELINE.categories as Record<string, (typeof BASELINE.categories)[Category] | undefined>)[id]
+  return item === undefined ? null : [item.junior.percent, item.senior.percent]
+}
+// What the portal page needs to draw the same rings in the team and member charts, and the segment cuts.
+export const baselineForPage = () => ({
+  dims: Object.fromEntries(Object.keys(BASELINE.dimensions).map(id => [id, dimensionRings(id)])),
+  cats: Object.fromEntries(CATEGORIES.map(category => [category, categoryRings(category)])),
+  segments: { top: BASELINE.segments.top, low: BASELINE.segments.low },
+})
+
+// Submissions made before 0.6 carry the old tier names; they map by position to the new scale.
+const OLD_TIERS = ['Inicial', 'Básico', 'Competente', 'Avanzado', 'Experto']
+export const tierName = (name: string | null | undefined) => {
+  if (name === null || name === undefined) return ''
+  const at = OLD_TIERS.indexOf(name)
+  return at < 0 ? name : TIERS[at] ?? name
+}
 
 export const TITLE = 'Tu Claude Score'
 export const BYLINE = 'by The 100x Co'
@@ -174,6 +202,10 @@ export const spider = (profile: MastersProfile, category: Category, width = 600,
     .map(level => `<polygon points="${points(metrics.map(() => level))}" fill="none" stroke="${level === 5 ? HAIR_2 : HAIR}" stroke-width="${level === 5 ? 1 : 0.75}"${level === 5 ? ' stroke-dasharray="2 4"' : ''}/>`)
     .join('')
   const spokes = metrics.map((_, i) => `<line x1="${cx}" y1="${cy}" x2="${f(at(i, 5)[0])}" y2="${f(at(i, 5)[1])}" stroke="${HAIR}" stroke-width=".75"/>`).join('')
+  const ringLevels = metrics.map(metric => dimensionRings(metric.id))
+  const hasRings = ringLevels.length > 0 && ringLevels.every(item => item !== null)
+  const ringShape = (k: 0 | 1) => (hasRings ? `<polygon class="ring-${RING_NAMES[k].toLowerCase()}" points="${points(ringLevels.map(item => item?.[k] ?? 0))}" ${RING_STYLE}><title>${RING_NAMES[k]}</title></polygon>` : '')
+  const rings = ringShape(0) + ringShape(1)
   const levels = metrics.map(metric => Math.max(0.35, metric.level ?? 0))
   const reals = metrics.map((metric, i) => Math.max(levels[i] ?? 0.35, metric.potential ?? 0))
   const hasReal = metrics.some(metric => metric.potential !== undefined && metric.potential !== null)
@@ -271,7 +303,9 @@ export const spider = (profile: MastersProfile, category: Category, width = 600,
   const hasMaster = masters !== ''
   const legend = `<g font-family="${SANS}" font-size="11.5"><line x1="20" y1="86" x2="40" y2="86" stroke="${INK}" stroke-width="1.6"/><text x="46" y="90" fill="${INK_2}">${NOW_NAME}</text>${
     hasReal ? `<line x1="150" y1="86" x2="170" y2="86" stroke="${WARM}" stroke-width="1.6" stroke-dasharray="5 3"/><text x="176" y="90" fill="${INK_2}">${REAL_NAME}</text>` : ''
-  }${hasMaster ? `<circle cx="264" cy="86" r="3.4" fill="${PAPER}" stroke="${MINT}" stroke-width="1.6"/><text x="273" y="90" fill="${INK_2}">Master del grupo</text>` : ''}</g>`
+  }${hasMaster ? `<circle cx="264" cy="86" r="3.4" fill="${PAPER}" stroke="${MINT}" stroke-width="1.6"/><text x="273" y="90" fill="${INK_2}">Master del grupo</text>` : ''}${
+    hasRings ? `<line x1="400" y1="86" x2="420" y2="86" stroke="${INK_3}" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/><text x="426" y="90" fill="${INK_3}">${RING_NAMES[0]} · ${RING_NAMES[1]}</text>` : ''
+  }</g>`
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${width}" height="${Math.round((width * h) / w)}" role="img">${style}
 <rect width="${w}" height="${h}" fill="${PAPER}"/>
@@ -280,7 +314,7 @@ export const spider = (profile: MastersProfile, category: Category, width = 600,
 <text x="20" y="60" font-size="20" fill="${INK}" font-family="${SANS}" letter-spacing="-.01em">${esc(headline(category, realValue ?? value))}</text>
 ${legend}
 <g id="${category}-score"><rect x="${w - 170}" y="10" width="154" height="74" fill="transparent"/><text x="${w - 20}" y="46" text-anchor="end" font-size="34" fill="${INK}" font-family="${MONO}">${value === null ? '—' : value}<tspan font-size="13" fill="${INK_3}">/100 ⓘ</tspan></text>${realValue === null ? '' : `<text x="${w - 20}" y="70" text-anchor="end" font-size="12" fill="${WARM}" font-family="${MONO}">real ${realValue}</text>`}</g>
-${grid}${spokes}${realShape}${shape}${masters}${nodes}${callouts}${axes}${tips.map(tip => tip.svg).join('')}${summaryTip.svg}
+${grid}${spokes}${rings}${realShape}${shape}${masters}${nodes}${callouts}${axes}${tips.map(tip => tip.svg).join('')}${summaryTip.svg}
 </svg>`
 }
 
@@ -364,7 +398,8 @@ registerPortalFilter(areasPortalFilter)
 
 // What travels with each person to the page. Advice and summary only for owners and admins (the member's view).
 const slim = (person: TeamPerson, admin: boolean) => {
-  const { recomendaciones, resumen, ...rest } = person
+  const { recomendaciones, resumen, ...base } = person
+  const rest = { ...base, nivel: tierName(base.nivel), ...(base.potencial === null || base.potencial === undefined ? {} : { potencial: { ...base.potencial, ...(base.potencial.nivel === undefined ? {} : { nivel: tierName(base.potencial.nivel) }) } }) }
   const fx = Object.fromEntries(PORTAL_FILTERS.map(filter => [filter.id, filter.values(person)]).filter(([, v]) => Object.keys(v as object).length > 0))
   return admin ? { ...rest, recomendaciones, resumen, fx } : { ...rest, fx }
 }
@@ -409,6 +444,10 @@ const PORTAL_JS = String.raw`(() => {
   const NL = String.fromCharCode(10)
   const $ = s => document.querySelector(s)
   const J = id => { try { return JSON.parse(document.getElementById(id).textContent || 'null') } catch (e) { return null } }
+  // Hilo E: the Junior / Senior rings and the absolute segment cuts (over the real level).
+  const BASE = J('base') || { dims: {}, cats: {}, segments: { top: 57.5, low: 30 } }
+  const RN = ['Junior', 'Senior']
+  const RING_ATTR = 'fill="none" stroke="#84888E" stroke-width="1" stroke-dasharray="1.5 3" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"'
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
   requestAnimationFrame(() => document.body.classList.add('loaded'))
   // The scores count up.
@@ -531,13 +570,10 @@ const PORTAL_JS = String.raw`(() => {
     return (NAMES[measure.slice(4)] || [measure])[0]
   }
 
-  // Percentiles of the selected measure over the whole team: top >= p80, low <= p20.
-  let P80 = 0, P20 = 0, rankOf = new Map()
-  const pct = (list, q) => { if (list.length === 0) return 0; const x = (list.length - 1) * q, lo = Math.floor(x), hi = Math.ceil(x); return list[lo] + (list[hi] - list[lo]) * (x - lo) }
-  const segOf = p => { const v = mval(p); if (v === null || v === undefined) return 'none'; if (P80 === P20) return 'mid'; return v >= P80 ? 'top' : v <= P20 ? 'low' : 'mid' }
+  // Segments are absolute, over the real level (hilo E): top from 57.5, low under 30, mid in between. They do not move with the measure or the team.
+  let rankOf = new Map()
+  const segOf = p => { const v = realOf(p) == null ? p.puntaje : realOf(p); if (typeof v !== 'number') return 'none'; return v >= BASE.segments.top ? 'top' : v < BASE.segments.low ? 'low' : 'mid' }
   const refresh = () => {
-    const vals = people.map(mval).filter(v => v !== null && v !== undefined).sort((a, b) => a - b)
-    P80 = pct(vals, .8); P20 = pct(vals, .2)
     const order = people.map(p => ({ p, v: mval(p) })).sort((a, b) => (b.v === null ? -1 : b.v) - (a.v === null ? -1 : a.v))
     rankOf = new Map(order.map((x, i) => [x.p, i + 1]))
   }
@@ -784,6 +820,11 @@ const PORTAL_JS = String.raw`(() => {
     const poly = vals => vals.map((v, i) => pt(i, Math.max(.03, v)).map(x => x.toFixed(1)).join(',')).join(' ')
     let svg = '<svg viewBox="-170 0 ' + (W + 340) + ' 960" class="tw-svg">'
     for (const s of [.2, .4, .6, .8, 1]) svg += '<polygon points="' + poly(axes.map(() => s)) + '" fill="none" stroke="' + (s === 1 ? '#3A3E43' : '#24272A') + '" stroke-width=".8"/>'
+    const ringAt = a => mode === 'cat' ? (BASE.cats[a] ? BASE.cats[a].map(v => v / 100) : null) : (BASE.dims[a] ? BASE.dims[a].map(v => v / 5) : null)
+    if (axes.every(ringAt)) {
+      for (const k of [0, 1]) svg += '<polygon points="' + poly(axes.map(a => ringAt(a)[k])) + '" ' + RING_ATTR + '><title>' + RN[k] + '</title></polygon>'
+      svg += '<line x1="-150" y1="28" x2="-124" y2="28" stroke="#84888E" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/><text x="-116" y="32" font-size="13" fill="#84888E" font-family="' + SVG_FONT + '">' + RN.join(' · ') + '</text>'
+    }
     axes.forEach((a, i) => {
       const on = hl === null || hl === a
       const [x, y] = pt(i, 1); const [lx, ly] = pt(i, mode === 'cat' ? 1.12 : 1.06); const anchor = lx < cx - 8 ? 'end' : lx > cx + 8 ? 'start' : 'middle'
@@ -1003,6 +1044,8 @@ const PORTAL_JS = String.raw`(() => {
     const target = pts(levels), start = pts(levels.map(() => .05))
     let g = [1, 2, 3, 4, 5].map(l => '<polygon points="' + pts(ids.map(() => l)) + '" fill="none" stroke="' + (l === 5 ? '#3A3E43' : '#24272A') + '" stroke-width="' + (l === 5 ? 1 : .75) + '"' + (l === 5 ? ' stroke-dasharray="2 4"' : '') + '/>').join('')
     g += ids.map((_, i) => '<line x1="' + cx + '" y1="' + cy + '" x2="' + at(i, 5)[0].toFixed(1) + '" y2="' + at(i, 5)[1].toFixed(1) + '" stroke="#24272A" stroke-width=".75"/>').join('')
+    const hasRings = ids.length > 0 && ids.every(id => BASE.dims[id])
+    if (hasRings) for (const k of [0, 1]) g += '<polygon points="' + pts(ids.map(id => BASE.dims[id][k])) + '" ' + RING_ATTR + '><title>' + RN[k] + '</title></polygon>'
     if (hasReal) g += '<polygon points="' + pts(reals) + '" fill="#E9D25B" fill-opacity=".06" stroke="#E9D25B" stroke-width="1.3" stroke-dasharray="5 4" stroke-linejoin="round" opacity="0"><animate attributeName="points" values="' + target + ';' + pts(reals) + '" begin="1.2s" dur="1.4s" calcMode="spline" keyTimes="0;1" keySplines=".16 1 .3 1" fill="freeze"/><animate attributeName="opacity" values="0;1" begin="1.2s" dur=".4s" fill="freeze"/></polygon>'
     g += '<polygon points="' + target + '" fill="#6D92D6" fill-opacity=".18" stroke="#E6E8EA" stroke-width="1.3" stroke-linejoin="round"><animate attributeName="points" values="' + start + ';' + target + '" dur="1.6s" calcMode="spline" keyTimes="0;1" keySplines=".16 1 .3 1" fill="freeze"/></polygon>'
     const scored = ids.map((id, i) => ({ id, i })).filter(x => lv(x.id) !== null)
@@ -1037,7 +1080,8 @@ const PORTAL_JS = String.raw`(() => {
       .concat(grp.master ? ['Master del grupo: ' + grp.master] : [], [(CATS[c] || ['', ''])[1]], ids.map(id => NAMES[id][0] + ' ' + lvl(lv(id)) + (hasReal ? ' · real ' + lvl(pv(id) === null ? lv(id) : pv(id)) : ''))).join(NL)
     const legend = '<g font-family="' + SANS + '" font-size="11.5"><line x1="20" y1="86" x2="40" y2="86" stroke="#E6E8EA" stroke-width="1.6"/><text x="46" y="90" fill="#A9ADB1">Momento actual</text>' +
       (hasReal ? '<line x1="150" y1="86" x2="170" y2="86" stroke="#E9D25B" stroke-width="1.6" stroke-dasharray="5 3"/><text x="176" y="90" fill="#A9ADB1">Nivel real</text>' : '') +
-      (hasMaster ? '<circle cx="264" cy="86" r="3.4" fill="#0D0E11" stroke="#4FD1A5" stroke-width="1.6"/><text x="273" y="90" fill="#A9ADB1">Master del grupo</text>' : '') + '</g>'
+      (hasMaster ? '<circle cx="264" cy="86" r="3.4" fill="#0D0E11" stroke="#4FD1A5" stroke-width="1.6"/><text x="273" y="90" fill="#A9ADB1">Master del grupo</text>' : '') +
+      (hasRings ? '<line x1="400" y1="86" x2="420" y2="86" stroke="#84888E" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/><text x="426" y="90" fill="#84888E">' + RN.join(' · ') + '</text>' : '') + '</g>'
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' 620" width="600" height="564" role="img"><rect width="' + w + '" height="620" fill="#0D0E11"/><rect x=".5" y=".5" width="' + (w - 1) + '" height="619" fill="none" stroke="#24272A"/>' +
       '<text x="20" y="32" font-size="12" fill="#84888E" font-family="' + SANS + '" letter-spacing=".08em">' + esc(TITLES[c] || '') + '</text>' +
       '<text x="20" y="60" font-size="20" fill="#E6E8EA" font-family="' + SANS + '" letter-spacing="-.01em">' + esc(headline(c, realValue == null ? value : realValue)) + '</text>' + legend +
@@ -1337,7 +1381,7 @@ ${company ? `<section id="pane-rank" class="rank" hidden>
 <h2>${esc(rankName)}</h2>
 <div class="fbar" id="fbar">
 <span class="fx"><select id="f-measure" aria-label="Medir por"></select><i class="info" id="f-info" tabindex="0">i<em></em></i></span>
-<span class="fx"><span class="seg-sw" id="f-seg" role="group" aria-label="Desempeño"><button data-s="all" class="on">Todos</button><button data-s="top">Top</button><button data-s="mid">Mid</button><button data-s="low">Low</button></span>${bubble('Top: personas desde el percentil 80 de la medida elegida. Low: hasta el percentil 20. Mid: todas las demás. Los cortes se recalculan al cambiar la medida.')}</span>
+<span class="fx"><span class="seg-sw" id="f-seg" role="group" aria-label="Desempeño"><button data-s="all" class="on">Todos</button><button data-s="top">Top</button><button data-s="mid">Mid</button><button data-s="low">Low</button></span>${bubble('Sobre el nivel real. Top: desde 57,5. Low: menos de 30. Mid: todas las demás. Los cortes son fijos: no cambian con la medida ni con el equipo.')}</span>
 <span id="f-x" class="fx-host"></span>
 <div class="switch" role="group" aria-label="Nivel"><button data-by="real" class="on">Nivel real</button><button data-by="now">Nivel momentáneo</button></div>
 <div class="fb-r"><div class="cp-wrap"><button class="btn" id="cols-btn">Columnas</button><div class="cols-pop" id="cols-pop" hidden></div></div><button class="btn" id="f-clear">Limpiar filtros</button></div>
@@ -1364,6 +1408,7 @@ ${team?.admin === true ? `<a class="dcue" href="#team-web" aria-label="Bajar al 
 <script type="application/json" id="filters">${json(filters)}</script>
 <script type="application/json" id="heads">${json(HEADLINES)}</script>
 <script type="application/json" id="titles">${json(SPIDER_TITLES)}</script>
+<script type="application/json" id="base">${json(baselineForPage())}</script>
 ${peopleFiles.map(file => `<script src="${file.name}?v=${stamp}" onerror="window.__x100x=1"></script>`).join('')}
 <script>
 ${PORTAL_JS.replace('__ACCENT__', ACCENT)}
