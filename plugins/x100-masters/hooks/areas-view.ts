@@ -3,7 +3,7 @@
 // Dark and matte (100x design system): one matte color per area, no shadows, no gradients, no neon. Bars grow when
 // they come into view or open; with prefers-reduced-motion they are drawn at once.
 import type { Team } from '../types'
-import { AREAS, SUBAREAS, areaOf, levelOf } from './areas'
+import { AREAS, SUBAREAS, areaOf, cutsFor, levelOf } from './areas'
 import { ANCHOR_NAMES } from './areas-rubric'
 import type { AreasPayload, Perfil } from './areas'
 
@@ -13,6 +13,7 @@ const pct = (n: number) => Math.max(0, Math.min(100, Math.round(n)))
 
 export const AREAS_TITLE = 'Tus áreas de negocio'
 export const AREAS_TEAM_TITLE = 'Las áreas de negocio del equipo'
+export const AREAS_TEAM_ABOUT = 'El promedio del equipo en cada área y subárea, con las personas cuyo cálculo ya está listo. «Fuertes» cuenta a quienes tienen esa área entre sus fuertes; pasa el cursor para ver al master. Responde a los filtros de arriba.'
 export const AREAS_ABOUT = 'Dónde trabajas con Claude y dónde piensas como alguien de cada área, con todo tu historial. La barra llena es «hace este trabajo»: lo ejecutas o lo diriges. La barra clara y su marca son «piensa como esta área»: usas sus criterios, aunque la tarea sea de otra. Pocas pruebas no inflan el puntaje y muchas no lo disparan. Al modelo solo llegan frases cortas y anónimas; a la base, solo los puntajes.'
 const HACE = 'Hace este trabajo'
 const PIENSA = 'Piensa como esta área'
@@ -34,9 +35,11 @@ const subRows = (rows: readonly Row[]) =>
     .join('')
 
 const areaRow = (area: (typeof AREAS)[number], k: number, hace: number, apto: number, subs: readonly Row[], extra = '') =>
-  `<details class="ar-row" style="--c:${area.color}" data-area="${area.id}"><summary><span class="ar-n">${esc(area.name)}</span>${bar(hace, apto, k)}${values(hace, apto)}${extra}${chevron}</summary><div class="ar-subs">${subRows(subs)}</div></details>`
+  `<details class="ar-row" open style="--c:${area.color}" data-area="${area.id}"><summary><span class="ar-n">${esc(area.name)}</span>${bar(hace, apto, k)}${values(hace, apto)}${extra}${chevron}</summary><div class="ar-subs">${subRows(subs)}</div></details>`
 
-const legend = `<div class="ar-lg"><span><i class="h"></i>${HACE}</span><span><i class="p"></i>${PIENSA}</span></div>`
+// 0.6.1: every table opens expanded, with «Expandir todo» and «Colapsar todo» (delegated handler in AREAS_JS).
+export const AREAS_TOOLS = '<div class="ar-tools"><button type="button" class="ar-all" data-ar="open">Expandir todo</button><button type="button" class="ar-all" data-ar="close">Colapsar todo</button></div>'
+const legend = `<div class="ar-ctl"><div class="ar-lg"><span><i class="h"></i>${HACE}</span><span><i class="p"></i>${PIENSA}</span></div>${AREAS_TOOLS}</div>`
 
 const perfilLine = (perfil: Perfil, fuertes: readonly string[]) => {
   const names = fuertes.map(id => areaOf(id)?.name ?? id)
@@ -117,7 +120,7 @@ export const areasTeamSection = (team: Team | null) => {
   const head = data.people === 0
     ? `<div class="ar-perfil calc"><small>Equipo</small><b>Calculando</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`
     : `<div class="ar-perfil"><small>${data.people} personas</small><b>${data.perfiles.especialista} · ${data.perfiles.generalista}</b><span>especialistas · generalistas</span></div>`
-  return `<section class="areas team${data.people === 0 ? ' calc' : ''}" id="areas-team"><div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>${AREAS_TEAM_TITLE}${bubble('El promedio del equipo en cada área y subárea, con las personas cuyo cálculo ya está listo. «Fuertes» cuenta a quienes tienen esa área entre sus fuertes; pasa el cursor para ver al master.')}</h3>${head}</div>${legend}<div class="ar-list">${rows}</div></section>`
+  return `<section class="areas team${data.people === 0 ? ' calc' : ''}" id="areas-team"><div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>${AREAS_TEAM_TITLE}${bubble(AREAS_TEAM_ABOUT)}</h3>${head}</div>${legend}<div class="ar-list">${rows}</div></section>`
 }
 
 // ── The ranking filter, in the shape of hilo A's registry (visuals.ts: registerPortalFilter) ──────────────────────
@@ -152,7 +155,10 @@ export const AREAS_CSS = `
 .ar-perfil b{font-weight:470;font-size:clamp(1.3rem,2.6vw,1.8rem);letter-spacing:-.02em;color:var(--ink)}
 .ar-perfil span{color:var(--ink2);font-size:14px}
 .ar-dots{display:inline-flex;gap:5px}.ar-dots i{width:4px;height:4px;border-radius:50%;background:var(--ink3);animation:ar-blink 1.4s cubic-bezier(.45,0,.25,1) infinite}.ar-dots i:nth-child(2){animation-delay:.2s}.ar-dots i:nth-child(3){animation-delay:.4s}
-.ar-lg{display:flex;gap:22px;flex-wrap:wrap;margin:14px 0 10px;color:var(--ink3);font-size:12.5px}
+.ar-ctl{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px 18px;margin:14px 0 10px}
+.ar-lg{display:flex;gap:22px;flex-wrap:wrap;color:var(--ink3);font-size:12.5px}
+.ar-tools{display:flex;gap:8px;flex-wrap:wrap}
+.ar-all{background:none;border:1px solid var(--hair2);border-radius:99px;color:var(--ink2);font:inherit;font-size:12.5px;padding:5px 12px;cursor:pointer;transition:color 180ms,border-color 180ms}.ar-all:hover,.ar-all:focus-visible{color:var(--ink);border-color:var(--ink3);outline:none}
 .ar-lg i{display:inline-block;width:18px;height:6px;border-radius:3px;margin-right:8px;vertical-align:middle}
 .ar-lg i.h{background:var(--ink2)}.ar-lg i.p{background:rgba(169,173,177,.28);border-right:2px solid var(--ink)}
 .ar-list{border-top:1px solid var(--hair)}
@@ -190,57 +196,98 @@ export const AREAS_CSS = `
 @media (prefers-reduced-motion:reduce){.ar-bar i,.ar-dots i,.areas.calc .ar-bar{animation:none!important}.ar-chev{transition:none}}
 `
 
-// Names and colors for the browser side, as data.
-export const areasNames = () => ({
-  areas: Object.fromEntries(AREAS.map(area => [area.id, [area.name, area.short, area.color]])),
-  subs: Object.fromEntries(SUBAREAS.map(sub => [sub.id, [sub.name, sub.area]])),
-})
-
-// Browser side, loaded BEFORE the portal script. It starts the bars when they come into view and registers the
-// «Áreas de negocio» filter and the «Área» column in the portal's plug-in registry (window.X100_FILTERS):
-//   { id, owns(key), value(person, key) → 0-100 | null, label(key), info(key) → html, options() → <optgroup>s, columns: [...] }
-// Keys: «area:<id>» (the whole area) and «sub:<id>» (one subarea), both on «hace este trabajo».
+// Browser side, loaded BEFORE the portal script (0.6.1). It defines window.X100_AREAS:
+//   person(view, title, about) → the same section as areasSection, without evidence (another person's sheet);
+//   team(people)               → the inside of areasTeamSection, over the people of the filtered scope.
+// It also starts the bars when a server-drawn section comes into view and handles «Expandir / Colapsar todo»
+// for every table, also the ones injected later with innerHTML (one delegated listener on document).
+// The data (names, colors, seniority bands per subarea) comes from the JSON tag «areas-meta» (areasMeta()).
 export const AREAS_JS = String.raw`(() => {
-  const N = (() => { try { return JSON.parse(document.getElementById('areas-names').textContent || '{}') } catch (e) { return {} } })()
-  const A = N.areas || {}, S = N.subs || {}
+  const M = (() => { try { return JSON.parse(document.getElementById('areas-meta').textContent || '{}') } catch (e) { return {} } })()
+  const A = M.areas || [], S = M.subs || [], ANC = M.anchors || [], BANDS = M.bands || {}, BAND = M.band || []
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  const pct = n => Math.max(0, Math.min(100, Math.round(n || 0)))
+  const HACE = 'Hace este trabajo', PIENSA = 'Piensa como esta área'
+  const PERFIL = { especialista: 'Especialista', generalista: 'Generalista', 'en formación': 'En formación' }
+  const bubble = t => '<i class="info" tabindex="0">i<em>' + esc(t) + '</em></i>'
+  const chev = '<svg class="ar-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
+  const bar = (h, p, k) => '<span class="ar-bar" style="--k:' + k + '" role="img" aria-label="' + esc(HACE + ' ' + h + ', ' + PIENSA.toLowerCase() + ' ' + p) + '"><i class="p" style="width:' + pct(p) + '%"></i><i class="h" style="width:' + pct(h) + '%"></i>' + (p > 0 ? '<i class="t" style="left:' + pct(p) + '%"></i>' : '') + '</span>'
+  const vals = (h, p) => '<span class="ar-v"><b>' + pct(h) + '</b><em>' + pct(p) + '</em></span>'
+  const lvl = (score, sub) => { const b = BANDS[sub] || BAND; const at = b.findIndex((x, i) => score >= x[0] && (score < x[1] || i === 4)); return at < 0 ? 0 : at }
+  const subRows = rows => rows.map((r, k) => '<div class="ar-sub' + (r.h === 0 && r.p === 0 ? ' z' : '') + '"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '><span class="ar-n">' + esc(r.name) + '</span>' + bar(r.h, r.p, k) + vals(r.h, r.p) + (r.extra || '') + '</div>').join('')
+  const row = (a, k, h, p, subs, extra) => '<details class="ar-row" open style="--c:' + a.color + '" data-area="' + a.id + '"><summary><span class="ar-n">' + esc(a.name) + '</span>' + bar(h, p, k) + vals(h, p) + (extra || '') + chev + '</summary><div class="ar-subs">' + subRows(subs) + '</div></details>'
+  const ctl = '<div class="ar-ctl"><div class="ar-lg"><span><i class="h"></i>' + HACE + '</span><span><i class="p"></i>' + PIENSA + '</span></div>' + (M.tools || '') + '</div>'
+  const calc = small => '<div class="ar-perfil calc"><small>' + small + '</small><b>Calculando</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>'
+  const byPair = (x, y) => y.h - x.h || y.p - x.p
+  const two = (o, id) => (o && o[id]) || [0, 0]
+  const person = (view, title, about) => {
+    const ready = !!(view && view.listo), a = (view && view.a) || {}, s = (view && view.s) || {}
+    const order = A.slice().sort((x, y) => (two(a, y.id)[0] - two(a, x.id)[0]) || (two(a, y.id)[1] - two(a, x.id)[1]))
+    const rows = order.map((area, k) => {
+      const subs = S.filter(sub => sub.area === area.id).map(sub => {
+        const v = two(s, sub.id), h = v[0], p = v[1]
+        return { name: sub.name, h, p, tip: h === 0 && p === 0 ? '' : HACE + ': ' + (ANC[lvl(h, sub.id)] || '') + ' · ' + PIENSA + ': ' + (ANC[lvl(p, sub.id)] || '') }
+      }).sort(byPair)
+      const v = two(a, area.id)
+      return row(area, k, v[0], v[1], subs, '')
+    }).join('')
+    let head = calc('Perfil')
+    if (ready) {
+      const names = (view.fuertes || []).map(id => (A.find(x => x.id === id) || { name: id }).name)
+      const where = names.length === 0 ? '' : view.perfil === 'especialista' ? 'en ' + names.join(' y ') : names.length + ' áreas fuertes'
+      head = '<div class="ar-perfil"><small>Perfil</small><b>' + (PERFIL[view.perfil] || '') + '</b>' + (where ? '<span>' + esc(where) + '</span>' : '') + '</div>'
+    }
+    return '<section class="areas in' + (ready ? '' : ' calc') + '"><div class="ar-head"><h3>' + esc(title) + bubble(about) + '</h3>' + head + '</div>' + ctl + '<div class="ar-list">' + rows + '</div></section>'
+  }
+  // Same math as teamAreas (hooks/areas-view.ts): the people whose calculation is ready, rounded means, strong and master.
+  const team = all => {
+    const people = all.filter(p => p.areas && p.areas.listo)
+    const mean = get => { if (!people.length) return [0, 0]; const t = people.reduce((acc, p) => { const v = get(p.areas) || [0, 0]; return [acc[0] + v[0], acc[1] + v[1]] }, [0, 0]); return [Math.round(t[0] / people.length), Math.round(t[1] / people.length)] }
+    const master = get => { const best = people.slice().sort((x, y) => get(y.areas) - get(x.areas))[0]; return !best || get(best.areas) === 0 ? null : best.nombre }
+    const items = A.map(area => ({ area, mean: mean(x => (x.a || {})[area.id]), strong: people.filter(p => (p.areas.fuertes || []).indexOf(area.id) >= 0).length, master: master(x => two(x.a, area.id)[0]),
+      subs: S.filter(sub => sub.area === area.id).map(sub => ({ sub, mean: mean(x => (x.s || {})[sub.id]), master: master(x => two(x.s, sub.id)[0]) })) }))
+    const rows = items.slice().sort((x, y) => y.mean[0] - x.mean[0] || y.strong - x.strong).map((it, k) => {
+      const subs = it.subs.map(x => ({ name: x.sub.name, h: x.mean[0], p: x.mean[1], tip: x.master === null ? '' : 'Master: ' + x.master })).sort(byPair)
+      const extra = '<span class="ar-who" data-tip="' + esc(it.master === null ? 'Aún sin master' : 'Master: ' + it.master) + '">' + it.strong + '<small> fuertes</small></span>'
+      return row(it.area, k, it.mean[0], it.mean[1], subs, extra)
+    }).join('')
+    const esp = people.filter(p => p.areas.perfil === 'especialista').length, gen = people.filter(p => p.areas.perfil === 'generalista').length
+    const head = people.length === 0 ? calc('Equipo') : '<div class="ar-perfil"><small>' + people.length + ' personas</small><b>' + esp + ' · ' + gen + '</b><span>especialistas · generalistas</span></div>'
+    return { calc: people.length === 0, html: '<div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>' + esc(M.teamTitle || '') + bubble(M.teamAbout || '') + '</h3>' + head + '</div>' + ctl + '<div class="ar-list">' + rows + '</div>' }
+  }
+  window.X100_AREAS = { person, team }
+  // «Expandir todo» / «Colapsar todo»: one listener for every table, present or injected later.
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest ? e.target.closest('.ar-all') : null
+    if (!b) return
+    const box = b.closest('.areas'); if (!box) return
+    box.querySelectorAll('details.ar-row').forEach(d => { d.open = b.dataset.ar === 'open' })
+  })
+  // Server-drawn sections start their bars when they come into view.
   const start = () => {
-    const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) } }), { threshold: .15 }) : null
-    document.querySelectorAll('.areas').forEach(el => io ? io.observe(el) : el.classList.add('in'))
+    const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target) } }), { threshold: .05 }) : null
+    document.querySelectorAll('.areas:not(.in)').forEach(el => io ? io.observe(el) : el.classList.add('in'))
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start()
-  const pair = (p, key) => {
-    const x = p && p.areas; if (!x || !x.listo) return null
-    if (key.indexOf('area:') === 0) return (x.a || {})[key.slice(5)] || [0, 0]
-    if (key.indexOf('sub:') === 0) return (x.s || {})[key.slice(4)] || [0, 0]
-    return null
-  }
-  const label = key => key.indexOf('area:') === 0 ? (A[key.slice(5)] || [key])[0] : key.indexOf('sub:') === 0 ? (A[(S[key.slice(4)] || [])[1]] || [''])[1] + ' › ' + (S[key.slice(4)] || [key])[0] : key
-  const top = p => { const x = p && p.areas; if (!x || !x.listo) return null; let best = null; for (const id in x.a || {}) if (!best || x.a[id][0] > x.a[best][0]) best = id; return best && x.a[best][0] > 0 ? best : null }
-  const PERFIL = { especialista: 'Especialista', generalista: 'Generalista', 'en formación': 'En formación' }
-  window.X100_FILTERS = window.X100_FILTERS || []
-  window.X100_FILTERS.push({
-    id: 'areas',
-    name: 'Áreas de negocio',
-    owns: key => key.indexOf('area:') === 0 || key.indexOf('sub:') === 0,
-    value: (p, key) => { const v = pair(p, key); return v ? v[0] : null },
-    label,
-    info: key => esc(label(key)) + ': qué tanto la persona hace este trabajo con Claude, de 0 a 100, con todo su historial.',
-    options: () => Object.keys(A).map(id => '<optgroup label="' + esc('Área · ' + A[id][0]) + '"><option value="area:' + id + '">' + esc(A[id][0]) + '</option>' + Object.keys(S).filter(s => S[s][1] === id).map(s => '<option value="sub:' + s + '">› ' + esc(S[s][0]) + '</option>').join('') + '</optgroup>').join(''),
-    columns: [{
-      key: 'area', label: 'Área', def: true, group: 'Áreas de negocio',
-      info: 'Su área de negocio más fuerte (hace este trabajo, 0 a 100) y su perfil: especialista si es fuerte en una o dos áreas, generalista si en tres o más.',
-      get: p => { const id = top(p); return id ? A[id][0] : '' },
-      cell: p => { const id = top(p); if (!id) return '<td class="ar-c dash">—</td>'; const x = p.areas, v = x.a[id][0]; return '<td class="ar-c" data-tip="' + esc(A[id][0] + ': ' + v + ' · ' + (PERFIL[x.perfil] || '')) + '"><i style="background:' + A[id][2] + '"></i>' + esc(A[id][1]) + ' <span class="n">' + v + '</span></td>' },
-    }],
-  })
 })()`
 
 // The ranking column's own styles.
 export const AREAS_TABLE_CSS = `td.ar-c{white-space:nowrap;font-size:13.5px;color:var(--ink2)}td.ar-c i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:middle;opacity:.85}td.ar-c .n{font-family:'Geist Mono',ui-monospace,Consolas,monospace;color:var(--ink);margin-left:4px}td.ar-c.dash{color:var(--ink3)}`
 
-// Everything the portal needs in one call: styles, the names as JSON and the script (before PORTAL_JS).
+// What the page renderer needs: names, colors, the seniority bands per subarea (cuts in force) and the team texts.
+export const areasMeta = () => ({
+  areas: AREAS.map(area => ({ id: area.id, name: area.name, short: area.short, color: area.color })),
+  subs: SUBAREAS.map(sub => ({ id: sub.id, name: sub.name, area: sub.area })),
+  anchors: [...ANCHOR_NAMES],
+  band: cutsFor().bands,
+  bands: Object.fromEntries(SUBAREAS.map(sub => [sub.id, cutsFor(sub.id).bands])),
+  tools: AREAS_TOOLS,
+  teamTitle: AREAS_TEAM_TITLE,
+  teamAbout: AREAS_TEAM_ABOUT,
+})
+
+// Everything the portal needs in one call: styles, the data as JSON and the script (before PORTAL_JS).
 export const areasAssets = () => {
-  const json = JSON.stringify(areasNames()).replace(/</g, '\\u003c')
-  return { css: AREAS_CSS + AREAS_TABLE_CSS, head: `<script type="application/json" id="areas-names">${json}</script>\n<script>\n${AREAS_JS}\n</script>` }
+  const json = JSON.stringify(areasMeta()).replace(/</g, '\\u003c')
+  return { css: AREAS_CSS + AREAS_TABLE_CSS, head: `<script type="application/json" id="areas-meta">${json}</script>\n<script>\n${AREAS_JS}\n</script>` }
 }

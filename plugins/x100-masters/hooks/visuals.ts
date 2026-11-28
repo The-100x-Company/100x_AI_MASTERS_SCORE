@@ -10,7 +10,7 @@ import { ARCHETYPES } from './talent'
 import { ARCHETYPE_COLOR, archetypeIcon } from './icons'
 import type { TalentProfile } from './talent-score'
 // areas: business-area bars and the team's consolidated view (hooks/areas-view.ts); the filter registers from register.tsx.
-import { AREAS_CSS, areasPortalFilter, areasSection, areasTeamSection } from './areas-view'
+import { areasAssets, areasPortalFilter, areasSection, areasTeamSection } from './areas-view'
 import type { AreasPayload } from './areas'
 
 const PAPER = '#0D0E11'
@@ -1194,6 +1194,7 @@ ${tips.length === 0 ? '' : `<h3>Cómo subir</h3><ul>${tips.map(tip => `<li>${esc
 <div class="big now"><small>${NOW_NAME}</small><b class="count" data-to="${profile.score}">0</b><span class="tier">${esc(levelLabel(profile.score))}</span><p>${esc(NOW_ABOUT)}</p></div></div>`
   const chevron = (d: string) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`
   const bubble = (text: string) => `<i class="info" tabindex="0">i<em>${esc(text)}</em></i>`
+  const areasKit = areasAssets()
 
   const page = `<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${TITLE} ${BYLINE}</title>
@@ -1369,7 +1370,7 @@ td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:
 @media (max-width:720px){.tbl-wrap{--s0:44px;--s1:170px}.nm{max-width:110px}.fb-r{margin-left:0}.fbar{position:static}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.g-draw{stroke-dashoffset:0}h1 span,.by,.big,.ring,.cat,.cue,tbody tr{opacity:1;transform:none}.lane i{opacity:.45;left:calc(var(--k)*20%)}.g-draw{stroke-dashoffset:0}}
 .solo .hero{min-height:100vh;padding-top:clamp(28px,5vw,64px)}
-${AREAS_CSS /* areas: */}
+${areasKit.css /* areas: */}
 </style></head><body${company ? '' : ' class="solo"'}><canvas id="field"></canvas><div id="gtip" role="tooltip" hidden></div>
 ${company ? `<nav class="tabs"><a href="#mi-nivel" data-tab="me" class="on">Mi nivel</a><a href="#ranking" data-tab="rank">${esc(rankName)}</a></nav>` : ''}
 <div class="wrap">
@@ -1418,6 +1419,7 @@ ${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-
 <script type="application/json" id="filters">${json(filters)}</script>
 <script type="application/json" id="heads">${json(HEADLINES)}</script>
 <script type="application/json" id="titles">${json(SPIDER_TITLES)}</script>
+${areasKit.head /* areas: the page renderer (X100_AREAS), before PORTAL_JS */}
 <script type="application/json" id="levels">${json(LEVELS)}</script>
 <script type="application/json" id="base">${json(baselineForPage())}</script>
 ${peopleFiles.map(file => `<script src="${file.name}?v=${stamp}" onerror="window.__x100x=1"></script>`).join('')}
