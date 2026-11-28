@@ -21,7 +21,7 @@ values ('<Name>', '<organization uuid>', array['<domain1.com>', '<domain2.com>']
 - **Only on my computer:** anyone. Merge the JSON of `deploy/managed-settings.ism-mods.json` into `~/.claude/settings.json` (keys `extraKnownMarketplaces` and `enabledPlugins`) and restart Claude Code.
 - **For the whole team:** only an Owner or Primary owner of a Team or Enterprise plan. Paste the same JSON in claude.ai › Admin settings › Claude Code › Managed settings › Manage › Update settings, merging keys if there is content already. Each person restarts Claude Code.
 - The JSON holds no version nor hash and **never changes**: it points at the `release` branch of this repo with auto-update on. Paste it once. Each new version arrives by itself (see «Updates»).
-- Requirement: the computer has `git` (the marketplace is fetched over HTTPS from GitHub; the repo is public, no account needed).
+- Requirement: the computer has `git` (the marketplace is fetched over HTTPS from GitHub; the repo is public, no account needed). The installer agent installs it if missing. With Managed settings, a computer without git does not get the mod until it has git.
 - In both cases the score, the Spiderweb Charts and the talent X-ray work from day one. The team ranking appears when 100x registers the company.
 - Owners and admins see the team Spiderweb and bell curve after their first send from 0.5.0, which is the one that declares their role. That send arrives when the history sweep ends or when the session closes.
 
@@ -35,14 +35,14 @@ Without a new version in `plugin.json` nobody updates. Managed settings and the 
 
 ## Prompt to share (the person pastes it in Claude Code)
 
-Fill in the two facts between `< >` and paste it in Claude Code. The full agent instructions live in [0D_AGENTE_INSTALAR_X100_MASTERS_EN.md](0D_AGENTE_INSTALAR_X100_MASTERS_EN.md).
+Paste it in Claude Code. The two facts between `< >` are optional: if removed, the agent applies the recommendation (owner → whole team; otherwise only their computer; their email domain). The agent installs without asking questions and installs git if it is missing. The full agent instructions live in [0D_AGENTE_INSTALAR_X100_MASTERS_EN.md](0D_AGENTE_INSTALAR_X100_MASTERS_EN.md).
 
 ```text
 Install the mod «Tu Claude Score by The 100x Co». Follow the instructions at:
 https://raw.githubusercontent.com/The-100x-Company/ISM_APP_CLAUDEMODS/main/docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md
 
-Mode: <A = only my computer | B = my whole team, owners only>
-Company email domains: <company.com, subsidiary.com>
+Mode (optional): <A = only my computer | B = my whole team, owners only>
+Company email domains (optional): <company.com, subsidiary.com>
 ```
 
 ## What the database protects
