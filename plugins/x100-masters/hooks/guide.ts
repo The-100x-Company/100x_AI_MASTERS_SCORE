@@ -122,7 +122,7 @@ export const GUIDE: Record<string, { measure: string; how: string[]; examples: s
     how: [
       'Pide que te entreviste y que deje el acuerdo escrito en un documento.',
       'Di cómo se ve el trabajo terminado antes de empezar.',
-      'Elige «Plan» en el selector de modo, debajo del cuadro de mensaje, para ver la propuesta antes de cualquier cambio.',
+      'Elige «Plan» en el selector de modo, bajo el cuadro de mensaje, antes de cualquier cambio.',
       'Revisa el plan, corrige lo que no va y da tu visto bueno.',
     ],
     examples: [
@@ -308,7 +308,7 @@ export const GUIDE: Record<string, { measure: string; how: string[]; examples: s
     examples: [
       'Recuerda que el director comercial quiere los reportes en una sola página.',
       'Guarda en memoria: el corte de cobranza es cada viernes a las 4 pm.',
-      'Guarda esta decisión: desde diciembre de 2026 el enganche mínimo en seminuevos es de 15 %, por política de crédito.',
+      'Guarda esta decisión: desde diciembre de 2026 el enganche mínimo en seminuevos es de 15 %.',
       'Enséñame qué tienes en memoria sobre postventa y borra lo que ya no aplica.',
     ],
   },

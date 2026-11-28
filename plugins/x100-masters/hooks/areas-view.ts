@@ -8,24 +8,30 @@ import { ANCHOR_NAMES } from './areas-rubric'
 import type { AreasPayload, Perfil } from './areas'
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-const bubble = (text: string) => `<i class="info" tabindex="0">i<em>${esc(text)}</em></i>`
+// 0.6.1: every hover is a short list, one idea per line (\n): the same <ul class="tb"> the portal uses.
+export const tipList = (text: string) => `<ul class="tb">${text.split('\n').filter(line => line.trim() !== '').map(line => `<li>${esc(line)}</li>`).join('')}</ul>`
+const bubble = (text: string) => `<i class="info" tabindex="0">i<em>${tipList(text)}</em></i>`
+// The person's own phrases can be long: a hover line keeps at most 100 characters.
+export const clip = (text: string, max = 100) => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`)
 const pct = (n: number) => Math.max(0, Math.min(100, Math.round(n)))
 
 export const AREAS_TITLE = 'Tus áreas de negocio'
 export const AREAS_TEAM_TITLE = 'Las áreas de negocio del equipo'
-export const AREAS_TEAM_ABOUT = 'El promedio del equipo en cada área y subárea, con las personas cuyo cálculo ya está listo. «Fuertes» cuenta a quienes tienen esa área entre sus fuertes; pasa el cursor para ver al master. Responde a los filtros de arriba.'
-export const AREAS_ABOUT = 'Dónde trabajas con Claude y dónde piensas como alguien de cada área, con todo tu historial. La barra llena es «hace este trabajo»: lo ejecutas o lo diriges. La barra clara y su marca son «piensa como esta área»: usas sus criterios, aunque la tarea sea de otra. Pocas pruebas no inflan el puntaje y muchas no lo disparan. Al modelo solo llegan frases cortas y anónimas; a la base, solo los puntajes.'
+export const AREAS_TEAM_ABOUT = 'Promedio del equipo por área y subárea\nSolo cuenta a quien ya tiene su cálculo listo\n«Fuertes»: quienes tienen esa área entre sus fuertes\nPasa el cursor por el número para ver al master\nResponde a los filtros de arriba'
+export const AREAS_ABOUT = 'Dónde trabajas con Claude, con todo tu historial\nBarra sólida: hace este trabajo (lo ejecutas o diriges)\nMarca ◆ y barra clara: piensa como esta área (usas sus criterios)\nPocas pruebas no inflan el puntaje\nAl modelo solo van frases cortas y anónimas'
 const HACE = 'Hace este trabajo'
 const PIENSA = 'Piensa como esta área'
+// The legend's own hover: what each mark means.
+export const AREAS_LEGEND_TIP = 'Barra sólida: hace este trabajo\n◆ y barra clara: piensa como esta área\nSe puede pensar como un área sin hacer su trabajo\nLos dos van de 0 a 100'
 const PERFIL_NAME: Record<Perfil, string> = { especialista: 'Especialista', generalista: 'Generalista', 'en formación': 'En formación' }
 
 const chevron = '<svg class="ar-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
 
-// One bar: the light one (apto) behind, the solid one (hace) in front, and a tick where apto ends.
+// One bar: the light one (apto) behind, the solid one (hace) in front, and a tall ◆ marker where apto ends.
 const bar = (hace: number, apto: number, k: number) =>
   `<span class="ar-bar" style="--k:${k}" role="img" aria-label="${esc(`${HACE} ${hace}, ${PIENSA.toLowerCase()} ${apto}`)}"><i class="p" style="width:${pct(apto)}%"></i><i class="h" style="width:${pct(hace)}%"></i>${apto > 0 ? `<i class="t" style="left:${pct(apto)}%"></i>` : ''}</span>`
 
-const values = (hace: number, apto: number) => `<span class="ar-v"><b>${pct(hace)}</b><em>${pct(apto)}</em></span>`
+const values = (hace: number, apto: number) => `<span class="ar-v"><b data-tip="${HACE}">${pct(hace)}</b><em data-tip="${PIENSA}"><i class="dm"></i>${pct(apto)}</em></span>`
 
 type Row = { id: string; name: string; hace: number; apto: number; tip?: string; extra?: string }
 
@@ -39,7 +45,8 @@ const areaRow = (area: (typeof AREAS)[number], k: number, hace: number, apto: nu
 
 // 0.6.1: every table opens expanded, with «Expandir todo» and «Colapsar todo» (delegated handler in AREAS_JS).
 export const AREAS_TOOLS = '<div class="ar-tools"><button type="button" class="ar-all" data-ar="open">Expandir todo</button><button type="button" class="ar-all" data-ar="close">Colapsar todo</button></div>'
-const legend = `<div class="ar-ctl"><div class="ar-lg"><span><i class="h"></i>${HACE}</span><span><i class="p"></i>${PIENSA}</span></div>${AREAS_TOOLS}</div>`
+export const AREAS_LEGEND = `<div class="ar-lg"><span class="lg-h"><i class="h"></i><b>Barra</b> ${HACE.toLowerCase()}</span><span class="lg-p"><i class="p"><i class="t"></i></i><b>◆</b> ${PIENSA.toLowerCase()}</span>${bubble(AREAS_LEGEND_TIP)}</div>`
+const legend = `<div class="ar-ctl">${AREAS_LEGEND}${AREAS_TOOLS}</div>`
 
 const perfilLine = (perfil: Perfil, fuertes: readonly string[]) => {
   const names = fuertes.map(id => areaOf(id)?.name ?? id)
@@ -61,7 +68,7 @@ export const areasSection = (view: AreasPayload | null, evidence: Record<string,
           const [hace, apto] = s[sub.id] ?? [0, 0]
           const seen = evidence[sub.id] ?? []
           // The seniority level of «hace» and «apto», then the person's own evidence (local only).
-          const tip = hace === 0 && apto === 0 ? undefined : [`${HACE}: ${ANCHOR_NAMES[levelOf(hace, sub.id)]} · ${PIENSA}: ${ANCHOR_NAMES[levelOf(apto, sub.id)]}`, ...seen.map(line => `«${line}»`)].join('\n')
+          const tip = hace === 0 && apto === 0 ? undefined : [`${HACE}: ${ANCHOR_NAMES[levelOf(hace, sub.id)]} (${pct(hace)})`, `${PIENSA}: ${ANCHOR_NAMES[levelOf(apto, sub.id)]} (${pct(apto)})`, ...seen.slice(0, 2).map(line => `«${clip(line, 96)}»`)].join('\n')
           return { id: sub.id, name: sub.name, hace, apto, ...(tip === undefined ? {} : { tip }) }
         })
         .sort((x, y) => y.hace - x.hace || y.apto - x.apto)
@@ -131,7 +138,7 @@ export const areasPortalFilter = {
   id: 'area',
   label: 'Áreas de negocio',
   all: 'Todas las áreas',
-  info: 'Filtra por el área o la subárea de negocio donde cada persona trabaja con Claude. Como medida, ordena por «hace este trabajo» (0 a 100) con todo su historial.',
+  info: 'Área o subárea donde cada persona trabaja con Claude\nComo medida: «hace este trabajo», de 0 a 100\nCon todo su historial',
   measure: true,
   options: (): FilterOption[] => AREAS.map(area => ({ id: area.id, label: area.name, color: area.color, children: SUBAREAS.filter(sub => sub.area === area.id).map(sub => ({ id: `${area.id}/${sub.id}`, label: sub.name })) })),
   values: (person: { areas?: AreasPayload | null }): Record<string, number> => {
@@ -159,11 +166,14 @@ export const AREAS_CSS = `
 .ar-lg{display:flex;gap:22px;flex-wrap:wrap;color:var(--ink3);font-size:12.5px}
 .ar-tools{display:flex;gap:8px;flex-wrap:wrap}
 .ar-all{background:none;border:1px solid var(--hair2);border-radius:99px;color:var(--ink2);font:inherit;font-size:12.5px;padding:5px 12px;cursor:pointer;transition:color 180ms,border-color 180ms}.ar-all:hover,.ar-all:focus-visible{color:var(--ink);border-color:var(--ink3);outline:none}
-.ar-lg i{display:inline-block;width:18px;height:6px;border-radius:3px;margin-right:8px;vertical-align:middle}
-.ar-lg i.h{background:var(--ink2)}.ar-lg i.p{background:rgba(169,173,177,.28);border-right:2px solid var(--ink)}
+.ar-lg{align-items:center}.ar-lg>span{display:inline-flex;align-items:center;gap:7px;color:var(--ink2)}.ar-lg b{font-weight:500;color:var(--ink)}
+.ar-lg i.h,.ar-lg i.p{position:relative;display:inline-block;width:26px;height:8px;border-radius:4px}
+.ar-lg i.h{background:var(--ink2)}.ar-lg i.p{background:rgba(169,173,177,.42)}
+.ar-lg i.p i.t{position:absolute;right:-1px;top:-4px;bottom:-4px;width:3px;border-radius:2px;background:var(--ink)}
+.ar-lg i.p i.t::before{content:'';position:absolute;left:50%;top:-4px;width:7px;height:7px;margin-left:-3.5px;background:var(--ink);transform:rotate(45deg)}
 .ar-list{border-top:1px solid var(--hair)}
 .ar-row{border-bottom:1px solid var(--hair)}
-.ar-row summary{list-style:none;display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr) 78px 16px;gap:16px;align-items:center;padding:14px 0;cursor:pointer;color:var(--ink)}
+.ar-row summary{list-style:none;display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr) 104px 16px;gap:16px;align-items:center;padding:14px 0;cursor:pointer;color:var(--ink)}
 .ar-row summary::-webkit-details-marker{display:none}
 .ar-row summary:hover .ar-n,.ar-row summary:focus-visible .ar-n{color:var(--ink)}
 .ar-row summary:focus-visible{outline:1px solid var(--hair2);outline-offset:2px}
@@ -171,36 +181,38 @@ export const AREAS_CSS = `
 .ar-row summary .ar-n::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:10px;vertical-align:middle;opacity:.85}
 .ar-chev{color:var(--ink3);transition:transform 320ms cubic-bezier(.16,1,.30,1)}
 .ar-row[open] .ar-chev{transform:rotate(90deg)}
-.ar-bar{position:relative;display:block;height:10px;border-radius:5px;background:var(--hair);overflow:hidden}
+.ar-bar{position:relative;display:block;height:10px;border-radius:5px;background:var(--hair)}
 .ar-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;animation:ar-grow 560ms cubic-bezier(.16,1,.30,1) both;animation-delay:calc(var(--k,0)*45ms)}
-.ar-bar i.p{background:var(--c);opacity:.26}
+.ar-bar i.p{background:var(--c);opacity:.42}
 .ar-bar i.h{background:var(--c);opacity:.92}
-.ar-bar i.t{width:2px;margin-left:-2px;background:var(--ink);opacity:.7;border-radius:1px;animation-name:ar-fade}
-.ar-v{display:flex;gap:10px;justify-content:flex-end;font:400 14px 'Geist Mono',ui-monospace,Consolas,monospace}
-.ar-v b{font-weight:400;color:var(--ink)}.ar-v em{font-style:normal;color:var(--ink3)}
+.ar-bar i.t{top:-5px;bottom:-5px;width:3px;margin-left:-1.5px;background:var(--ink);border-radius:2px;animation-name:ar-fade}
+.ar-bar i.t::before{content:'';position:absolute;left:50%;top:-4px;width:8px;height:8px;margin-left:-4px;background:var(--ink);transform:rotate(45deg)}
+.ar-v{display:flex;gap:12px;justify-content:flex-end;align-items:center;font:400 14px 'Geist Mono',ui-monospace,Consolas,monospace}
+.ar-v b{font-weight:400;color:var(--ink)}.ar-v em{font-style:normal;color:var(--ink);display:inline-flex;align-items:center;gap:5px}
+.ar-v .dm{display:inline-block;width:7px;height:7px;background:var(--ink);transform:rotate(45deg)}
 .ar-who{font:13px 'Geist Mono',ui-monospace,Consolas,monospace;color:var(--ink2);white-space:nowrap}.ar-who small{color:var(--ink3);font-size:11px}
 .ar-subs{padding:0 0 12px 18px}
-.ar-sub{display:grid;grid-template-columns:minmax(0,242px) minmax(0,1fr) 78px 16px;gap:16px;align-items:center;padding:6px 0}
+.ar-sub{display:grid;grid-template-columns:minmax(0,242px) minmax(0,1fr) 104px 16px;gap:16px;align-items:center;padding:6px 0}
 .ar-sub .ar-n{font-size:13.5px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ar-sub .ar-bar{height:6px}.ar-sub .ar-v{font-size:12.5px}
+.ar-sub .ar-bar{height:6px}.ar-sub .ar-bar i.t{top:-4px;bottom:-4px;width:2px;margin-left:-1px}.ar-sub .ar-bar i.t::before{width:6px;height:6px;margin-left:-3px;top:-3px}.ar-sub .ar-v{font-size:12.5px}
 .ar-sub.z .ar-n,.ar-sub.z .ar-v{color:var(--ink3);opacity:.6}
-.areas.team .ar-row summary{grid-template-columns:minmax(0,260px) minmax(0,1fr) 78px 92px 16px}
-.areas.team .ar-sub{grid-template-columns:minmax(0,242px) minmax(0,1fr) 78px 92px 16px}
-.areas:not(.in) .ar-list>.ar-row>summary .ar-bar i{animation-play-state:paused}
+.areas.team .ar-row summary{grid-template-columns:minmax(0,260px) minmax(0,1fr) 104px 92px 16px}
+.areas.team .ar-sub{grid-template-columns:minmax(0,242px) minmax(0,1fr) 104px 92px 16px}
 .areas.calc .ar-bar{animation:ar-wait 1.8s cubic-bezier(.45,0,.25,1) infinite;animation-delay:calc(var(--k,0)*120ms)}
 @keyframes ar-grow{from{width:0}}
 @keyframes ar-fade{from{opacity:0}}
 @keyframes ar-blink{0%,100%{opacity:.25}50%{opacity:1}}
 @keyframes ar-wait{0%,100%{opacity:.55}50%{opacity:1}}
-@media (max-width:720px){.ar-row summary{grid-template-columns:minmax(0,1fr) 64px 16px;row-gap:8px}.ar-row summary .ar-bar{grid-column:1/-1;grid-row:2}.ar-sub{grid-template-columns:minmax(0,1fr) 64px 16px;row-gap:6px}.ar-sub .ar-bar{grid-column:1/-1;grid-row:2}.areas.team .ar-row summary{grid-template-columns:minmax(0,1fr) 64px 64px 16px}.areas.team .ar-sub{grid-template-columns:minmax(0,1fr) 64px 64px 16px}.ar-who small{display:none}}
+@media (max-width:720px){.ar-row summary{grid-template-columns:minmax(0,1fr) 92px 16px;row-gap:8px}.ar-row summary .ar-bar{grid-column:1/-1;grid-row:2}.ar-sub{grid-template-columns:minmax(0,1fr) 92px 16px;row-gap:6px}.ar-sub .ar-bar{grid-column:1/-1;grid-row:2}.areas.team .ar-row summary{grid-template-columns:minmax(0,1fr) 92px 56px 16px}.areas.team .ar-sub{grid-template-columns:minmax(0,1fr) 92px 56px 16px}.ar-who small{display:none}}
 @media (prefers-reduced-motion:reduce){.ar-bar i,.ar-dots i,.areas.calc .ar-bar{animation:none!important}.ar-chev{transition:none}}
 `
 
 // Browser side, loaded BEFORE the portal script (0.6.1). It defines window.X100_AREAS:
 //   person(view, title, about) → the same section as areasSection, without evidence (another person's sheet);
 //   team(people)               → the inside of areasTeamSection, over the people of the filtered scope.
-// It also starts the bars when a server-drawn section comes into view and handles «Expandir / Colapsar todo»
-// for every table, also the ones injected later with innerHTML (one delegated listener on document).
+// It also handles «Expandir / Colapsar todo» for every table, also the ones injected later with innerHTML (one
+// delegated listener on document). 0.6.1: the bars no longer wait for an observer (0.6.0 paused the area bars until
+// a class that nobody set: only the subarea bars were drawn).
 // The data (names, colors, seniority bands per subarea) comes from the JSON tag «areas-meta» (areasMeta()).
 export const AREAS_JS = String.raw`(() => {
   const M = (() => { try { return JSON.parse(document.getElementById('areas-meta').textContent || '{}') } catch (e) { return {} } })()
@@ -209,14 +221,14 @@ export const AREAS_JS = String.raw`(() => {
   const pct = n => Math.max(0, Math.min(100, Math.round(n || 0)))
   const HACE = 'Hace este trabajo', PIENSA = 'Piensa como esta área'
   const PERFIL = { especialista: 'Especialista', generalista: 'Generalista', 'en formación': 'En formación' }
-  const bubble = t => '<i class="info" tabindex="0">i<em>' + esc(t) + '</em></i>'
+  const bubble = t => '<i class="info" tabindex="0">i<em><ul class="tb">' + String(t || '').split('\n').filter(Boolean).map(l => '<li>' + esc(l) + '</li>').join('') + '</ul></em></i>'
   const chev = '<svg class="ar-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
   const bar = (h, p, k) => '<span class="ar-bar" style="--k:' + k + '" role="img" aria-label="' + esc(HACE + ' ' + h + ', ' + PIENSA.toLowerCase() + ' ' + p) + '"><i class="p" style="width:' + pct(p) + '%"></i><i class="h" style="width:' + pct(h) + '%"></i>' + (p > 0 ? '<i class="t" style="left:' + pct(p) + '%"></i>' : '') + '</span>'
-  const vals = (h, p) => '<span class="ar-v"><b>' + pct(h) + '</b><em>' + pct(p) + '</em></span>'
+  const vals = (h, p) => '<span class="ar-v"><b data-tip="' + HACE + '">' + pct(h) + '</b><em data-tip="' + PIENSA + '"><i class="dm"></i>' + pct(p) + '</em></span>'
   const lvl = (score, sub) => { const b = BANDS[sub] || BAND; const at = b.findIndex((x, i) => score >= x[0] && (score < x[1] || i === 4)); return at < 0 ? 0 : at }
   const subRows = rows => rows.map((r, k) => '<div class="ar-sub' + (r.h === 0 && r.p === 0 ? ' z' : '') + '"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '><span class="ar-n">' + esc(r.name) + '</span>' + bar(r.h, r.p, k) + vals(r.h, r.p) + (r.extra || '') + '</div>').join('')
   const row = (a, k, h, p, subs, extra) => '<details class="ar-row" open style="--c:' + a.color + '" data-area="' + a.id + '"><summary><span class="ar-n">' + esc(a.name) + '</span>' + bar(h, p, k) + vals(h, p) + (extra || '') + chev + '</summary><div class="ar-subs">' + subRows(subs) + '</div></details>'
-  const ctl = '<div class="ar-ctl"><div class="ar-lg"><span><i class="h"></i>' + HACE + '</span><span><i class="p"></i>' + PIENSA + '</span></div>' + (M.tools || '') + '</div>'
+  const ctl = '<div class="ar-ctl">' + (M.legend || '') + (M.tools || '') + '</div>'
   const calc = small => '<div class="ar-perfil calc"><small>' + small + '</small><b>Calculando</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>'
   const byPair = (x, y) => y.h - x.h || y.p - x.p
   const two = (o, id) => (o && o[id]) || [0, 0]
@@ -226,7 +238,7 @@ export const AREAS_JS = String.raw`(() => {
     const rows = order.map((area, k) => {
       const subs = S.filter(sub => sub.area === area.id).map(sub => {
         const v = two(s, sub.id), h = v[0], p = v[1]
-        return { name: sub.name, h, p, tip: h === 0 && p === 0 ? '' : HACE + ': ' + (ANC[lvl(h, sub.id)] || '') + ' · ' + PIENSA + ': ' + (ANC[lvl(p, sub.id)] || '') }
+        return { name: sub.name, h, p, tip: h === 0 && p === 0 ? '' : HACE + ': ' + (ANC[lvl(h, sub.id)] || '') + ' (' + pct(h) + ')\n' + PIENSA + ': ' + (ANC[lvl(p, sub.id)] || '') + ' (' + pct(p) + ')' }
       }).sort(byPair)
       const v = two(a, area.id)
       return row(area, k, v[0], v[1], subs, '')
@@ -263,12 +275,6 @@ export const AREAS_JS = String.raw`(() => {
     const box = b.closest('.areas'); if (!box) return
     box.querySelectorAll('details.ar-row').forEach(d => { d.open = b.dataset.ar === 'open' })
   })
-  // Server-drawn sections start their bars when they come into view.
-  const start = () => {
-    const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add('in'); io.unobserve(x.target) } }), { threshold: .05 }) : null
-    document.querySelectorAll('.areas:not(.in)').forEach(el => io ? io.observe(el) : el.classList.add('in'))
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start()
 })()`
 
 // The ranking column's own styles.
@@ -282,6 +288,7 @@ export const areasMeta = () => ({
   band: cutsFor().bands,
   bands: Object.fromEntries(SUBAREAS.map(sub => [sub.id, cutsFor(sub.id).bands])),
   tools: AREAS_TOOLS,
+  legend: AREAS_LEGEND,
   teamTitle: AREAS_TEAM_TITLE,
   teamAbout: AREAS_TEAM_ABOUT,
 })

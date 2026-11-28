@@ -21,10 +21,11 @@ export const CATEGORY_NAMES: Record<Category, string> = {
 }
 
 export const CATEGORY_ABOUT: Record<Category, string> = {
-  herramienta: 'Cuánto y qué tan a fondo usa Claude: frecuencia, jornada, profundidad, variedad, skills, conectores, escritorio, móvil, artefactos y nube.',
-  estructura: 'Qué tan bien plantea y conduce el trabajo: especificación, objetivo, contexto, criterios, casos borde, preguntas, verificación y conducción.',
-  sistema: 'Si convierte lo que hace en sistema: memoria, SOPs, comandos, loops, automatizaciones y agentes.',
-  valor: 'Si trabaja sobre el valor de la compañía: conoce sus KPIs, mide, analiza retorno y prioriza por impacto.',
+  // 0.6.1: two short lines (\n), each one bullet of the hover.
+  herramienta: 'Cuánto y qué tan a fondo usa Claude\nFrecuencia, jornada, profundidad, variedad, skills, conectores, móvil, artefactos y nube',
+  estructura: 'Qué tan bien plantea y conduce el trabajo\nObjetivo, contexto, criterios, casos borde, preguntas y verificación',
+  sistema: 'Si convierte lo que hace en sistema\nMemoria, SOPs, comandos, loops, automatizaciones y agentes',
+  valor: 'Si trabaja sobre el valor de la compañía\nConoce sus KPIs, mide, analiza retorno y prioriza por impacto',
 }
 
 // One seniority scale for everything (E1): the overall tier, each metric, the talent DNA and the business areas.

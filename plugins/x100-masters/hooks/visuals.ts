@@ -10,7 +10,7 @@ import { ARCHETYPES } from './talent'
 import { ARCHETYPE_COLOR, archetypeIcon } from './icons'
 import type { TalentProfile } from './talent-score'
 // areas: business-area bars and the team's consolidated view (hooks/areas-view.ts); the filter registers from register.tsx.
-import { areasAssets, areasPortalFilter, areasSection, areasTeamSection } from './areas-view'
+import { areasAssets, areasPortalFilter, areasSection, areasTeamSection, clip, tipList } from './areas-view'
 import type { AreasPayload } from './areas'
 
 const PAPER = '#0D0E11'
@@ -130,10 +130,14 @@ const card = (id: string, x: number, y: number, w: number, title: string, blocks
       at += 30
       parts.push(`<line x1="${x + 16}" y1="${at}" x2="${x + w - 16}" y2="${at}" stroke="${HAIR_2}" stroke-width=".75"/>`)
     } else if (block.kind === 'text') {
-      at += 6
-      for (const line of wrap(block.text, chars)) {
-        at += 19
-        parts.push(`<text x="${x + 16}" y="${at}" font-size="14" fill="${block.tone}" font-family="${SANS}">${esc(line)}</text>`)
+      // 0.6.1: no paragraphs in a hover: each line of a text is a bullet.
+      for (const item of block.text.split('\n')) {
+        at += 4
+        wrap(item, chars - 3).forEach((line, i) => {
+          at += 19
+          if (i === 0) parts.push(`<circle cx="${x + 20}" cy="${at - 5}" r="1.8" fill="${block.tone}"/>`)
+          parts.push(`<text x="${x + 30}" y="${at}" font-size="14" fill="${block.tone}" font-family="${SANS}">${esc(line)}</text>`)
+        })
       }
     } else if (block.kind === 'label') {
       at += 26
@@ -265,16 +269,17 @@ export const spider = (profile: MastersProfile, category: Category, width = 600,
       ...(mates?.master === null || mates?.master === undefined ? [] : ([{ kind: 'text', text: `Master del grupo: ${who(mates.master)}${mates.master_nivel === null || mates.master_nivel === undefined ? '' : ` · nivel ${lvl(mates.master_nivel)}`}`, tone: MINT }] as Block[])),
       { kind: 'text', text: guide.measure, tone: INK },
       { kind: 'label', text: 'Cómo hacerlo' },
-      { kind: 'bullets', items: guide.how, tone: INK_2 },
-      { kind: 'label', text: 'Ejemplos' },
-      { kind: 'bullets', items: guide.examples.map(example => `«${example}»`), tone: ACCENT },
+      { kind: 'bullets', items: guide.how.slice(0, 2), tone: INK_2 },
+      { kind: 'label', text: 'Ejemplo' },
+      { kind: 'bullets', items: guide.examples.slice(0, 1).map(example => `«${example}»`), tone: ACCENT },
     ]
     return card(`${category}-tip-${i}`, cardX, cardY, cardW, nameOf(metric.id), blocks)
   })
   const value = profile.categories[category]
   const realValue = profile.potential?.categories[category] ?? null
   const group = team?.categorias[category]
-  const listing = metrics.map(metric => `${nameOf(metric.id)} ${lvl(metric.level)}${hasReal ? ` · real ${lvl(metric.potential ?? metric.level)}` : ''}`)
+  const ranked = metrics.filter(metric => metric.level !== null).sort((a, b) => (b.level ?? 0) - (a.level ?? 0))
+  const listing = ranked.length < 2 ? [] : [`Más alta: ${nameOf(ranked[0]!.id)} ${lvl(ranked[0]!.level)}`, `Siguiente salto: ${nameOf(ranked[ranked.length - 1]!.id)} ${lvl(ranked[ranked.length - 1]!.level)}`]
   const summaryTip = card(`${category}-tip-all`, w - 20 - cardW, 64, cardW, CATEGORY_NAMES[category], [
     {
       kind: 'stats',
@@ -286,8 +291,7 @@ export const spider = (profile: MastersProfile, category: Category, width = 600,
     },
     ...(group?.master === null || group?.master === undefined ? [] : ([{ kind: 'text', text: `Master del grupo: ${who(group.master)}`, tone: MINT }] as Block[])),
     { kind: 'text', text: CATEGORY_ABOUT[category], tone: INK_2 },
-    { kind: 'label', text: 'Tus dimensiones (1 a 5)' },
-    { kind: 'bullets', items: listing, tone: INK },
+    ...(listing.length === 0 ? [] : ([{ kind: 'label', text: 'Tus dimensiones (1 a 5)' }, { kind: 'bullets', items: listing, tone: INK }] as Block[])),
   ])
   const h = Math.max(620, cardY + Math.max(...tips.map(tip => tip.h), summaryTip.h) + 16)
   const hover = [...metrics.map((_, i) => `svg:has(#${category}-ax-${i}:hover) #${category}-tip-${i}`), `svg:has(#${category}-score:hover) #${category}-tip-all`].join(',')
@@ -344,7 +348,7 @@ const ring = (category: Category, value: number | null, real: number | null, i: 
   const share = (value ?? 0) / 100
   const realShare = (real ?? 0) / 100
   const realArc = real === null ? '' : `<circle class="arc" cx="42" cy="42" r="${r + 5}" fill="none" stroke="${WARM}" stroke-width="1.2" stroke-dasharray="${f(2 * Math.PI * (r + 5))}" stroke-dashoffset="${f(2 * Math.PI * (r + 5))}" transform="rotate(-90 42 42)" style="--to:${f(2 * Math.PI * (r + 5) * (1 - realShare))}"/>`
-  return `<a class="ring" href="#cat-${category}" style="--d:${0.3 + i * 0.12}s"><svg viewBox="-2 -2 88 88" width="88" height="88"><circle cx="42" cy="42" r="${r}" fill="none" stroke="${HAIR}" stroke-width="1"/>${realArc}<circle class="arc" cx="42" cy="42" r="${r}" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round" transform="rotate(-90 42 42)" stroke-dasharray="${f(c)}" stroke-dashoffset="${f(c)}" style="--to:${f(c * (1 - share))}"/><text x="42" y="47" text-anchor="middle" font-size="17" fill="${INK}" font-family="${MONO}">${value ?? '—'}</text></svg><span>${esc(CATEGORY_NAMES[category])}</span><em class="bubble">${esc(CATEGORY_ABOUT[category])}${real === null ? '' : `<br><b style="color:${WARM};font-weight:500">Nivel real ${real}</b>`}<span class="tl">Cómo hacerlo</span><ul class="tb">${extra.how.map(text => `<li>${esc(text)}</li>`).join('')}</ul><span class="tl">Ejemplos</span><ul class="tb ex">${extra.examples.map(text => `<li>«${esc(text)}»</li>`).join('')}</ul></em></a>`
+  return `<a class="ring" href="#cat-${category}" style="--d:${0.3 + i * 0.12}s"><svg viewBox="-2 -2 88 88" width="88" height="88"><circle cx="42" cy="42" r="${r}" fill="none" stroke="${HAIR}" stroke-width="1"/>${realArc}<circle class="arc" cx="42" cy="42" r="${r}" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round" transform="rotate(-90 42 42)" stroke-dasharray="${f(c)}" stroke-dashoffset="${f(c)}" style="--to:${f(c * (1 - share))}"/><text x="42" y="47" text-anchor="middle" font-size="17" fill="${INK}" font-family="${MONO}">${value ?? '—'}</text></svg><span>${esc(CATEGORY_NAMES[category])}</span><em class="bubble"><ul class="tb">${[...CATEGORY_ABOUT[category].split('\n'), ...(real === null ? [] : [`Nivel real ${real}`]), ...extra.how.slice(0, 2)].map(text => `<li>${esc(text)}</li>`).join('')}${extra.examples.slice(0, 1).map(text => `<li class="ex">«${esc(text)}»</li>`).join('')}</ul></em></a>`
 }
 
 // ── Filters of the ranking ──────────────────────────────────────────────────────────────────────────────────────
@@ -379,7 +383,7 @@ registerPortalFilter({
   id: 'arquetipo',
   label: 'Arquetipo',
   all: 'Todos los arquetipos',
-  info: 'Filtra por los dos arquetipos del ADN de talento de cada persona. Como medida, ordena por la intensidad de ese arquetipo (0 a 100).',
+  info: 'Los dos arquetipos del ADN de cada persona\nComo medida: intensidad del arquetipo, de 0 a 100',
   measure: true,
   options: () => ARCHETYPES.map(item => ({ id: item.id, label: `${item.name} · ${item.alias}`, color: ARCHETYPE_COLOR[item.id] })),
   values: person => {
@@ -399,7 +403,7 @@ export const STRONG_FILTER: PortalFilter = {
   id: 'fuerte',
   label: 'Fuerte en',
   all: 'Cualquier categoría o dimensión',
-  info: 'Personas con nivel real Senior o más (el anillo Senior de los Spiderweb) en esa categoría o en alguna de sus dimensiones. Al elegir una dimensión, solo en ella.',
+  info: 'Nivel real Senior o más: el anillo Senior del Spiderweb\nCategoría: en ella o en alguna de sus dimensiones\nDimensión: solo en ella',
   options: () => CATEGORIES.map(category => ({ id: category, label: CATEGORY_NAMES[category], children: ALL_METRICS.filter(metric => metric.category === category).map(metric => ({ id: `${category}/${metric.id}`, label: metric.name })) })),
   values: person => {
     const out: Record<string, number> = {}
@@ -538,9 +542,11 @@ const PORTAL_JS = String.raw`(() => {
   let gxHtml = null
   const tipHtml = t => {
     if (t.dataset && t.dataset.gx !== undefined && gxHtml) return gxHtml(t)
-    if (t.dataset && t.dataset.tip !== undefined) return esc(t.dataset.tip).split(NL).join('<br>')
+    if (t.dataset && t.dataset.tip !== undefined) return bullets(t.dataset.tip)
     const em = t.querySelector('em'); return em ? em.innerHTML : ''
   }
+  // 0.6.1: one line of a hover = one bullet; a single line stays a plain label.
+  function bullets(text) { const ls = String(text || '').split(NL).filter(l => l.trim() !== ''); return ls.length < 2 ? esc(ls[0] || '') : '<ul class="tb">' + ls.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>' }
   const tipTarget = e => e.target && e.target.closest ? e.target.closest('.info,.ring,[data-tip],[data-gx]') : null
   document.addEventListener('mouseover', e => { const t = tipTarget(e); if (t) { const h = tipHtml(t); if (h) placeTip(h, t) } })
   document.addEventListener('mouseout', e => { const t = tipTarget(e); if (t && !(e.relatedTarget && t.contains(e.relatedTarget))) hideTip() })
@@ -619,12 +625,17 @@ const PORTAL_JS = String.raw`(() => {
 
   // Bubbles.
   const info = html => '<i class="info" tabindex="0">i<em>' + html + '</em></i>'
+  // A text bubble: each line (\n) is a bullet.
+  const infoT = text => info('<ul class="tb">' + String(text || '').split(NL).filter(l => l.trim() !== '').map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>')
   const list = (items, cls) => '<ul class="tb ' + (cls || '') + '">' + items.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>'
-  const guideInfo = id => { const g = GUIDE[id]; return g ? esc(g[0]) + '<span class="tl">Cómo hacerlo</span>' + list(g[1]) + '<span class="tl">Ejemplos</span>' + list(g[2].map(t => '«' + t + '»'), 'ex') : '' }
+  // A dimension: what it measures, two first steps, one prompt.
+  const guideList = g => '<ul class="tb"><li>' + esc(g[0]) + '</li>' + g[1].slice(0, 2).map(t => '<li>' + esc(t) + '</li>').join('') + g[2].slice(0, 1).map(t => '<li class="ex">«' + esc(t) + '»</li>').join('') + '</ul>'
+  const guideInfo = id => { const g = GUIDE[id]; return g ? guideList(g) : '' }
   const catInfo = c => {
     const ids = DIMS.filter(id => NAMES[id][1] === c)
-    return esc((CATS[c] || [c, ''])[0] + ': ' + (CATS[c] || ['', ''])[1]) + '<span class="tl">Cómo hacerlo</span>' + list(ids.map(id => NAMES[id][0] + ': ' + ((GUIDE[id] || [0, ['']])[1][0] || ''))) +
-      '<span class="tl">Ejemplos</span>' + list(ids.slice(0, 3).map(id => '«' + ((GUIDE[id] || [0, 0, ['']])[2][0] || '') + '»'), 'ex')
+    const about = String((CATS[c] || ['', ''])[1] || '').split(NL)
+    return '<ul class="tb">' + about.map(t => '<li>' + esc(t) + '</li>').join('') + ids.slice(0, 2).map(id => '<li>' + esc(NAMES[id][0]) + ': ' + esc((GUIDE[id] || [0, ['']])[1][0] || '') + '</li>').join('') +
+      ids.slice(0, 1).map(id => '<li class="ex">«' + esc((GUIDE[id] || [0, 0, ['']])[2][0] || '') + '»</li>').join('') + '</ul>'
   }
   // The card of an axis in a member's light chart: same content as the person's own card.
   gxHtml = t => {
@@ -632,7 +643,7 @@ const PORTAL_JS = String.raw`(() => {
     const st = (l, x, c) => x ? '<span class="st"><small>' + l + '</small><b' + (c ? ' style="color:' + c + '"' : '') + '>' + esc(x) + '</b></span>' : ''
     return '<b class="tt">' + esc(NAMES[id] ? NAMES[id][0] : id) + '</b><span class="sts">' + st('Su puntaje', v[0]) + st('Nivel real', v[1], '#E9D25B') + st('Media equipo', v[2]) + '</span>' +
       (v[3] ? '<span class="mst">Master del grupo: ' + esc(v[3]) + (v[4] ? ' · nivel ' + esc(v[4]) : '') + '</span>' : '') +
-      (g ? '<span class="gm">' + esc(g[0]) + '</span><span class="tl">Cómo hacerlo</span>' + list(g[1]) + '<span class="tl">Ejemplos</span>' + list(g[2].map(x => '«' + x + '»'), 'ex') : '')
+      (g ? guideList(g) : '')
   }
 
   // Columns: # and Persona fixed; Nivel real, Nivel momentáneo and ADN first.
@@ -647,20 +658,20 @@ const PORTAL_JS = String.raw`(() => {
   const cols = [
     { key: 'pos', label: '#', num: true, fixed: true, get: p => rankOf.get(p) },
     { key: 'nombre', label: 'Persona', fixed: true, get: p => p.nombre || '' },
-    { key: 'real', label: 'Nivel real', num: true, def: true, group: 'Base', info: 'El nivel más alto que la persona alcanzó al menos 4 veces en 45 días, 2 de ellas en 10 días seguidos. Se queda 120 días.', get: p => realOf(p), cell: p => barCell(realOf(p), 'real') },
-    { key: 'now', label: 'Nivel momentáneo', num: true, def: true, group: 'Base', info: 'Promedio de sus últimos 10 días de trabajo.', get: p => p.puntaje, cell: p => barCell(p.puntaje, 'now') },
-    { key: 'adn', label: 'ADN', def: true, group: 'Base', info: 'Su arquetipo de talento principal y el nombre del par que forma con el segundo. Aparece cuando su radiografía ya está lista.', get: p => adnText(p),
+    { key: 'real', label: 'Nivel real', num: true, def: true, group: 'Base', info: 'Su nivel más alto, repetido 4 veces en 45 días\n2 de esas veces en 10 días seguidos\nSe queda 120 días', get: p => realOf(p), cell: p => barCell(realOf(p), 'real') },
+    { key: 'now', label: 'Nivel momentáneo', num: true, def: true, group: 'Base', info: 'Promedio de sus últimos 10 días de trabajo\nSube y baja con lo que hace cada día', get: p => p.puntaje, cell: p => barCell(p.puntaje, 'now') },
+    { key: 'adn', label: 'ADN', def: true, group: 'Base', info: 'Su arquetipo principal y el par que forma con el segundo\nAparece cuando su radiografía está lista', get: p => adnText(p),
       cell: p => { const a = leadArch(p) ? ARCH[leadArch(p)] : null; return a ? '<td class="adn-c"><span class="adn-i">' + a[3] + '</span><span class="adn-t">' + esc(adnText(p)) + '</span></td>' : '<td class="adn-c dash">—</td>' } },
   ]
   CAT_IDS.forEach(c => cols.push({ key: 'cat:' + c, label: CAT_SHORT[c], num: true, def: true, group: 'Categorías', infoHtml: catInfo(c), get: p => catVal(p, c), cell: p => numCell(catVal(p, c)) }))
-  cols.push({ key: 'dias', label: 'Días', num: true, def: true, group: 'Base', info: 'Días de trabajo detrás de su nivel momentáneo.', get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
-  if (hasCons) cols.push({ key: 'consumo', label: 'Consumo', num: true, group: 'Base', info: 'Tokens (entrada + salida) que el propio mod gastó evaluando a esta persona, últimos 30 días. Sirve para vigilar costo. Solo lo ven owners y admins.', get: p => tok(p),
+  cols.push({ key: 'dias', label: 'Días', num: true, def: true, group: 'Base', info: 'Días de trabajo detrás de su nivel momentáneo\nMás días: dato más firme', get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
+  if (hasCons) cols.push({ key: 'consumo', label: 'Consumo', num: true, group: 'Base', info: 'Tokens que el mod gastó al evaluarla, últimos 30 días\nEntrada + salida, para vigilar costo\nSolo lo ven owners y admins', get: p => tok(p),
     cell: p => { const c = p.consumo; return c ? '<td class="n" data-tip="' + esc('Entrada ' + nf.format(c.entrada || 0) + NL + 'Salida ' + nf.format(c.salida || 0) + NL + 'Caché leída ' + nf.format(c.cache_leida || 0) + NL + 'Caché escrita ' + nf.format(c.cache_escrita || 0) + NL + 'Llamadas ' + nf.format(c.llamadas || 0) + NL + 'Últimos ' + (c.dias || 30) + ' días') + '">' + fmtTok(tok(p)) + '</td>' : '<td class="n">–</td>' } })
   DIMS.forEach(id => cols.push({ key: 'dim:' + id, label: NAMES[id][0], num: true, group: 'Dimensiones · ' + (CATS[NAMES[id][1]] || [NAMES[id][1]])[0], infoHtml: guideInfo(id), get: p => metricVal(p, id), cell: p => numCell(metricVal(p, id)) }))
   // Every top-level option of a measurable filter is also a hidden column (Áreas de negocio, arquetipos).
   FILTERS.filter(F => F.measure).forEach(F => F.options.forEach(o => {
     const key = 'fx:' + F.id + ':' + o.id
-    cols.push({ key, label: o.label.split(' · ')[0], num: true, group: F.label, info: F.label + ' › ' + o.label, get: p => fxMeasureOf(p, F.id, o), cell: p => numCell(fxMeasureOf(p, F.id, o)) })
+    cols.push({ key, label: o.label.split(' · ')[0], num: true, group: F.label, info: F.label + ' › ' + o.label + NL + 'De 0 a 100', get: p => fxMeasureOf(p, F.id, o), cell: p => numCell(fxMeasureOf(p, F.id, o)) })
   }))
   const colBy = Object.fromEntries(cols.map(c => [c.key, c]))
   let order = cols.map(c => c.key)
@@ -686,7 +697,7 @@ const PORTAL_JS = String.raw`(() => {
     $('#rank-head').innerHTML = '<tr>' + keys.map(k => {
       const c = colBy[k], f = filters[k] || '', open = openF.has(k) || f !== ''
       const cls = (k === 'pos' ? 's0 ' : k === 'nombre' ? 's1 ' : '') + (k === measure ? 'hl ' : '') + (c.num ? 'tn' : '')
-      const infoMark = c.infoHtml ? info(c.infoHtml) : c.info ? info(esc(c.info)) : ''
+      const infoMark = c.infoHtml ? info(c.infoHtml) : c.info ? infoT(c.info) : ''
       return '<th class="' + cls + '" data-k="' + esc(k) + '"><div class="th-in"><span class="th-lab" data-k="' + esc(k) + '"' + (c.fixed ? '' : ' draggable="true"') + '>' + esc(c.label) + arrow(k) + '</span>' + infoMark +
         (k === 'pos' ? '' : '<button class="th-f' + (f !== '' ? ' on' : '') + '" data-k="' + esc(k) + '" aria-label="Filtrar ' + esc(c.label) + '">' + funnel + '</button>') + '</div>' +
         (open && k !== 'pos' ? '<input class="fi" data-k="' + esc(k) + '" value="' + esc(f) + '" placeholder="' + (c.num ? 'mín.' : 'contiene') + '" aria-label="Filtro de ' + esc(c.label) + '">' : '') + '</th>'
@@ -793,12 +804,13 @@ const PORTAL_JS = String.raw`(() => {
   const buildFilters = () => {
     const host = $('#f-x'); if (!host) return
     host.innerHTML = FILTERS.map(F => '<span class="fx"><select class="f-sel" data-f="' + esc(F.id) + '" aria-label="' + esc(F.label) + '"><option value="">' + esc(F.all) + '</option>' +
-      flat(F).map(o => '<option value="' + esc(o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</select>' + (F.info ? info(esc(F.info)) : '') + '</span>').join('')
+      flat(F).map(o => '<option value="' + esc(o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</select>' + (F.info ? infoT(F.info) : '') + '</span>').join('')
     host.querySelectorAll('.f-sel').forEach(s => s.onchange = () => { pick[s.dataset.f] = s.value; limit = STEP; drawScoped() })
   }
   const measureInfo = () => {
     const el = $('#f-info em'); if (!el) return
-    el.innerHTML = measure === 'total' ? 'Puntaje total: el promedio ponderado de las cuatro categorías.' : isCat() ? catInfo(measure.slice(4)) : isFx() ? esc(measureName() + ': intensidad de 0 a 100.') : guideInfo(measure.slice(4))
+    const ul = t => '<ul class="tb">' + t.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>'
+    el.innerHTML = measure === 'total' ? ul(['Puntaje total', 'Promedio ponderado de las 4 categorías']) : isCat() ? catInfo(measure.slice(4)) : isFx() ? ul([measureName(), 'Intensidad de 0 a 100']) : guideInfo(measure.slice(4))
   }
   const syncBar = () => {
     sel.value = measure
@@ -1163,7 +1175,7 @@ const PORTAL_JS = String.raw`(() => {
   }
   const talentHtml = p => {
     const t = p.talento
-    const head = '<h2 class="adn-title">ADN de talento de ' + esc(p.nombre) + info('Su radiografía de talento: sus dos ejes más altos. Informativo, no suma a su Claude Score. Solo viajan sus intensidades por arquetipo; nunca sus prompts ni su evidencia.') + '</h2>'
+    const head = '<h2 class="adn-title">ADN de talento de ' + esc(p.nombre) + infoT('Sus dos ejes de talento más altos\nInformativo: no suma a su Claude Score\nSolo viajan sus intensidades, nunca sus prompts') + '</h2>'
     if (!t || !t.listo || !t.top || !t.top[0] || !ARCH[t.top[0]]) return '<section class="talent"><div class="adn"><div class="adn-head"><div>' + head + '<h3 class="adn-name" style="color:#84888E">En formación</h3></div></div><div class="adn-duo"><div><b>En formación</b><p>Su ADN aparece cuando tenga suficientes días de co-creación con Claude.</p></div></div></div></section>'
     const a = ARCH[t.top[0]], b = ARCH[t.top[1]] || null
     const name = t.par || (b ? a[1] + ' + ' + b[1] : a[1])
@@ -1171,10 +1183,10 @@ const PORTAL_JS = String.raw`(() => {
     const roles = Array.from(new Set((a[8] || []).concat(b ? b[8] || [] : []))).slice(0, 4)
     return '<section class="talent"><div class="adn"><div class="adn-head"><span class="adn-ic">' + a[3] + (b ? b[3] : '') + '</span><div>' + head +
       '<h3 class="adn-name" style="color:' + a[2] + '">' + esc(name) + '<small>' + esc(a[0] + (b ? ' + ' + b[0] : '')) + '</small></h3></div></div>' +
-      '<div class="adn-duo"><div><b>Su superpoder' + info(esc(a[4] || '')) + '</b><p>' + esc(a[5] || '') + '</p></div><div class="kr"><b>Su kriptonita' + info('El lado de su fortaleza que más le puede costar.') + '</b><p>' + esc(a[6] || '') + '</p></div></div>' +
+      '<div class="adn-duo"><div><b>Su superpoder' + infoT(a[4] || '') + '</b><p>' + esc(a[5] || '') + '</p></div><div class="kr"><b>Su kriptonita' + infoT('El lado de su fortaleza que más le puede costar\nVigílalo cuando vaya con prisa') + '</b><p>' + esc(a[6] || '') + '</p></div></div>' +
       '<div class="viz">' + talentWebOf(t) + '</div>' +
-      '<div class="adn-grid">' + (low.length === 2 ? '<div><b>Su complemento ideal' + info('Sus ejes más bajos son ' + esc(low[0][0]) + ' y ' + esc(low[1][0]) + '. Alguien fuerte ahí completa su juego.') + '</b><p>Personas que ' + esc(low[0][7] || '') + ' y que ' + esc(low[1][7] || '') + '.</p></div>' : '') +
-      (roles.length ? '<div><b>Roles 2027 donde brillaría' + info('Roles emergentes según el Future of Jobs 2025 del WEF y LinkedIn.') + '</b><p>' + roles.map(esc).join(' · ') + '</p></div>' : '') + '</div></div></section>'
+      '<div class="adn-grid">' + (low.length === 2 ? '<div><b>Su complemento ideal' + infoT('Sus ejes más bajos: ' + low[0][0] + ' y ' + low[1][0] + NL + 'Alguien fuerte ahí completa su juego') + '</b><p>Personas que ' + esc(low[0][7] || '') + ' y que ' + esc(low[1][7] || '') + '.</p></div>' : '') +
+      (roles.length ? '<div><b>Roles 2027 donde brillaría' + infoT('Roles emergentes: Future of Jobs 2025 (WEF) y LinkedIn' + NL + 'No la encasillan en su puesto actual') + '</b><p>' + roles.map(esc).join(' · ') + '</p></div>' : '') + '</div></div></section>'
   }
 
   // A member's full view (0.6.1: everyone sees everyone's), drawn here from the data the page already has (no extra files).
@@ -1229,8 +1241,8 @@ const PORTAL_JS = String.raw`(() => {
     const value = p.categorias ? p.categorias[c] : null
     const realValue = p.potencial && p.potencial.categorias ? p.potencial.categorias[c] : null
     const grp = team.categorias && team.categorias[c] || {}
-    const tip = [(CATS[c] || [c])[0] + ': momento ' + (value == null ? '–' : value) + (realValue == null ? '' : ' · real ' + realValue) + ' · media del equipo ' + (grp.media == null ? '–' : grp.media)]
-      .concat(grp.master ? ['Master del grupo: ' + grp.master] : [], [(CATS[c] || ['', ''])[1]], ids.map(id => NAMES[id][0] + ' ' + lvl(lv(id)) + (hasReal ? ' · real ' + lvl(pv(id) === null ? lv(id) : pv(id)) : ''))).join(NL)
+    const tip = ['Momento ' + (value == null ? '–' : value) + (realValue == null ? '' : ' · real ' + realValue) + ' · media del equipo ' + (grp.media == null ? '–' : grp.media)]
+      .concat(grp.master ? ['Master del grupo: ' + grp.master] : [], String((CATS[c] || ['', ''])[1] || '').split(NL)).join(NL)
     const legend = '<g font-family="' + SANS + '" font-size="11.5"><line x1="20" y1="86" x2="40" y2="86" stroke="#E6E8EA" stroke-width="1.6"/><text x="46" y="90" fill="#A9ADB1">Momento actual</text>' +
       (hasReal ? '<line x1="150" y1="86" x2="170" y2="86" stroke="#E9D25B" stroke-width="1.6" stroke-dasharray="5 3"/><text x="176" y="90" fill="#A9ADB1">Nivel real</text>' : '') +
       (hasMaster ? '<circle cx="264" cy="86" r="3.4" fill="#0D0E11" stroke="#4FD1A5" stroke-width="1.6"/><text x="273" y="90" fill="#A9ADB1">Master del grupo</text>' : '') +
@@ -1263,7 +1275,7 @@ const PORTAL_JS = String.raw`(() => {
     const first = esc(String(p.nombre || '').split(' ')[0])
     return '<section class="buddies"><div class="bd"><h3>¿Quién sería el compañero ideal de ' + first + '?</h3><div>' + b.mate + '</div></div><div class="bd"><h3>¿Quién sería el maestro ideal de ' + first + '?</h3><div>' + b.master + '</div></div></section>'
   }
-  const memberAreas = p => window.X100_AREAS ? window.X100_AREAS.person(p.areas || null, 'Áreas de negocio de ' + (p.nombre || ''), 'Dónde trabaja con Claude y dónde piensa como alguien de cada área, con todo su historial. La barra llena es «hace este trabajo»; la clara, «piensa como esta área». Solo viajan los puntajes: nunca sus frases ni su evidencia.') : ''
+  const memberAreas = p => window.X100_AREAS ? window.X100_AREAS.person(p.areas || null, 'Áreas de negocio de ' + (p.nombre || ''), 'Dónde trabaja con Claude, con todo su historial\nBarra sólida: hace este trabajo\nMarca ◆ y barra clara: piensa como esta área\nSolo viajan puntajes, nunca sus frases') : ''
   const show = () => {
     hideTip()
     const paneRank = document.getElementById('pane-rank')
@@ -1345,7 +1357,7 @@ ${tips.length === 0 ? '' : `<h3>Cómo subir</h3><ul>${tips.map(tip => `<li>${esc
     : `<div class="score"><div class="big real"><small>${REAL_NAME}</small><b class="count" data-to="${real.score}">0</b><span class="tier">${esc(levelLabel(real.score))}</span><p>${esc(real.confidence < 0.5 ? REAL_UNSURE : REAL_ABOUT)}</p></div>${flow}
 <div class="big now"><small>${NOW_NAME}</small><b class="count" data-to="${profile.score}">0</b><span class="tier">${esc(levelLabel(profile.score))}</span><p>${esc(NOW_ABOUT)}</p></div></div>`
   const chevron = (d: string) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`
-  const bubble = (text: string) => `<i class="info" tabindex="0">i<em>${esc(text)}</em></i>`
+  const bubble = bubbleOf
   const areasKit = areasAssets()
   // A color control: the main groupings as buttons and the rest in a list (the page script wires both).
   const paintSwitch = (cls: string, main: [string, string][], more: [string, string][]) =>
@@ -1544,16 +1556,16 @@ ${company ? `<section id="pane-rank" class="rank" hidden>
 <h2>${esc(rankName)}</h2>
 <div class="fbar" id="fbar">
 <span class="fx"><select id="f-measure" aria-label="Medir por"></select><i class="info" id="f-info" tabindex="0">i<em></em></i></span>
-<span class="fx"><span class="seg-sw" id="f-seg" role="group" aria-label="Desempeño"><button data-s="all" class="on">Todos</button><button data-s="top">Top</button><button data-s="mid">Mid</button><button data-s="low">Low</button></span>${bubble('Sobre el nivel real. Top: desde 57,5. Low: menos de 30. Mid: todas las demás. Los cortes son fijos: no cambian con la medida ni con el equipo.')}</span>
+<span class="fx"><span class="seg-sw" id="f-seg" role="group" aria-label="Desempeño"><button data-s="all" class="on">Todos</button><button data-s="top">Top</button><button data-s="mid">Mid</button><button data-s="low">Low</button></span>${bubble('Sobre el nivel real\nTop: desde 57,5 · Low: menos de 30 · Mid: el resto\nCortes fijos: no cambian con la medida ni con el equipo')}</span>
 <span id="f-x" class="fx-host"></span>
 <div class="switch" role="group" aria-label="Nivel"><button data-by="real" class="on">Nivel real</button><button data-by="now">Nivel momentáneo</button></div>
 <div class="fb-r"><div class="cp-wrap"><button class="btn" id="cols-btn">Columnas</button><div class="cols-pop" id="cols-pop" hidden></div></div><button class="btn" id="f-clear">Limpiar filtros</button></div>
 </div>
 <div class="tbl-wrap"><button class="edge l" id="edge-l" hidden aria-label="Desplazar a la izquierda">${chevron('M15 6l-6 6 6 6')}</button><div class="scroller" id="rank-sc"><div id="rank-table"><table><thead id="rank-head"></thead><tbody id="rank-body"></tbody></table></div></div><button class="edge r" id="edge-r" hidden aria-label="Desplazar a la derecha">${chevron('M9 6l6 6-6 6')}</button></div>
 <div class="more" id="rank-more"></div>
-${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>El equipo en un Spiderweb Chart${bubble('Toca nombres o figuras para encenderlas y compararlas; doble clic para entrar a la vista de esa persona. La línea punteada blanca es la media de las personas dibujadas. Responde a los filtros de arriba.')}</h3>
+${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>El equipo en un Spiderweb Chart${bubble('Clic en un nombre o figura: la enciende\nDoble clic: abre la hoja de esa persona\nClic en un eje: mide por ese eje\nLínea punteada blanca: la media del grupo\nResponde a los filtros de arriba')}</h3>
 <div class="tw-sw"><div class="switch" role="group" aria-label="Ejes"><button data-ax="cat" class="on">Categorías</button><button data-ax="dim">Las dimensiones</button><button data-ax="arch">Arquetipos</button><button data-ax="area">Áreas</button></div>${paintSwitch('tw-paint', [['person', 'Por persona'], ['arch', 'Por arquetipo'], ['area', 'Por área']], [['seg', 'Por desempeño'], ['cat', 'Por categoría'], ['dim', 'Por dimensión'], ['sub', 'Por subárea']])}</div><div class="tw-lg"></div><div class="tw-body"></div></section>
-<section id="gauss" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>La campana del equipo${bubble('La distribución de la medida elegida en las personas filtradas. Cada punto es una persona: clic para abrirla. Clic en un tramo para ver quiénes están ahí. Responde a los mismos filtros que la tabla y el Spiderweb.')}</h3>
+<section id="gauss" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>La campana del equipo${bubble('Cómo se reparte la medida elegida\nCada punto es una persona: clic para abrirla\nClic en un tramo: quiénes están ahí\nMismos filtros que la tabla y el Spiderweb')}</h3>
 <p class="sub g-t"></p>
 <div class="tw-sw"><div class="switch" role="group" aria-label="Vista"><button data-gv="bell" class="on">Campana</button><button data-gv="bars">Barras</button><button data-gv="cats">Por categoría</button></div>${paintSwitch('g-paint', [['seg', 'Por desempeño'], ['arch', 'Por arquetipo'], ['area', 'Por área']], [['cat', 'Por categoría'], ['dim', 'Por dimensión'], ['sub', 'Por subárea']])}</div>
 <div class="g-lg"></div><div class="g-body"></div><div class="g-list"></div></section>${areasTeamSection(team) /* areas: admins only, under the bell */}` : ''}
@@ -1583,7 +1595,8 @@ ${PORTAL_JS.replace('__ACCENT__', ACCENT)}
 
 // ── Radiografía de talento ────────────────────────────────────────────────────────────────────────────
 // The big Spiderweb Chart inside the single «Tu ADN de talento» box: 11 archetypes, informative only, never part of the score.
-const bubbleOf = (text: string) => `<i class="info" tabindex="0">i<em>${esc(text)}</em></i>`
+// 0.6.1: every hover is a short list (one line = one bullet), the same everywhere in the portal.
+const bubbleOf = (text: string) => `<i class="info" tabindex="0">i<em>${tipList(text)}</em></i>`
 
 export const talentWeb = (talent: TalentProfile, width = 1000) => {
   const w = 1000
@@ -1637,11 +1650,9 @@ ${archetypeIcon(item.id, ICON, Number(f(ix)), Number(f(iy)))}
     const blocks: Block[] = [
       { kind: 'stats', items: [{ label: 'Tu intensidad', value: talent.ready ? String(talent.scores[item.id]) : '–', tone: ARCHETYPE_COLOR[item.id] }, { label: 'Puntos', value: f(talent.points[item.id] ?? 0), tone: INK_2 }, { label: 'Arquetipo', value: item.alias, tone: INK }] },
       { kind: 'text', text: item.xray, tone: INK },
-      { kind: 'label', text: 'Talento oculto' },
-      { kind: 'text', text: item.talent, tone: INK_2 },
       { kind: 'label', text: 'Qué pide naturalmente a Claude' },
       { kind: 'text', text: item.signal, tone: INK_2 },
-      ...(seen.length === 0 ? [] : ([{ kind: 'label', text: 'Lo vimos cuando' }, { kind: 'bullets', items: seen, tone: ARCHETYPE_COLOR[item.id] }] as Block[])),
+      ...(seen.length === 0 ? [] : ([{ kind: 'label', text: 'Lo vimos cuando' }, { kind: 'bullets', items: seen.slice(0, 1).map(line => clip(line, 100)), tone: ARCHETYPE_COLOR[item.id] }] as Block[])),
       { kind: 'label', text: 'Tu ventaja injusta' },
       { kind: 'text', text: item.genius, tone: WARM },
       { kind: 'label', text: 'Qué vigilar' },
@@ -1670,10 +1681,10 @@ export const talentCard = (talent: TalentProfile) => {
   const bubble = bubbleOf
   return `${talent.named ? `<p class="adn-line">${esc(talent.pair.line)}</p>` : ''}
 <div class="adn-grid">
-${talent.named && talent.pair.fiction !== '' ? `<div><b>Referentes ${bubble('Un personaje de ficción y una figura real con la misma combinación de talentos.')}</b><p>${esc(talent.pair.fiction)} · ${esc(talent.pair.real)}</p></div>` : ''}
-<div><b>Tu complemento ideal ${bubble(`Tus ejes más bajos son ${x.name} y ${y.name}. Alguien fuerte ahí completa tu juego.`)}</b><p>Un ${esc(talent.partner.name.replace(/^(El|La|Los|Las)\s+/i, ''))} (${esc(x.name)} + ${esc(y.name)}): ${esc(x.gives)} y ${esc(y.gives)}.</p></div>
-<div><b>Rutina para tu talento ${bubble('Un micro-hábito con Claude para llevar tu talento natural del 80 al 100 %.')}</b><p>${esc(a.habit)}</p></div>
-<div><b>Roles 2027 donde brillarías ${bubble('Roles emergentes según el Future of Jobs 2025 del WEF y LinkedIn. No te encasillan en tu puesto actual.')}</b><p>${roles.map(esc).join(' · ')}</p></div>
+${talent.named && talent.pair.fiction !== '' ? `<div><b>Referentes ${bubble('Un personaje de ficción y una figura real\nCon tu misma combinación de talentos')}</b><p>${esc(talent.pair.fiction)} · ${esc(talent.pair.real)}</p></div>` : ''}
+<div><b>Tu complemento ideal ${bubble(`Tus ejes más bajos: ${x.name} y ${y.name}\nAlguien fuerte ahí completa tu juego`)}</b><p>Un ${esc(talent.partner.name.replace(/^(El|La|Los|Las)\s+/i, ''))} (${esc(x.name)} + ${esc(y.name)}): ${esc(x.gives)} y ${esc(y.gives)}.</p></div>
+<div><b>Rutina para tu talento ${bubble('Un micro-hábito con Claude\nLleva tu talento natural del 80 al 100 %')}</b><p>${esc(a.habit)}</p></div>
+<div><b>Roles 2027 donde brillarías ${bubble('Roles emergentes: Future of Jobs 2025 (WEF) y LinkedIn\nNo te encasillan en tu puesto actual')}</b><p>${roles.map(esc).join(' · ')}</p></div>
 </div>
 <p class="adn-foot">Informativo: no suma a tu Claude Score. Se calcula solo en tu computadora y no se envía. ${talent.cocreation} % de tus prompts leídos fueron co-creación.</p>`
 }
@@ -1683,7 +1694,7 @@ const talentDuo = (talent: TalentProfile) => {
   const [a] = talent.top
   if (!talent.ready)
     return `<div class="adn-duo"><div><b>En formación</b><p>Faltan ${Math.max(0, Math.ceil(30 - talent.weight))} puntos de co-creación en ${Math.max(0, 5 - talent.days)} días más para ver tu superpoder y tu kriptonita.</p></div></div>`
-  return `<div class="adn-duo"><div><b>Tu superpoder ${bubbleOf(a.talent)}</b><p>${esc(a.genius)}</p></div><div class="kr"><b>Tu kriptonita ${bubbleOf('El lado de tu fortaleza que más te puede costar.')}</b><p>${esc(a.kryptonite)}</p></div></div>`
+  return `<div class="adn-duo"><div><b>Tu superpoder ${bubbleOf(a.talent)}</b><p>${esc(a.genius)}</p></div><div class="kr"><b>Tu kriptonita ${bubbleOf('El lado de tu fortaleza que más te puede costar\nVigílalo cuando vayas con prisa')}</b><p>${esc(a.kryptonite)}</p></div></div>`
 }
 
 // One single box: «Tu ADN de talento» (the main title), the pair's name, superpower and kryptonite, the talent Spiderweb Chart and the card content.
@@ -1693,7 +1704,7 @@ export const talentBox = (talent: TalentProfile) => {
   const name = !talent.ready ? 'En formación' : talent.named ? talent.pair.name : `${a.alias} + ${b.alias}`
   return `<div class="adn">
 <div class="adn-head">${talent.ready ? `<span class="adn-ic">${archetypeIcon(a.id, 92)}${archetypeIcon(b.id, 64)}</span>` : ''}<div>
-<h2 class="adn-title">Tu ADN de talento ${bubbleOf('Tu radiografía de talento: cruzamos tus dos ejes más altos. Solo cuentan los prompts donde pusiste criterio propio; las tareas de formato casi no pesan y lo que haces fuera de horario pesa más. Pasa el cursor por cada eje para ver tu radiografía en ese arquetipo.')}</h2>
+<h2 class="adn-title">Tu ADN de talento ${bubbleOf('Cruza tus dos ejes más altos\nSolo cuentan los prompts con criterio propio\nLas tareas de formato casi no pesan\nPasa el cursor por cada eje para ver su detalle')}</h2>
 <h3 class="adn-name" style="color:${color}">${esc(name)}${talent.ready ? `<small>${esc(a.name)} + ${esc(b.name)}</small>` : ''}</h3>
 </div></div>
 ${talentDuo(talent)}

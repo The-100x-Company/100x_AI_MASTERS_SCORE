@@ -1,6 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import { PORTAL_FILTERS, STRONG_FILTER, categoryRings, dimensionRings, portalFiles, registerPortalFilter, utf8Bytes } from './visuals'
-import { ALL_METRICS, CATEGORIES } from './rubric'
+import { ALL_METRICS, CATEGORIES, CATEGORY_ABOUT } from './rubric'
+import { GUIDE } from './guide'
+import { ARCHETYPES } from './talent'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 
 // The host refuses writes over 4 194 304 bytes; the portal keeps every file well under it.
@@ -145,4 +147,37 @@ test('«Fuerte en» keeps only the real level at or above the Senior ring', () =
     const level = pair?.[1] ?? pair?.[0] ?? 0
     expect(`${metric.category}/${metric.id}` in values).toBe(level >= (dimensionRings(metric.id)?.[1] ?? 6))
   }
+})
+
+// 0.6.1: every hover of the portal is a short list. One line = one bullet, never longer than ~110 characters.
+const TIP_MAX = 110
+const unescape = (text: string) => text.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+const bubbleLines = (html: string) => Array.from(html.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)).map(m => unescape((m[1] ?? '').replace(/<[^>]+>/g, '')))
+
+test('every hover is a list of short bullets: no line over 110 characters, every ⓘ bubble a real list', () => {
+  const lines: string[] = []
+  const bubbles: string[] = []
+  for (const admin of [true, false]) {
+    const team = syntheticTeam(40, admin)
+    for (const files of [portalFiles(syntheticProfile(team), team, syntheticTalent()), portalFiles(syntheticProfile(null), null, syntheticTalent())]) {
+      const all = files.map(file => file.content).join('\n')
+      // Static tips only: a tip built by the page script (with ' + ...) is checked by its source texts below.
+      for (const m of all.matchAll(/data-tip="([^"]*)"/g)) if (!(m[1] ?? '').includes("' +")) lines.push(...unescape(m[1] ?? '').split('\n'))
+      for (const m of all.matchAll(/class="info"[^>]*>i<em[^>]*>([\s\S]*?)<\/em>/g)) if (!(m[1] ?? '').includes("' +") && (m[1] ?? '') !== '') bubbles.push(m[1] ?? '')
+      // Text bubbles written in the page script: their lines are joined by a literal backslash-n.
+      for (const m of all.matchAll(/(?:infoT\(|info: )'((?:[^'\\]|\\.)*)'/g)) lines.push(...(m[1] ?? '').split('\\n'))
+    }
+  }
+  expect(bubbles.length).toBeGreaterThan(10)
+  for (const bubble of bubbles) {
+    expect(bubble).toMatch(/<ul class="tb">/)
+    lines.push(...bubbleLines(bubble))
+  }
+  for (const metric of ALL_METRICS) lines.push(`${metric.name}: ${GUIDE[metric.id]?.how[0] ?? ''}`)
+  for (const guide of Object.values(GUIDE)) lines.push(guide.measure, ...guide.how, ...guide.examples.map(example => `«${example}»`))
+  for (const item of ARCHETYPES) lines.push(item.xray, item.talent, item.signal, item.genius, item.kryptonite)
+  for (const about of Object.values(CATEGORY_ABOUT)) lines.push(...about.split('\n'))
+  for (const filter of PORTAL_FILTERS) lines.push(...(filter.info ?? '').split('\n'))
+  const long = lines.filter(line => line.length > TIP_MAX)
+  expect(long).toEqual([])
 })
