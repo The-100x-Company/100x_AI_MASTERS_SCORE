@@ -2,7 +2,7 @@
 
 Español: [0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md](0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md)
 
-One mod serves every company. The database tells companies apart by their Claude organization and their email domains. Each company sees only its own ranking. The interface of the mod is in Spanish.
+One mod serves every company. The database tells companies apart by their email domains (the Claude organization is kept as data). Anyone with an email at a company domain joins the ranking, even on a personal plan outside the Team. Each company sees only its own ranking. The interface of the mod is in Spanish.
 
 ## What 100x does (once per company)
 
@@ -56,5 +56,7 @@ Company email domains: <company.com, subsidiary.com>
 ## Known limits
 
 - Whoever knows an email can compute its hash. The hash keeps anyone from pulling the email list; it does not hide whether a given person takes part.
-- A company's real key is its organization id: whoever has it can register a fake install and read that company's names and scores.
+- The mod declares the domain: the database cannot check that the person controls that email. Whoever knows a registered domain can register a fake install and read that company's names and scores. The organization id used to be the barrier; now only the domain is.
+- Mitigation: every send stores `origen` (`team` if the Claude organization is the company's, `personal` if it is another). Owners and admins list who joined with a personal origin through `x100_masters_origenes(key)`; review that list and revoke the key of anyone who does not belong. Personal-origin registrations have their own cap of 20 per hour per company.
+- One domain in two companies: the company that also matches the organization wins; if none matches, there is no registration.
 - The mod declares the role (owner or admin). The database has no way to check it against Anthropic.

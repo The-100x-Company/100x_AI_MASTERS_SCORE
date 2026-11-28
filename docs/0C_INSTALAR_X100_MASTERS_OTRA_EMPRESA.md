@@ -2,7 +2,7 @@
 
 English: [0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md](0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md)
 
-Un solo mod sirve a todas las empresas. La base reconoce a cada empresa por su organización de Claude y sus dominios de correo. Cada empresa ve solo su ranking.
+Un solo mod sirve a todas las empresas. La base reconoce a cada empresa por los dominios de correo (la organización de Claude queda como dato). Quien tenga correo de un dominio de la empresa entra al ranking, aunque use un plan personal fuera del Team. Cada empresa ve solo su ranking.
 
 ## Qué hace 100x (una vez por empresa)
 
@@ -56,5 +56,7 @@ Dominios de correo de mi empresa: <empresa.com, filial.com>
 ## Límites conocidos
 
 - Quien conoce un correo puede calcular su hash. El hash evita que alguien saque la lista de correos; no oculta si una persona concreta participa.
-- La llave real de una empresa es su id de organización: quien lo tenga puede registrar una instalación falsa y leer nombres y puntajes de esa empresa.
+- El dominio lo declara el mod: no hay forma de verificar desde la base que la persona controla ese correo. Quien conozca un dominio dado de alta puede registrar una instalación falsa y leer nombres y puntajes de esa empresa. Antes la barrera era el id de organización; ahora solo es el dominio.
+- Mitigación: cada envío guarda `origen` (`team` si la organización de Claude es la de la empresa, `personal` si es otra). Owners y admins consultan quién entró con origen personal con `x100_masters_origenes(llave)`; revisar esa lista y revocar la llave de quien no corresponda. Los registros de origen personal tienen un tope propio de 20 por hora por empresa.
+- Un dominio en dos empresas: gana la empresa que también coincide en organización; si ninguna coincide, no hay alta.
 - El rol (owner o admin) lo declara el mod. No hay forma de verificarlo contra Anthropic desde la base.
