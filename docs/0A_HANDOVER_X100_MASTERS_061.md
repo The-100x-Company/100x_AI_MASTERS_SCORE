@@ -78,7 +78,37 @@ El panel del navegador integrado estuvo oculto toda la sesión (la sesión no es
 
 ## Hallazgo de 0.6.0 corregido
 
-`.areas:not(.in)` pausa las barras de área, y en 0.6.0 nadie ponía `.in` (el observador venía en el `AREAS_JS` de hilo D, que no se integró). Las barras de nivel área quedaban en ancho 0. `AREAS_JS` vuelve a observar las secciones y las inyectadas nacen con `.in`.
+`.areas:not(.in)` pausa las barras de área, y en 0.6.0 nadie ponía `.in` (el observador venía en el `AREAS_JS` de hilo D, que no se integró). Las barras de nivel área quedaban en ancho 0. En la segunda ronda (abajo) se quitó la regla de pausa y el observador: las barras ya no dependen de él.
+
+## Segunda ronda: barras de áreas, «piensa como» y hovers en viñetas (commit 5f421c5)
+
+**A. Barras de áreas** (`areas-view.ts`)
+- Barra principal y subbarras dibujan siempre: sin regla `animation-play-state:paused`, sin `IntersectionObserver`. La animación de entrada corre al pintar.
+- «Piensa como esta área»:
+  - marcador alto en tinta con un rombo ◆ donde termina la barra clara (opacidad .42);
+  - valor visible `◆ NN` junto a «hace» (columna 104 px; 92 px en móvil);
+  - leyenda con muestra de barra, muestra del marcador y su ⓘ.
+- Hover de cada fila: «Hace este trabajo: nivel (NN)» y «Piensa como esta área: nivel (NN)», más hasta 2 frases de evidencia recortadas a 96 caracteres.
+- Verificado en Chrome visible, sin estilo de captura: personal 8/8 barras con ancho, equipo 8/8, hoja de persona 8/8; 48 marcadores; consola limpia; 375 px sin scroll horizontal.
+
+**B. Hovers en viñetas** (`visuals.ts`, `areas-view.ts`, textos fuente)
+- `#gtip`: cada línea de `data-tip` es un `<li>`; una sola línea queda como etiqueta.
+- Burbujas ⓘ: `infoT()` / `bubbleOf()` / `tipList()` las pintan como `<ul class="tb">`; mismo estilo en todo el portal.
+- Textos reescritos en 2–5 viñetas:
+  - áreas, ranking (segmentos), filtros, «Fuerte en», arquetipo;
+  - columnas (real, momento, ADN, días, consumo), «Medir por», campana y Spiderweb del equipo;
+  - ADN (radiografía, superpoder, kriptonita, compañeros, roles) y guías por eje (qué mide, 2 pasos, 1 ejemplo).
+- Tarjetas flotantes SVG (ejes del Spiderweb, categoría, talento): cada texto es una viñeta; ejes con 2 pasos y 1 ejemplo; categoría con más alta y siguiente salto en vez del listado completo.
+- `CATEGORY_ABOUT` en 2 líneas. Se acortaron 4 textos fuente de más de 110 caracteres: 2 en `guide.ts` y 2 `xray` en `talent.ts`.
+- Prueba nueva: ninguna línea de hover pasa de 110 caracteres y toda burbuja ⓘ es lista. Recorre `data-tip`, burbujas, `infoT`, GUIDE, ARCHETYPES, CATEGORY_ABOUT y los filtros. Los tooltips que arma el script de la página se revisan por sus textos fuente.
+
+| Captura | Archivo |
+|---|---|
+| Áreas del equipo con ◆ y valores | `061_areas_equipo_apto.jpg` |
+| Áreas personales, leyenda y hover en viñetas | `061_areas_personal_leyenda.jpg` |
+| Áreas en la hoja de otra persona (miembro) | `061_areas_hoja_persona.jpg` |
+| Hoja de persona a 375 px | `061_areas_375.jpg` |
+| ⓘ del Spiderweb del equipo en viñetas | `061_vinetas_spiderweb.jpg` |
 
 ## Pendiente
 
