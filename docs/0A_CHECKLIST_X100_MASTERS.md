@@ -87,3 +87,13 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
 - [x] 0.6.0 publicada en la rama `release` (protegida: sin force-push ni borrado). 47 pruebas, tsc y validate en verde. Portal admin ISMO: 543 KB + 68 KB de datos.
 - [ ] Managed settings ISMO → JSON sin versión (`deploy/managed-settings.ism-mods.json`). Bloqueado: sesión de claude.ai cerrada en el navegador integrado.
 - [ ] Sin conectar: `SUB_CASES`/`AREA_CASES` a `scoreOf`, cortes por área (`AREA_CUTS`), ancla «lo enseña o lo transforma».
+
+## 0.6.1 (2026-11-28)
+
+- [x] Escala de 10 niveles para mostrar (Junior/Senior sigue como línea base). Hoja completa de cada persona visible para todos (sin resumen ni recomendaciones, que siguen para admins).
+- [x] Áreas: barra principal y subbarras siempre dibujadas, marcador ◆ «piensa como», tablas expandidas con Expandir/Colapsar todo.
+- [x] Admins: 106 medidas (total, 4 categorías, 41 dimensiones, 11 arquetipos, 8 áreas, 41 subáreas) como filtro, medida y color; ejes clicables.
+- [x] Ranking de 10 en 10 con Mostrar más / todo / menos; sin el enlace que mandaba a «Mi nivel». Hovers en viñetas (prueba de 110 caracteres).
+- [x] Publicada en `release` (eec4d4f). 54 pruebas, tsc y validate en verde. Portal real ISMO verificado en el navegador integrado.
+- [ ] Managed settings ISMO → JSON sin versión. Bloqueado: sesión de claude.ai cerrada.
+- [ ] Textos del ADN en 3.ª persona para la hoja de otra persona. `tablero/index.html` agrupa por `nivel` guardado (mezcla 3 generaciones de nombres).
