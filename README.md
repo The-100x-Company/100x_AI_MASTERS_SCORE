@@ -37,25 +37,25 @@ $cli = Get-ChildItem "$env:APPDATA\Claude\claude-code" -Recurse -Filter claude.e
 
 Carga en las sesiones nuevas, o con `/reload-plugins` en una abierta.
 
-## Despliegue a toda la organizacion (sin GitHub ni git en los equipos)
+## Despliegue a toda la organizacion (JSON que se pega una sola vez)
 
-Atajo: `.\scripts\0A_PUBLICAR.ps1 -Mod <mod>` hace los pasos 2 a 4 y deja el JSON en el portapapeles.
+`deploy/managed-settings.ism-mods.json` declara este repo como marketplace (`github`, rama `release`,
+`autoUpdate: true`) y activa `x100-masters@ism-mods`. **No lleva version ni hash y no cambia nunca.**
 
+Una sola vez: un Owner de la organizacion de claude.ai pega el JSON en
+**Organization settings > Claude Code > Managed settings**, **fusionado** con lo que ya haya ahi.
+Por defecto gana una sola fuente administrada: una clave servida desde claude.ai anula las del
+archivo o MDM del equipo. `enabledPlugins: true` administrado no se puede desactivar desde el equipo.
 
-1. Subir la version en `plugins/<mod>/.claude-plugin/plugin.json`.
-2. `python -I scripts/build.py https://github.com/The-100x-Company/ISM_APP_CLAUDEMODS/releases/download <mod>...`
-   genera `dist/<mod>-<version>.zip` (determinista) y **un solo** `deploy/managed-settings.ism-mods.json` con
-   todos los mods nombrados. `deploy/managed-settings.x100-org-badge.json` es del build anterior: no usarlo.
-3. Publicar el zip como asset del release `<mod>-v<version>`.
-4. Un Owner de la organizacion de claude.ai pega el JSON en
-   **Organization settings > Claude Code > Managed settings**, **fusionado** con lo que ya haya ahi.
-   Por defecto gana una sola fuente administrada: una clave servida desde claude.ai anula las del
-   archivo o MDM del equipo.
-5. Cada usuario lo recibe al iniciar su siguiente sesion. `enabledPlugins: true` administrado no se
-   puede desactivar desde el equipo.
+Publicar una version (3 pasos):
 
-El marketplace va en linea dentro del JSON (`"source": "settings"`) y el mod es un `archive`
-HTTPS, asi que los equipos no necesitan cuenta de GitHub ni git.
+1. Subir `version` en `plugins/<mod>/.claude-plugin/plugin.json` y commitear en `main`.
+2. `.\scripts\0A_PUBLICAR.ps1 -Mod <mod>`: revisa (`scripts/build.py --check`), empuja `main`, mueve `release` (sin `--force`) y etiqueta `<mod>-v<version>`.
+3. Cada computadora la recibe en su siguiente sesion (hasta ~10 min despues del primer mensaje) o con `/reload-plugins`.
+
+Sin version nueva en `plugin.json` nadie se actualiza (con `version` fijada, un commit solo no cuenta).
+`release` es produccion para toda la organizacion: protegerla en GitHub (solo owners, sin force-push).
+La computadora necesita `git` (clona por HTTPS; repo publico, sin cuenta). Ya no se generan zips.
 
 ## Huecos
 
