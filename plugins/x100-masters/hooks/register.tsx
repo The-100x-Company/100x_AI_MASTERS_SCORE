@@ -143,7 +143,9 @@ const enroll = async ($: EngineInterface, who: Who): Promise<Alta | null> => {
   const alta = await load<Alta>($, 'alta', { at: 0 })
   if (alta.persona === who.persona && alta.llave !== undefined) return alta
   if (alta.persona === who.persona && alta.empresa === null && Date.now() - alta.at < DAY) return alta
-  if (who.persona === '' || who.organizationId === '') return null
+  // Membership is the email domain, not the Claude organization: a personal plan (other organization, no role, other
+  // license) still sends its domain and the server decides. The organization travels as plain data, empty if unknown.
+  if (who.persona === '' || !/^[^@\s]+\.[^@\s]+$/.test(who.dominio)) return null
   const answer = await $.http
     .fetch(REGISTER_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_persona: who.persona, p_dominio: who.dominio, p_organizacion: who.organizationId }) })
     .then(response => (response.ok ? (JSON.parse(response.text) as { llave?: string; empresa?: string | null; ranking?: string }) : undefined))
