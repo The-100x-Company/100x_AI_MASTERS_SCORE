@@ -8,6 +8,9 @@ import type { Category, MastersProfile, MetricResult, Team, TeamPerson } from '.
 import { ARCHETYPES } from './talent'
 import { ARCHETYPE_COLOR, archetypeIcon } from './icons'
 import type { TalentProfile } from './talent-score'
+// areas: business-area bars, the team's consolidated view and the «Área › subárea» filter (hooks/areas-view.ts).
+import { areasAssets, areasSection, areasTeamSection } from './areas-view'
+import type { AreasPayload } from './areas'
 
 const PAPER = '#0D0E11'
 const CARD = '#15171A'
@@ -450,7 +453,9 @@ const PORTAL_JS = String.raw`(() => {
   const metricVal = (p, id) => { const m = p.metricas && p.metricas[id]; if (!m) return null; const v = by === 'real' ? (m[1] == null ? m[0] : m[1]) : m[0]; return typeof v === 'number' ? v : null }
   const catVal = (p, c) => { const src = by === 'real' && p.potencial && p.potencial.categorias ? p.potencial.categorias : p.categorias; const v = src ? src[c] : null; return typeof v === 'number' ? v : null }
   const totalVal = p => by === 'real' ? (realOf(p) == null ? p.puntaje : realOf(p)) : p.puntaje
-  const mval = p => measure === 'total' ? totalVal(p) : measure.indexOf('cat:') === 0 ? catVal(p, measure.slice(4)) : metricVal(p, measure.slice(4))
+  // areas: filters plugged in by other modules (window.X100_FILTERS, hooks/areas-view.ts) answer for their own keys.
+  const XF = window.X100_FILTERS || [], xf = k => XF.find(x => x.owns(k))
+  const mval = p => xf(measure) ? xf(measure).value(p, measure) : measure === 'total' ? totalVal(p) : measure.indexOf('cat:') === 0 ? catVal(p, measure.slice(4)) : metricVal(p, measure.slice(4))
   const isDim = () => measure.indexOf('dim:') === 0
   const isCat = () => measure.indexOf('cat:') === 0
 
@@ -494,6 +499,7 @@ const PORTAL_JS = String.raw`(() => {
   cols.push({ key: 'dias', label: 'Días', num: true, def: true, group: 'Base', info: 'Días de trabajo detrás de su momento actual.', get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
   cols.push({ key: 'adn', label: 'ADN', def: true, group: 'Base', info: 'Su arquetipo de talento principal y el nombre del par que forma con el segundo. Aparece cuando su radiografía ya está lista.', get: p => adnText(p),
     cell: p => { const t = p.talento, a = t && t.listo && t.top && t.top[0] ? ARCH[t.top[0]] : null; return a ? '<td class="adn-c"><span class="adn-i">' + a[3] + '</span><span class="adn-t">' + esc(adnText(p)) + '</span></td>' : '<td class="adn-c dash">—</td>' } })
+  XF.forEach(x => (x.columns || []).forEach(c => cols.push(c))) // areas: plugged-in columns
   if (hasCons) cols.push({ key: 'consumo', label: 'Consumo', num: true, group: 'Base', info: 'Tokens (entrada + salida) que el propio mod gastó evaluando a esta persona, últimos 30 días. Sirve para vigilar costo. Solo lo ven owners y admins.', get: p => tok(p),
     cell: p => { const c = p.consumo; return c ? '<td class="n" data-tip="' + esc('Entrada ' + nf.format(c.entrada || 0) + NL + 'Salida ' + nf.format(c.salida || 0) + NL + 'Caché leída ' + nf.format(c.cache_leida || 0) + NL + 'Caché escrita ' + nf.format(c.cache_escrita || 0) + NL + 'Llamadas ' + nf.format(c.llamadas || 0) + NL + 'Últimos ' + (c.dias || 30) + ' días') + '">' + fmtTok(tok(p)) + '</td>' : '<td class="n">–</td>' } })
   DIMS.forEach(id => cols.push({ key: 'dim:' + id, label: NAMES[id][0], num: true, group: 'Dimensiones · ' + (CATS[NAMES[id][1]] || [NAMES[id][1]])[0], infoHtml: guideInfo(id), get: p => metricVal(p, id), cell: p => numCell(metricVal(p, id)) }))
@@ -614,11 +620,11 @@ const PORTAL_JS = String.raw`(() => {
   const buildMeasure = () => {
     let h = '<option value="total">Puntaje total</option><optgroup label="Categorías">' + CAT_IDS.map(c => '<option value="cat:' + c + '">' + esc((CATS[c] || [c])[0]) + '</option>').join('') + '</optgroup>'
     CAT_IDS.forEach(c => { h += '<optgroup label="' + esc('Dimensiones · ' + (CATS[c] || [c])[0]) + '">' + DIMS.filter(id => NAMES[id][1] === c).map(id => '<option value="dim:' + id + '">' + esc(NAMES[id][0]) + '</option>').join('') + '</optgroup>' })
-    sel.innerHTML = h
+    sel.innerHTML = h + XF.map(x => x.options()).join('') // areas: plugged-in filter groups
   }
   const measureInfo = () => {
     const el = $('#f-info em'); if (!el) return
-    el.innerHTML = measure === 'total' ? 'Puntaje total: el promedio ponderado de las cuatro categorías.' : isCat() ? catInfo(measure.slice(4)) : guideInfo(measure.slice(4))
+    el.innerHTML = xf(measure) ? xf(measure).info(measure) /* areas: */ : measure === 'total' ? 'Puntaje total: el promedio ponderado de las cuatro categorías.' : isCat() ? catInfo(measure.slice(4)) : guideInfo(measure.slice(4))
   }
   const syncBar = () => {
     sel.value = measure
@@ -702,7 +708,7 @@ const PORTAL_JS = String.raw`(() => {
     if (!GA || !team || !team.personas) return
     const body = GA.querySelector('.g-body')
     const all = people.map((p, k) => ({ p, k, v: mval(p) })).filter(x => x.v !== null && x.v !== undefined)
-    const title = measure === 'total' ? 'Puntaje total' : isCat() ? (CATS[measure.slice(4)] || [measure])[0] : NAMES[measure.slice(4)][0]
+    const title = xf(measure) ? xf(measure).label(measure) /* areas: */ : measure === 'total' ? 'Puntaje total' : isCat() ? (CATS[measure.slice(4)] || [measure])[0] : NAMES[measure.slice(4)][0]
     GA.querySelector('.g-t').textContent = title + (by === 'real' ? ' · nivel real' : ' · momento actual')
     if (all.length < 3) {
       const lg = GA.querySelector('.g-lg'); if (lg) lg.innerHTML = ''
@@ -847,8 +853,9 @@ const PORTAL_JS = String.raw`(() => {
 
 // The portal: a self-contained page the mod writes to disk and opens in the browser.
 // Two tabs: «Mi nivel» and the company's ranking (it comes only to installs with a key from that company).
-export const report = (profile: MastersProfile, team: Team | null = null, talent: TalentProfile | null = null) => {
+export const report = (profile: MastersProfile, team: Team | null = null, talent: TalentProfile | null = null, areas: { view: AreasPayload | null; evidence: Record<string, string[]> } | null = null) => {
   const real = profile.potential
+  const areasKit = areasAssets() // areas:
   const rankName = team?.ranking ?? 'Ranking'
   const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   const metricNames = json(Object.fromEntries(ALL_METRICS.map(metric => [metric.id, [metric.name, metric.category]])))
@@ -1032,6 +1039,7 @@ td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:
 @keyframes nudge{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(5px);opacity:1}}
 @media (max-width:720px){.tbl-wrap{--s0:44px;--s1:170px}.nm{max-width:110px}.fb-r{margin-left:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}h1 span,.by,.big,.ring,.cat,.cue,tbody tr{opacity:1;transform:none}.lane i{opacity:.45;left:calc(var(--k)*20%)}.g-draw{stroke-dashoffset:0}}
+${areasKit.css /* areas: */}
 </style></head><body><canvas id="field"></canvas><div id="gtip" role="tooltip" hidden></div>
 <nav class="tabs"><a href="#mi-nivel" data-tab="me" class="on">Mi nivel</a><a href="#ranking" data-tab="rank">${esc(rankName)}</a></nav>
 <div class="wrap">
@@ -1046,6 +1054,7 @@ ${head}
 ${sections}
 ${talent === null ? '' : `<section class="talent" id="talento">${talentBox(talent)}</section>`}
 <section class="buddies" id="buddies" hidden><div class="bd"><h3>¿Quién sería tu compañero ideal?</h3><div id="bd-mate"></div></div><div class="bd"><h3>¿Quién sería tu maestro ideal?</h3><div id="bd-master"></div></div></section>
+${areasSection(areas?.view ?? null, areas?.evidence ?? {}) /* areas: end of «Mi nivel» */}
 <footer>${profile.prompts.toLocaleString('es-MX')} prompts analizados · últimos ${profile.days} días de uso</footer>
 </div>
 <section id="pane-rank" class="rank" hidden>
@@ -1066,6 +1075,7 @@ ${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-
 <div class="switch"><button data-ax="cat" class="on">Categorías</button><button data-ax="dim">Las dimensiones</button></div><div class="tw-body"></div></section>
 <section id="gauss" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>La campana del equipo</h3>
 <p class="sub g-t"></p><div class="g-lg"></div><div class="g-body"></div></section>` : ''}
+${areasTeamSection(team) /* areas: admins only, under the bell */}
 </div>
 <div id="members">${memberViews(team)}</div>
 </section>
@@ -1076,6 +1086,7 @@ ${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-
 <script type="application/json" id="guide">${guideJson}</script>
 <script type="application/json" id="arch">${archJson}</script>
 <script type="application/json" id="mine">${mineJson}</script>
+${areasKit.head /* areas: registers X100_FILTERS before the portal script */}
 <script>
 ${PORTAL_JS.replace('__ACCENT__', ACCENT)}
 </script></body></html>`
