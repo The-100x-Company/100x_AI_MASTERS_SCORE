@@ -87,8 +87,9 @@ export const AREAS_SCORE = {
   ceiling: [0, 40, 75, 100] as const,
   // An anchor counts as reached after this many phrases (weighted) on it or above.
   repeat: 2,
-  // Points where the volume curve reaches 1: log(1 + E) / log(1 + SAT). 3 directing phrases ≈ 0.55, 20 ≈ 1.
-  saturation: 120,
+  // Points where the volume curve reaches 1: log(1 + E) / log(1 + SAT). 10 phrases that execute (30 points) ≈ 0.54,
+  // 50 ≈ 0.78, 200 = 1: a few phrases do not inflate, a whole career does not explode.
+  saturation: 600,
   // Strong area: at least this score and half of the person's top area.
   strong: 25,
 } as const
@@ -114,7 +115,7 @@ export const scoreOf = (tally: Tally) => {
   return Math.round(ceiling * volume)
 }
 
-// [hace, apto] per subarea and per area; the area is its best subarea plus a quarter of the second (breadth inside it).
+// [hace, apto] per subarea and per area; the area is its best subarea plus half of the second's share of the headroom (breadth inside it never passes 100).
 export type AreaScores = { subs: Record<string, [number, number]>; areas: Record<AreaId, [number, number]> }
 export type Perfil = AreaPerfil
 
@@ -129,7 +130,8 @@ export const areaScores = (tallies: Record<string, SubTally>): AreaScores => {
     const own = SUBAREAS.filter(sub => sub.area === area.id)
     const blend = (k: 0 | 1) => {
       const sorted = own.map(sub => subs[sub.id]?.[k] ?? 0).sort((a, b) => b - a)
-      return Math.min(100, Math.round((sorted[0] ?? 0) + (sorted[1] ?? 0) / 4))
+      const [first = 0, second = 0] = sorted
+      return Math.round(first + ((100 - first) * second) / 200)
     }
     areas[area.id] = [blend(0), blend(1)]
   }

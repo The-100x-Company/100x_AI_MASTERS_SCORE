@@ -3,7 +3,7 @@ import { AREAS, AREAS_EVERY, SUBAREAS, addReadings, areaScores, areasPayload, em
 import type { AreasStore, Reading, Tally } from './areas'
 import { AREAS_PREFIX, AREAS_RUBRIC, SUB_INDEX, areasPrompt } from './areas-rubric'
 import { AREAS_GOLDEN, GOLDEN_THRESHOLD, goldenDeviation } from './areas-golden'
-import { areasAssets, areasSection, areasTeamSection } from './areas-view'
+import { areasAssets, areasPortalFilter, areasSection, areasTeamSection } from './areas-view'
 import { report } from './visuals'
 import { buildProfile } from './score'
 import type { Team } from '../types'
@@ -151,6 +151,17 @@ test('the bars draw every area, open into subareas and respect reduced motion', 
   expect(consolidated).toMatch(/Master: Persona A/)
 })
 
+test('the filter for the portal registry of hilo A: área › subárea options and values only for ready people', () => {
+  const options = areasPortalFilter.options()
+  expect(options.length).toBe(8)
+  expect(options.reduce((n, o) => n + (o.children?.length ?? 0), 0)).toBe(41)
+  const person = synthetic().personas[0] ?? { areas: null }
+  const values = areasPortalFilter.values(person)
+  expect((values.ingenieria ?? 0) > 0).toBe(true)
+  expect((values['ingenieria/software'] ?? 0) > 0).toBe(true)
+  expect(areasPortalFilter.values({ areas: { ...(person.areas as NonNullable<typeof person.areas>), listo: false } })).toEqual({})
+})
+
 test('the portal carries the person bars, the team bars for admins and the plug-in filter', () => {
   const profile = buildProfile('', {}, {}, {}, [], '', Date.now(), {})
   const team = synthetic()
@@ -193,5 +204,5 @@ test('every 50 prompts the queue is classified, only after the deep calculation'
   const store = mem.get('areas') as AreasStore
   expect(store.pending.length).toBe(0)
   expect(store.tallies.software?.h[1]).toBe(AREAS_EVERY)
-  expect((areasPayload(store).a.ingenieria?.[0] ?? 0) > 60).toBe(true)
+  expect(areasPayload(store).a.ingenieria?.[0]).toBe(59) // 50 phrases that execute: 75 × log(151) / log(601)
 })

@@ -117,6 +117,27 @@ export const areasTeamSection = (team: Team | null) => {
   return `<section class="areas team${data.people === 0 ? ' calc' : ''}" id="areas-team"><div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>${AREAS_TEAM_TITLE}${bubble('El promedio del equipo en cada área y subárea, con las personas cuyo cálculo ya está listo. «Fuertes» cuenta a quienes tienen esa área entre sus fuertes; pasa el cursor para ver al master.')}</h3>${head}</div>${legend}<div class="ar-list">${rows}</div></section>`
 }
 
+// ── The ranking filter, in the shape of hilo A's registry (visuals.ts: registerPortalFilter) ──────────────────────
+// Options: área › subárea (ids «growth» and «growth/demanda»). Values: «hace este trabajo» 0-100 per option, only for
+// people whose deep calculation is done. Typed structurally so this file does not import visuals.ts (no cycle).
+type FilterOption = { id: string; label: string; color?: string; children?: FilterOption[] }
+export const areasPortalFilter = {
+  id: 'area',
+  label: 'Áreas de negocio',
+  all: 'Todas las áreas',
+  info: 'Filtra por el área o la subárea de negocio donde cada persona trabaja con Claude. Como medida, ordena por «hace este trabajo» (0 a 100) con todo su historial.',
+  measure: true,
+  options: (): FilterOption[] => AREAS.map(area => ({ id: area.id, label: area.name, color: area.color, children: SUBAREAS.filter(sub => sub.area === area.id).map(sub => ({ id: `${area.id}/${sub.id}`, label: sub.name })) })),
+  values: (person: { areas?: AreasPayload | null }): Record<string, number> => {
+    const x = person.areas
+    if (x === null || x === undefined || !x.listo) return {}
+    const out: Record<string, number> = {}
+    for (const area of AREAS) if ((x.a[area.id]?.[0] ?? 0) > 0) out[area.id] = x.a[area.id]?.[0] ?? 0
+    for (const sub of SUBAREAS) if ((x.s[sub.id]?.[0] ?? 0) > 0) out[`${sub.area}/${sub.id}`] = x.s[sub.id]?.[0] ?? 0
+    return out
+  },
+}
+
 // ── Styles and behavior ────────────────────────────────────────────────────────────────────────────────
 export const AREAS_CSS = `
 .areas{padding:64px 0 24px;border-top:1px solid var(--hair)}
@@ -133,7 +154,7 @@ export const AREAS_CSS = `
 .ar-lg i.h{background:var(--ink2)}.ar-lg i.p{background:rgba(169,173,177,.28);border-right:2px solid var(--ink)}
 .ar-list{border-top:1px solid var(--hair)}
 .ar-row{border-bottom:1px solid var(--hair)}
-.ar-row summary{list-style:none;display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr) 78px auto 16px;gap:16px;align-items:center;padding:14px 0;cursor:pointer;color:var(--ink)}
+.ar-row summary{list-style:none;display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr) 78px 16px;gap:16px;align-items:center;padding:14px 0;cursor:pointer;color:var(--ink)}
 .ar-row summary::-webkit-details-marker{display:none}
 .ar-row summary:hover .ar-n,.ar-row summary:focus-visible .ar-n{color:var(--ink)}
 .ar-row summary:focus-visible{outline:1px solid var(--hair2);outline-offset:2px}
@@ -150,19 +171,19 @@ export const AREAS_CSS = `
 .ar-v b{font-weight:400;color:var(--ink)}.ar-v em{font-style:normal;color:var(--ink3)}
 .ar-who{font:13px 'Geist Mono',ui-monospace,Consolas,monospace;color:var(--ink2);white-space:nowrap}.ar-who small{color:var(--ink3);font-size:11px}
 .ar-subs{padding:0 0 12px 18px}
-.ar-sub{display:grid;grid-template-columns:minmax(0,242px) minmax(0,1fr) 78px;gap:16px;align-items:center;padding:6px 0}
+.ar-sub{display:grid;grid-template-columns:minmax(0,242px) minmax(0,1fr) 78px 16px;gap:16px;align-items:center;padding:6px 0}
 .ar-sub .ar-n{font-size:13.5px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ar-sub .ar-bar{height:6px}.ar-sub .ar-v{font-size:12.5px}
 .ar-sub.z .ar-n,.ar-sub.z .ar-v{color:var(--ink3);opacity:.6}
 .areas.team .ar-row summary{grid-template-columns:minmax(0,260px) minmax(0,1fr) 78px 92px 16px}
-.areas.team .ar-sub{grid-template-columns:minmax(0,242px) minmax(0,1fr) 78px 92px}
+.areas.team .ar-sub{grid-template-columns:minmax(0,242px) minmax(0,1fr) 78px 92px 16px}
 .areas:not(.in) .ar-list>.ar-row>summary .ar-bar i{animation-play-state:paused}
 .areas.calc .ar-bar{animation:ar-wait 1.8s cubic-bezier(.45,0,.25,1) infinite;animation-delay:calc(var(--k,0)*120ms)}
 @keyframes ar-grow{from{width:0}}
 @keyframes ar-fade{from{opacity:0}}
 @keyframes ar-blink{0%,100%{opacity:.25}50%{opacity:1}}
 @keyframes ar-wait{0%,100%{opacity:.55}50%{opacity:1}}
-@media (max-width:720px){.ar-row summary{grid-template-columns:minmax(0,1fr) 64px 16px;row-gap:8px}.ar-row summary .ar-bar{grid-column:1/-1;grid-row:2}.ar-sub{grid-template-columns:minmax(0,1fr) 64px;row-gap:6px}.ar-sub .ar-bar{grid-column:1/-1;grid-row:2}.areas.team .ar-row summary{grid-template-columns:minmax(0,1fr) 64px 64px 16px}.areas.team .ar-sub{grid-template-columns:minmax(0,1fr) 64px}.ar-who small{display:none}}
+@media (max-width:720px){.ar-row summary{grid-template-columns:minmax(0,1fr) 64px 16px;row-gap:8px}.ar-row summary .ar-bar{grid-column:1/-1;grid-row:2}.ar-sub{grid-template-columns:minmax(0,1fr) 64px 16px;row-gap:6px}.ar-sub .ar-bar{grid-column:1/-1;grid-row:2}.areas.team .ar-row summary{grid-template-columns:minmax(0,1fr) 64px 64px 16px}.areas.team .ar-sub{grid-template-columns:minmax(0,1fr) 64px 64px 16px}.ar-who small{display:none}}
 @media (prefers-reduced-motion:reduce){.ar-bar i,.ar-dots i,.areas.calc .ar-bar{animation:none!important}.ar-chev{transition:none}}
 `
 
