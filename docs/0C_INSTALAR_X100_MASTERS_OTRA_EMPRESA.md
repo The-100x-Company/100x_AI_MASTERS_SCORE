@@ -20,8 +20,18 @@ values ('<Nombre>', '<uuid de la organización>', array['<dominio1.com>', '<domi
 
 - **Solo en mi computadora:** cualquier persona. Une el JSON de `deploy/managed-settings.ism-mods.json` dentro de su `~/.claude/settings.json` (llaves `extraKnownMarketplaces` y `enabledPlugins`) y reinicia Claude Code.
 - **En todo el equipo:** solo Owner o Primary owner de un plan Team o Enterprise. Pega el mismo JSON en claude.ai › Admin settings › Claude Code › Managed settings › Manage › Update settings, uniendo llaves si ya hay contenido. Cada persona reinicia Claude Code.
+- El JSON no lleva versión ni hash y **no cambia nunca**: apunta a la rama `release` de este repo con actualización automática. Se pega una sola vez. Cada versión nueva llega sola (ver «Actualizaciones»).
+- Requisito: la computadora tiene `git` (el marketplace se descarga por HTTPS desde GitHub; el repo es público, sin cuenta).
 - En los dos casos el puntaje, los Spiderweb Charts y la radiografía funcionan desde el primer día. El ranking del equipo aparece cuando 100x da de alta la empresa.
 - Owners y admins ven el Spiderweb y la campana del equipo después de su primer envío desde la 0.5.0, que es el que declara su rol. Ese envío llega al terminar el barrido del historial o al cerrar la sesión.
+
+## Actualizaciones (para 100x)
+
+1. Subir `version` en `plugins/x100-masters/.claude-plugin/plugin.json` y commitear en `main`.
+2. `.\scripts\0A_PUBLICAR.ps1 -Mod x100-masters` (mueve la rama `release`).
+3. Cada computadora la recibe en su siguiente sesión (hasta ~10 min después del primer mensaje) o con `/reload-plugins`.
+
+Sin versión nueva en `plugin.json` nadie se actualiza. Managed settings y el prompt corto no se tocan.
 
 ## Prompt para enviar (lo pega la persona en su Claude Code)
 
