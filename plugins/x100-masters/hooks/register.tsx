@@ -6,7 +6,7 @@ import { AUTOMATION_SKILLS, AUTOMATION_TOOLS, addReading, buildProfile, codeValu
 import type { DayText, RealMemory, TextLevel, Usage } from './score'
 import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch } from './backfill'
 import type { Sample } from './backfill'
-import { BYLINE, TITLE, improvements, report, spider, webIcon } from './visuals'
+import { BYLINE, PORTAL_NAME, TITLE, improvements, portalFiles, spider, webIcon } from './visuals'
 import { nameOf, personaOf } from './hash'
 import { celebrations, parseNudges, pickNudge, ruleTips } from './nudge'
 import type { Nudge, ScoreLog } from './nudge'
@@ -452,9 +452,9 @@ const openPane = async ($: EngineInterface) => {
   await $.ui.open({ id: PANE, title: `${TITLE} ${BYLINE}` })
 }
 
-// The portal: a self-contained HTML page written next to the person's Claude settings and opened in the browser.
-// A managed mod may be refused a write under ~/.claude, so the page tries the plugin's own folder and the home
-// folder after it; each refusal is kept and shown, never swallowed.
+// The portal: a page and its data files (each under the host's 4 MB write limit), written next to the person's Claude
+// settings and opened in the browser. A managed mod may be refused a write under ~/.claude, so the files try the
+// plugin's own folder and the home folder after it; each refusal is kept and shown, never swallowed.
 const reason = (x: unknown) => (x instanceof Error ? x.message : String(x)).slice(0, 140)
 
 const openReport = async ($: EngineInterface) => {
@@ -465,13 +465,18 @@ const openReport = async ($: EngineInterface) => {
     const sep = separatorOf(home)
     const talent = talentProfile(await load<TalentStore>($, 'talento', emptyTalent()))
     const areas = await readAreas($) // areas: the person's own evidence shows only in their own portal
-    const html = report(built, await fetchTeam($).catch(() => null), talent, { view: areasPayload(areas), evidence: areas.evidence })
-    const places = [`${home}${sep}.claude${sep}tu-claude-score.html`, `${$.plugin.root}${sep}tu-claude-score.html`, `${home}${sep}mi-claude-score.html`]
+    const areasView = { view: areasPayload(areas), evidence: areas.evidence }
+    const team = await fetchTeam($).catch(() => null)
+    const stamp = Date.now()
+    const places: [string, string][] = [[`${home}${sep}.claude`, PORTAL_NAME], [$.plugin.root, PORTAL_NAME], [home, 'mi-claude-score']]
     let path: string | null = null
-    for (const place of places) {
+    for (const [folder, base] of places) {
+      // The data first and the page last: a page is never left pointing at files that were not written.
+      const files = portalFiles(built, team, talent, base, stamp, areasView)
+      const page = files[0]
       try {
-        await $.fs.write(place, html)
-        path = place
+        for (const file of [...files.slice(1), ...(page === undefined ? [] : [page])]) await $.fs.write(`${folder}${sep}${file.name}`, file.content)
+        path = `${folder}${sep}${base}.html`
         break
       } catch (x) {
         failed.push(`escribir: ${reason(x)}`)
