@@ -37,9 +37,14 @@ export type Consumo = { entrada: number; salida: number; cache_leida: number; ca
 // What leaves the machine from the talent X-ray: the pair's name, the two top archetypes and the 0-100 score per archetype.
 // Never the evidence nor any prompt. listo = enough points and days to show it.
 export type TeamTalent = { listo: boolean; par: string | null; top: string[]; puntajes: Record<string, number> }
+// areas: what leaves the machine from the business areas (hooks/areas.ts): [hace, apto] 0-100 per area and subarea,
+// the profile, the strong areas, the rubric version and how many phrases stand behind it. Never phrases nor evidence.
+// listo = the deep calculation over the whole history is done.
+export type AreaPerfil = 'especialista' | 'generalista' | 'en formación'
+export type AreasPayload = { v: string; listo: boolean; perfil: AreaPerfil; fuertes: string[]; a: Record<string, [number, number]>; s: Record<string, [number, number]>; frases: number }
 // The group's view, from Supabase: names only, never emails.
 // metricas: every metric of the person as [momento actual, nivel real].
-export type TeamPerson = { nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null }
+export type TeamPerson = { nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null; areas?: AreasPayload | null }
 export type Team = {
   // The company's name and its ranking's name, both from the server: «ISMO Motors», «Ranking ISMO Motors».
   empresa?: string

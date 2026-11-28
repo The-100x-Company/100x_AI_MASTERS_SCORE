@@ -12,6 +12,8 @@ import { celebrations, parseNudges, pickNudge, ruleTips } from './nudge'
 import type { Nudge, ScoreLog } from './nudge'
 import { addTalent, emptyTalent, parseLabels, talentProfile } from './talent-score'
 import type { TalentStore } from './talent-score'
+// areas: business areas (deep calculation once, then every 50 prompts) and their scores in each package.
+import { areasDeep, areasObserve, areasPayload, readAreas } from './areas'
 
 // «Tu Claude Score» by The 100x Co. Measures how well a person uses Claude on 41 metrics in four categories and
 // sends the scores, never the prompts and never the email (only its hash). Any company can use it: the server
@@ -225,7 +227,7 @@ const send = async ($: EngineInterface, trigger: Trigger) => {
   const built = await refresh($)
   const usage = await load<Usage>($, 'usage', {})
   const item = {
-    esquema: 'x100-masters/3',
+    esquema: 'x100-masters/4', // areas: /4 adds `areas` (deploy/sql/0008)
     version: VERSION,
     enviado: new Date().toISOString(),
     disparador: trigger,
@@ -247,9 +249,10 @@ const send = async ($: EngineInterface, trigger: Trigger) => {
     talento: talentOf(await load<TalentStore>($, 'talento', emptyTalent())),
     consumo: consumoOf(await load<Spend>($, 'consumo', {}), Date.now()),
     uso: { ...totals(usage), dias_promedio: built.days, prompts_promedio: built.prompts, tendencia: built.trend, valores: codeValues(usage) },
+    areas: areasPayload(await readAreas($)), // areas: scores only, never phrases or evidence
   }
   // Packages from 0.4 and older carry the email in plain text: they never leave the machine again.
-  const queued = (await load<{ esquema?: string; llave?: string }[]>($, 'outbox', [])).filter(entry => entry.esquema === 'x100-masters/3')
+  const queued = (await load<{ esquema?: string; llave?: string }[]>($, 'outbox', [])).filter(entry => entry.esquema === 'x100-masters/3' || entry.esquema === 'x100-masters/4') // areas: /4
   const outbox = [...queued.map(entry => ({ ...entry, llave: alta.llave })), { ...item, llave: alta.llave }].slice(-50)
   const left: unknown[] = []
   for (const entry of outbox) {
@@ -436,6 +439,7 @@ const observePrompt = async ($: EngineInterface, text: string, fromPhone: boolea
   const window = [...(await load<(Sample | string)[]>($, 'window', [])).map(entry => (typeof entry === 'string' ? { at: now, text: entry } : entry)), { at: now, text: text.slice(0, 1_500) }]
   const excerpts = [...(await load<Excerpt[]>($, 'excerpts', [])), { at: now, text: text.slice(0, 500) }].slice(-30)
   await $.store.set('excerpts', excerpts)
+  void areasObserve($, text).catch(() => undefined) // areas: queue the phrase; every 50, classify
   if (window.length >= WINDOW) {
     await $.store.set('window', [])
     void evaluateWindow($, window)
@@ -460,7 +464,8 @@ const openReport = async ($: EngineInterface) => {
     const home = homeOf($.plugin.root)
     const sep = separatorOf(home)
     const talent = talentProfile(await load<TalentStore>($, 'talento', emptyTalent()))
-    const html = report(built, await fetchTeam($).catch(() => null), talent)
+    const areas = await readAreas($) // areas: the person's own evidence shows only in their own portal
+    const html = report(built, await fetchTeam($).catch(() => null), talent, { view: areasPayload(areas), evidence: areas.evidence })
     const places = [`${home}${sep}.claude${sep}tu-claude-score.html`, `${$.plugin.root}${sep}tu-claude-score.html`, `${home}${sep}mi-claude-score.html`]
     let path: string | null = null
     for (const place of places) {
@@ -496,7 +501,8 @@ export const register: Register = on => {
       day.sessions += 1
     })
     void refresh($)
-    void sweep($).catch(() => undefined)
+    // areas: after the 45-day sweep, the deep business-area calculation over the whole history (once per rubric).
+    void sweep($).catch(() => undefined).then(() => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
 
     return next(e)
   })
