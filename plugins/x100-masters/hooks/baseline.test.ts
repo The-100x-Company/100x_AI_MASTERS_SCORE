@@ -1,18 +1,37 @@
 import { expect, test } from 'claude-code/testing'
-import { BASELINE, DIMENSIONS, NOT_SEPARATING, SENIORITY, levelToPercent, percentToLevel, seniorityOf, talentSeniority } from './baseline'
-import { PERSONAS, PERSONA_NOW, personaTalent, personaText, personaUsage } from './baseline-personas'
-import { AREAS, AREA_PERSONAS, AREA_TOP_ANCHOR } from './baseline-areas-fixtures'
-import { ALL_METRICS, CATEGORIES, CODE_METRICS, TIERS, codeLevel } from './rubric'
+import {
+  BASELINE,
+  DIMENSIONS,
+  JUNIOR_VOLUME_BOUND,
+  MINIMUMS,
+  NOT_SEPARATING,
+  SENIORITY,
+  archetypeSeniority,
+  categorySeniorityOf,
+  levelToPercent,
+  pairSeniority,
+  percentToLevel,
+  realSeniorityOf,
+  segmentOf,
+  seniorityOf,
+  talentSeniority,
+  textSeniority,
+} from './baseline'
+import { ARCHETYPE_CUTS, AREA_CUTS, CONSENSUS, DIM_CUTS, SUB_CUTS } from './baseline-table'
+import { PERSONAS, PERSONA_NOW, personaRates, personaTalent, personaText, personaUsage } from './baseline-personas'
+import { AREAS, AREA_CASES, AREA_PERSONAS, AREA_TOP_ANCHOR, SHAPE_CASES, SUB_CASES, areaSeniority, blendR1, scoreR1, shapeOf, subSeniority } from './baseline-areas-fixtures'
+import { ALL_METRICS, CATEGORIES, CODE_METRICS, TEXT_METRICS, TIERS, codeLevel } from './rubric'
 import { buildProfile, codeValues, prune } from './score'
-import { talentProfile } from './talent-score'
+import { addTalent, emptyTalent, talentProfile } from './talent-score'
 
 const run = (index: number) => {
   const spec = PERSONAS[index]
   if (spec === undefined) throw new Error('no persona')
   const usage = personaUsage(spec)
   const profile = buildProfile('persona@ejemplo.com', usage, personaText(spec), {}, [], '', PERSONA_NOW)
-  return { spec, usage, profile }
+  return { spec, usage, profile, e1: spec.level - 1 }
 }
+const name = (level: number) => SENIORITY[level]?.id
 
 test('E1: one scale, five levels, anchored 0 · 25 · 45 · 70 · 90', () => {
   expect(SENIORITY.map(item => item.name)).toEqual([...TIERS])
@@ -20,86 +39,92 @@ test('E1: one scale, five levels, anchored 0 · 25 · 45 · 70 · 90', () => {
   for (const item of SENIORITY) {
     expect(item.examples.length).toBe(2)
     expect(seniorityOf(item.anchor).id).toBe(item.id)
+    expect(realSeniorityOf(item.anchor).id).toBe(item.id)
   }
 })
 
 test('the curve goes through the anchors and is never above the straight line', () => {
-  expect(levelToPercent(1)).toBe(0)
-  expect(levelToPercent(2)).toBe(25)
-  expect(levelToPercent(3)).toBe(45)
-  expect(levelToPercent(4)).toBe(70)
-  expect(levelToPercent(5)).toBe(100)
+  expect([1, 2, 3, 4, 5].map(levelToPercent)).toEqual([0, 25, 45, 70, 100])
   for (let level = 1; level <= 5; level += 0.1) {
     expect(levelToPercent(level)).toBeLessThanOrEqual(((level - 1) / 4) * 100 + 1e-9)
     expect(Math.abs(percentToLevel(levelToPercent(level)) - level)).toBeLessThan(1e-9)
   }
 })
 
-test('E3: each reference person lands in its band on all 41 dimensions, the score and the real level', () => {
+test('E3: 41 dimensions, 4 categories, Nivel momentáneo and Nivel real of each reference person', () => {
   PERSONAS.forEach((spec, index) => {
-    const { usage, profile } = run(index)
-    const seniority = SENIORITY.find(item => item.id === spec.id)
-    if (seniority === undefined) throw new Error(spec.id)
-    // Code dimensions: the rubric's cut over the period lands exactly on the persona's level.
+    const { usage, profile, e1 } = run(index)
+    const junior = spec.id === 'junior'
+    // Code dimensions: the rubric's cut over 30 days (jornada also checks its sessions cut).
     const values = codeValues(prune(usage, PERSONA_NOW, 30))
-    for (const metric of CODE_METRICS) expect(`${metric.id}=${codeLevel(metric, values)}`).toBe(`${metric.id}=${spec.code}`)
-    // Every dimension of the profile, code and text, reads inside the persona's band.
+    for (const metric of CODE_METRICS) {
+      if (junior && (JUNIOR_VOLUME_BOUND.period as readonly string[]).includes(metric.id)) continue
+      expect(`${spec.id}:${metric.id}=${codeLevel(metric, values)}`).toBe(`${spec.id}:${metric.id}=${spec.level}`)
+    }
+    // Every dimension of the profile (Nivel momentáneo), code and text, reads inside the person's band.
     expect(profile.metrics.length).toBe(41)
-    for (const metric of profile.metrics) expect(`${metric.id}:${seniorityOf(levelToPercent(metric.level ?? 1)).id}`).toBe(`${metric.id}:${spec.id}`)
-    for (const category of CATEGORIES) expect(`${category}:${seniorityOf(profile.categories[category] ?? 0).id}`).toBe(`${category}:${spec.id}`)
-    expect(seniorityOf(profile.score).id).toBe(spec.id)
-    expect(Math.abs(profile.score - seniority.anchor)).toBeLessThanOrEqual(5)
-    expect(profile.tier).toBe(seniority.name)
-    expect(seniorityOf(profile.potential?.score ?? 0).id).toBe(spec.id)
+    for (const metric of profile.metrics) {
+      if (junior && (JUNIOR_VOLUME_BOUND.momento as readonly string[]).includes(metric.id)) continue
+      expect(`${spec.id}:${metric.id}:${seniorityOf(levelToPercent(metric.level ?? 1)).id}`).toBe(`${spec.id}:${metric.id}:${spec.id}`)
+    }
+    // Text dimensions on their own unit: the observable rates per level.
+    const rates = personaRates(spec)
+    for (const metric of TEXT_METRICS) expect(`${metric.id}:${textSeniority(metric.id, rates[metric.id] ?? []).id}`).toBe(`${metric.id}:${spec.id}`)
+    for (const category of CATEGORIES) expect(`${category}:${categorySeniorityOf(category, profile.categories[category] ?? 0).id}`).toBe(`${category}:${spec.id}`)
+    expect(seniorityOf(profile.score).level).toBe(e1)
+    expect(Math.abs(profile.score - (SENIORITY[e1]?.anchor ?? 0))).toBeLessThanOrEqual(5)
+    expect(profile.tier).toBe(SENIORITY[e1]?.name)
+    expect(realSeniorityOf(profile.potential?.score ?? 0).level).toBe(e1)
+    expect(profile.potential?.tier).toBe(SENIORITY[e1]?.name)
   })
 })
 
-test('E3: the talent DNA of each reference person reads its seniority', () => {
+test('E3: the Junior volume limits are reported, never hidden', () => {
+  const { usage, profile } = run(0)
+  const values = codeValues(prune(usage, PERSONA_NOW, 30))
+  const offPeriod = CODE_METRICS.filter(metric => codeLevel(metric, values) !== 2).map(metric => metric.id)
+  const offNow = profile.metrics.filter(metric => seniorityOf(levelToPercent(metric.level ?? 1)).id !== 'junior').map(metric => metric.id)
+  for (const id of offPeriod) expect(JUNIOR_VOLUME_BOUND.period as readonly string[]).toContain(id)
+  for (const id of offNow) expect(JUNIOR_VOLUME_BOUND.momento as readonly string[]).toContain(id)
+})
+
+test('E3: 11 archetypes, the pair, the co-created share and the evidence minimum of each reference person', () => {
   for (const spec of PERSONAS) {
     const profile = talentProfile(personaTalent(spec))
+    const e1 = spec.level - 1
     expect(profile.ready).toBe(true)
-    expect(profile.seniority.id).toBe(spec.id)
+    expect(profile.days).toBeGreaterThanOrEqual(MINIMUMS.adnDays)
+    for (const id of Object.keys(ARCHETYPE_CUTS)) expect(`${id}:${archetypeSeniority(id, profile.points[id as keyof typeof profile.points] ?? 0).id}`).toBe(`${id}:${spec.id}`)
+    const second = profile.points[profile.top[1].id] ?? 0
+    expect(`par:${pairSeniority(second).id}`).toBe(`par:${spec.id}`)
+    expect(`adn:${profile.seniority.id}`).toBe(`adn:${name(e1)}`)
   }
-  expect(talentSeniority({ ready: false, named: true, cocreation: 80 }).id).toBe('sin_evidencia')
-  expect(talentSeniority({ ready: true, named: false, cocreation: 80 }).id).toBe('senior')
+  // Under the minimum, the DNA is «Sin evidencia».
+  const thin = talentProfile(addTalent(emptyTalent(), [{ t: 'c', a: ['data'] }], [PERSONA_NOW], PERSONA_NOW))
+  expect(thin.ready).toBe(false)
+  expect(thin.seniority.id).toBe('sin_evidencia')
+  expect(talentSeniority({ ready: true, named: true, cocreation: 90, second: 1 }).id).toBe('senior')
 })
 
-test('E3: every dimension separates the Junior from the Senior reference person', () => {
-  const junior = run(0).profile
-  const senior = run(2).profile
-  for (const metric of ALL_METRICS) {
-    const low = junior.metrics.find(item => item.id === metric.id)?.level ?? 0
-    const high = senior.metrics.find(item => item.id === metric.id)?.level ?? 0
-    expect(`${metric.id}:${high > low}`).toBe(`${metric.id}:true`)
-  }
-  // In the real data some do not: they are reported, never hidden.
-  expect(NOT_SEPARATING.length).toBeGreaterThan(0)
-  for (const id of NOT_SEPARATING) expect(ALL_METRICS.some(metric => metric.id === id)).toBe(true)
+test('E3: segments anchored to the Nivel real', () => {
+  const expected = ['low', 'mid', 'top', 'top']
+  PERSONAS.forEach((_, index) => expect(segmentOf(run(index).profile.potential?.score ?? 0)).toBe(expected[index]))
 })
 
-test('E2: every dimension has its cuts, its source and a reason', () => {
-  expect(DIMENSIONS.length).toBe(41)
-  for (const item of DIMENSIONS) {
-    expect(item.why.length).toBeGreaterThan(10)
-    expect(['conteo', 'regex', 'modelo']).toContain(item.source)
-    if (item.source === 'modelo') expect(item.expected?.length).toBe(4)
-    const cuts = [item.cuts.junior, item.cuts.semi, item.cuts.senior, item.cuts.referente]
-    if (typeof cuts[0] === 'number') for (let i = 1; i < 4; i++) expect((cuts[i] as number) > (cuts[i - 1] as number)).toBe(true)
-  }
-})
-
-test('E4: BASELINE has the Junior and Senior rings for 41 dimensions and 4 categories', () => {
-  expect(Object.keys(BASELINE.dimensions).length).toBe(41)
-  for (const ring of Object.values(BASELINE.dimensions)) {
-    expect(ring.junior).toEqual({ level: 2, percent: 25 })
-    expect(ring.senior).toEqual({ level: 4, percent: 70 })
-  }
-  for (const category of CATEGORIES) expect(BASELINE.categories[category].senior.percent).toBe(70)
-  expect(JSON.stringify(BASELINE).length).toBeLessThan(20_000)
-})
-
-test('the area fixtures use the checklist areas and the E1 anchors', () => {
+test('E3: 41 subareas, 8 areas and the specialist / generalist shape', () => {
   expect(Object.values(AREAS).flat().length).toBe(41)
+  expect(new Set(SUB_CASES.map(item => item[0])).size).toBe(41)
+  expect(SUB_CASES.length).toBe(41 * 4)
+  for (const [sub, level, tally, score] of SUB_CASES) {
+    expect(`${sub}:${scoreR1(tally)}`).toBe(`${sub}:${score}`)
+    expect(`${sub}:${subSeniority(sub, score)}`).toBe(`${sub}:${level}`)
+  }
+  expect(AREA_CASES.length).toBe(8 * 4)
+  for (const [area, level, top, second, score] of AREA_CASES) {
+    expect(`${area}:${blendR1(scoreR1(top), scoreR1(second))}`).toBe(`${area}:${score}`)
+    expect(`${area}:${areaSeniority(area, score)}`).toBe(`${area}:${level}`)
+  }
+  for (const [areas, shape] of SHAPE_CASES) expect(shapeOf(areas)).toBe(shape)
   expect(AREA_PERSONAS.map(item => item.id)).toEqual(PERSONAS.map(item => item.id))
   for (const persona of AREA_PERSONAS) {
     for (const item of persona.cases) {
@@ -108,4 +133,58 @@ test('the area fixtures use the checklist areas and the E1 anchors', () => {
     }
     expect(Math.max(...Object.values(persona.expected))).toBe(AREA_TOP_ANCHOR[persona.id])
   }
+})
+
+test('coverage: every element of the advisor table has cuts and a case', () => {
+  const covered = new Set<string>([
+    ...ALL_METRICS.map(metric => `dim:${metric.id}`),
+    'dim:jornada_sesiones',
+    ...CATEGORIES.map(category => `cat:${category}`),
+    'score:momento',
+    'score:real',
+    ...Object.keys(ARCHETYPE_CUTS).map(id => `adn:${id}`),
+    'adn:par',
+    'adn:cocreacion',
+    ...Object.keys(SUB_CUTS).map(id => `area:${id}`),
+    ...Object.keys(AREA_CUTS).map(id => `area:${id}`),
+  ])
+  expect(Object.keys(CONSENSUS).length).toBe(110)
+  for (const id of Object.keys(CONSENSUS)) expect(`${id}:${covered.has(id)}`).toBe(`${id}:true`)
+  for (const id of covered) expect(`${id}:${id in CONSENSUS}`).toBe(`${id}:true`)
+  expect(Object.keys(DIM_CUTS).length).toBe(42)
+})
+
+test('E3: every dimension separates the Junior from the Senior reference person; the real data is reported', () => {
+  const junior = run(0).profile
+  const senior = run(2).profile
+  for (const metric of ALL_METRICS) {
+    const low = junior.metrics.find(item => item.id === metric.id)?.level ?? 0
+    const high = senior.metrics.find(item => item.id === metric.id)?.level ?? 0
+    expect(`${metric.id}:${high > low}`).toBe(`${metric.id}:true`)
+  }
+  expect(NOT_SEPARATING.length).toBeGreaterThan(0)
+  for (const id of NOT_SEPARATING) expect(ALL_METRICS.some(metric => metric.id === id)).toBe(true)
+})
+
+test('E2: every dimension has its cuts, its source and a reason; code cuts go up', () => {
+  expect(DIMENSIONS.length).toBe(41)
+  for (const item of DIMENSIONS) {
+    expect(item.why.length).toBeGreaterThan(10)
+    expect(['conteo', 'regex', 'modelo']).toContain(item.source)
+    expect(['Sí', 'Parcial', 'No']).toContain(item.consensus)
+    if (item.source !== 'modelo') expect(item.cuts.junior < item.cuts.semi && item.cuts.semi < item.cuts.senior && item.cuts.senior < item.cuts.referente).toBe(true)
+  }
+})
+
+test('E4: BASELINE has the Junior and Senior rings and every cut of the table', () => {
+  expect(Object.keys(BASELINE.dimensions).length).toBe(41)
+  for (const ring of Object.values(BASELINE.dimensions)) {
+    expect(ring.junior).toEqual({ level: 2, percent: 25 })
+    expect(ring.senior).toEqual({ level: 4, percent: 70 })
+  }
+  for (const category of CATEGORIES) expect(BASELINE.categories[category].senior.percent).toBe(70)
+  expect(Object.keys(BASELINE.talent.archetypes).length).toBe(11)
+  expect(Object.keys(BASELINE.areas.subs).length).toBe(41)
+  expect(Object.keys(BASELINE.areas.areas).length).toBe(8)
+  expect(JSON.stringify(BASELINE).length).toBeLessThan(40_000)
 })

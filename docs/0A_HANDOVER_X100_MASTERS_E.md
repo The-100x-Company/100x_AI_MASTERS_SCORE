@@ -2,75 +2,89 @@
 
 - Repo: `C:\100x\01_APPS\ISM_APP_CLAUDEMODS` · worktree `.claude/worktrees/masters-baseline-03eb81` · rama `claude/masters-baseline-03eb81`.
 - Fecha: 2026-11-28. Sin publicar, sin release, sin merge a `main`, sin migraciones.
-- Detalle de la escala, la curva y los cortes: `docs/0B_LINEA_BASE_X100_MASTERS.md`.
+- Detalle de escala, curva, mesa de asesores y cortes: `docs/0B_LINEA_BASE_X100_MASTERS.md`.
+- Propuestas completas de los 5 asesores y scripts de consolidación: carpeta de notas compartidas, `mesa_asesores_x100_masters/`.
 
 ## Hecho
 
 | Ítem | Archivo | Estado |
 |---|---|---|
 | E1 escala única (5 niveles, definición observable, 2 ejemplos) | `hooks/baseline.ts` (`SENIORITY`), `hooks/rubric.ts` (`TIERS`) | Hecho |
-| Curva anclada 25 · 45 · 70 · 90 | `hooks/baseline.ts` (`CURVE`, `levelToPercent`), `hooks/score.ts` (`toPercent`, `tierOf`) | Hecho |
-| E2 cortes por dimensión con fuente y separación | `hooks/baseline.ts` (`NOTES`, `DIMENSIONS`, `NOT_SEPARATING`) | Hecho |
-| Cortes recalibrados: Variedad y Conectores | `hooks/rubric.ts` | Hecho |
-| ADN por seniority | `hooks/baseline.ts` (`talentSeniority`), `hooks/talent-score.ts` (campo `seniority`) | Hecho |
-| E3 personas sintéticas y prueba | `hooks/baseline-personas.ts`, `hooks/baseline.test.ts` | Hecho |
-| E3 áreas: personas y anclas esperadas | `hooks/baseline-areas-fixtures.ts` | Hecho, sin conectar |
-| E4 `BASELINE` exportado | `hooks/baseline.ts` | Hecho, sin dibujar |
-| Etiqueta de reglas de código | `score.ts`: `reglas-v3` → `reglas-v4` | Hecho |
+| Curva anclada 25 · 45 · 70 · 90 | `baseline.ts` (`CURVE`), `score.ts` (`toPercent`, `tierOf`, `realTierOf`) | Hecho |
+| Mesa de 5 asesores Opus: 110 elementos (mediana, consenso, disenso) | `hooks/baseline-table.ts` (generado), doc §4 | Hecho |
+| Cortes de código de la mesa en el motor | `rubric.ts` lee `DIM_CUTS` | Hecho |
+| Bandas por categoría, nivel momentáneo y nivel real | `baseline.ts` (`categorySeniorityOf`, `realSeniorityOf`) | Hecho |
+| ADN: 11 arquetipos, par y co-creación | `baseline.ts`, `talent-score.ts` (`seniority`) | Hecho |
+| Mínimos: ADN 40 puntos en 7 días; confianza real 10 días; «crack» con confianza 1 | `baseline.ts` (`MINIMUMS`) → `talent-score.ts`, `score.ts` | Hecho |
+| Segmentos top / mid / low absolutos sobre nivel real | `baseline.ts` (`SEGMENTS`, `segmentOf`) | Hecho, sin conectar a la vista |
+| Áreas: cortes de 41 subáreas y 8 áreas, 196 casos, perfil | `baseline-areas-fixtures.ts` | Hecho, sin conectar |
+| E3 personas derivadas de los cortes; prueba al 100 % | `baseline-personas.ts`, `baseline.test.ts` | Hecho |
+| E4 `BASELINE` con anillos y todos los cortes | `baseline.ts` | Hecho, sin dibujar |
 
 ## Pruebas
 
-- `claude plugin test plugins/x100-masters`: 15 pasan, 0 fallan (8 nuevas en `baseline.test.ts`).
-- `claude plugin validate plugins/x100-masters`: pasa. Única advertencia: la línea de instalación del README (dueño: hilo B).
+- `claude plugin test plugins/x100-masters`: 18 pasan, 0 fallan (11 en `baseline.test.ts`).
+- `claude plugin validate plugins/x100-masters`: pasa.
 - `tsc` con los tipos del motor de referencia: 0 errores.
 
 ## Impacto en el ranking actual
 
-Recalculado en SQL de solo lectura sobre el último envío por persona (18 personas, 12 con 0.5.x). Aplica la curva nueva y los cortes nuevos de Variedad y Conectores. Aproximado: usa niveles redondeados del envío. El recálculo con la curva vieja reproduce el puntaje guardado con ± 2.
+Recalculado en SQL de solo lectura sobre el último envío por persona con 0.5.x (12 personas): curva nueva y cortes de código de la mesa. Aproximado: usa niveles redondeados y los valores de 45 días del envío.
 
-| Medida | Momento actual | Nivel real |
+| Medida | Nivel momentáneo | Nivel real |
 |---|---|---|
-| Cambio por persona (0.5.x) | +3 a +8, mediana +7 | +4 a +7, mediana +6 |
-| Orden del ranking | Movimientos de 1–2 lugares entre empates cercanos (lugares 3 a 9) | Sin cambio |
-| Máximo del equipo | 45 → 52 | 61 → 67 |
+| Cambio por persona | +3 a +10, mediana +7 | +3 a +11, mediana +6 |
+| Orden del ranking | cambios de 1–3 lugares entre empates cercanos | un solo cruce (lugares 6 y 7) |
+| Máximo del equipo | 45 → 54 | 61 → 67 |
 
-Distribución por nivel real con los nombres nuevos (12 personas con 0.5.x):
-
-| Nivel | Personas |
-|---|---|
-| Referente (80+) | 0 |
-| Senior (57,5–80) | 1 |
-| Semi-senior (35–57,5) | 6 |
-| Junior (12,5–35) | 5 |
-
-- Todos suben porque la curva vieja castigaba más los niveles 2–4 (nivel 3: 38 → 45).
-- Nadie llega a Referente: coherente con los datos (Retorno, Recursividad y Cierre casi en 1–2 para todos).
+| Nivel real | Personas | Segmento nuevo | Personas |
+|---|---|---|---|
+| Referente | 0 | top (≥ 57,5) | 1 |
+| Senior | 1 | mid | 8 |
+| Semi-senior | 6 | low (< 30) | 3 |
+| Junior | 5 | | |
 
 ## Lo que debe conectar la integración
 
-- **Anillos (E4, hilo A).** En cada Spiderweb, dibujar dos polígonos con `BASELINE.dimensions[id].junior.level` y `.senior.level` (el radio del portal es `level / 5`). En categorías usar `BASELINE.categories[cat].junior.percent` / `.senior.percent`. Estilo sugerido: línea punteada fina, color de tinta 3, sin relleno.
-- **Nombres de nivel.** `tier` / `nivel` ahora es Sin evidencia · Junior · Semi-senior · Senior · Referente. Los envíos viejos en Supabase traen Inicial · Básico · Competente · Avanzado · Experto hasta que cada persona vuelva a enviar. Opción: en `visuals.ts`, mapear el nombre viejo al nuevo por posición.
-- **Versión.** Subir a 0.6.0: el puntaje cambia para todos el día que se publique. Avisar al equipo con una línea («la escala ahora es de seniority; todos suben ~6 puntos; el orden casi no cambia»).
-- **Checklist.** La línea vigente «Curva ácida: un 80 crudo se ve como ~72» pasa a «Curva anclada por seniority: Junior 25 · Semi-senior 45 · Senior 70 · Referente 90; nunca arriba de la recta (un 80 crudo se ve 76)».
-- **Áreas (hilo D).** Usar `SENIORITY` (0–4) de `baseline.ts` como anclas de `areas-rubric.ts`. Conectar `AREA_PERSONAS` de `baseline-areas-fixtures.ts` a `areas-golden.ts` o a su prueba: cada caso trae área, subárea, prompt, `does`, `thinks` y ancla; `expected` trae el ancla final por subárea.
-- **ADN en el ranking (opcional).** `talentProfile().seniority` existe en la máquina. No viaja: `TeamTalent` y `talentOf()` de `register.tsx` no lo envían. Si se quiere en el ranking, agregar `seniority` a `TeamTalent` y a `talentOf()`.
-- **Prompts de Haiku y Sonnet.** Sin cambio: la caché de prompts no se invalida.
+- **Anillos (E4, hilo A).** En cada Spiderweb, dos polígonos con `BASELINE.dimensions[id].junior.level` y `.senior.level` (radio `level / 5`). En categorías: `BASELINE.categories[cat].junior.percent` / `.senior.percent`. Estilo: línea punteada fina, tinta 3, sin relleno.
+- **Nombres de nivel.** `tier` / `nivel` ahora es Sin evidencia · Junior · Semi-senior · Senior · Referente. El nivel real usa sus propias bandas (`realTierOf`). Los envíos viejos traen Inicial…Experto hasta que cada persona reenvíe: mapear por posición en `visuals.ts`.
+- **Segmentos (hilo A).** En `visuals.ts`, reemplazar p80 / p20 por `SEGMENTS` (top ≥ 57,5, low < 30 sobre nivel real). Es el criterio de 4 de 5 asesores.
+- **Áreas (hilo D).**
+  - Cortes de 41 subáreas y 8 áreas: `BASELINE.areas`, o `SUB_CUTS` / `AREA_CUTS` de `baseline-table.ts`.
+  - Casos `SUB_CASES` / `AREA_CASES`: conectarlos a su prueba con `scoreOf` real en vez del espejo `scoreR1` / `blendR1`. El espejo copia r1: saturación 600 y segunda subárea a la mitad del espacio libre.
+  - Umbral de área fuerte: 41, no 25 (`AREA_PROFILE`).
+  - Agregar el ancla «lo enseña o lo transforma» (4 de 5 asesores): hoy Referente en un área sale solo de volumen.
+- **Versión.** Subir a 0.6.0: el puntaje cambia para todos al publicar. Aviso sugerido al equipo: «la escala ahora es de seniority; todos suben ~7 puntos; el orden casi no cambia».
+- **Checklist.** La línea «Curva ácida: un 80 crudo se ve como ~72» pasa a «Curva anclada por seniority: Junior 25 · Semi-senior 45 · Senior 70 · Referente 90; nunca arriba de la recta (un 80 crudo se ve 76)».
+- **ADN en el ranking (opcional).** `talentProfile().seniority` no viaja (`TeamTalent`, `talentOf()` en `register.tsx`). Para calibrar el ADN hay que enviar `points` y `cocreation`; sin eso, la mesa no pudo usar datos reales.
+- **Prompts de Haiku y Sonnet.** Sin cambio: la caché no se invalida.
 
 ## Decisiones de Tomás
 
-- **¿Frecuencia y Escritorio con peso 0?** No separan niveles (todos en 4–5).
-  - Recomendado: peso 0 desde 0.6.0 y seguir midiéndolas, sin sumar.
-  - Alternativa: dejarlas como están y revisar con 30 personas.
-  - Alternativa: quitarlas del Spiderweb.
-- **¿Se ve «Junior» en el ranking de toda la empresa?** Es la escala pedida, pero etiqueta personas frente a sus pares.
-  - Recomendado: sí en «Mi nivel»; en el Ranking mostrar solo el número y el nivel al pasar el cursor.
+- **¿Frecuencia, Escritorio y Comandos con peso 0?** No separan niveles; Comandos además parece mal capturado.
+  - Recomendado: peso 0 desde 0.6.0, se siguen midiendo.
+  - Alternativa: dejarlas y revisar con 30 personas.
+- **¿Se ve «Junior» frente a todo el equipo en el Ranking?**
+  - Recomendado: el nombre del nivel en «Mi nivel»; en el Ranking el número y el nivel al pasar el cursor.
   - Alternativa: mostrarlo en ambos.
-- **Curva:** la regla vigente (80 → 72) choca con el anclaje pedido (80 → 76). Se siguió el anclaje del hilo E.
+- **Nivel momentáneo con poco volumen.** Con menos de 10 días activos, las dimensiones de eventos raros leen ~1 aunque el periodo diga Junior (doc §5.2).
+  - Recomendado: con menos de 10 días activos, usar el valor del periodo de 30 días.
+  - Alternativa: dejarlo así y explicarlo en la burbuja ⓘ.
+- **Curva:** la regla vigente (80 → 72) choca con el anclaje pedido (80 → 76). Se siguió el anclaje.
   - Recomendado: aceptar 76.
 
 ## Pendientes y riesgos
 
-- **Comandos en 0 para todos** (máx 0,006): probable falla de captura en vivo `[?]`. Revisar en `register.tsx` si el prompt de un `/comando` llega como texto que empieza con `/`. Fuera de mi alcance (archivo del hilo C/A).
-- **Referencias (`contexto`) con correlación negativa:** revisar la regex `FILE` con transcripts reales.
-- **Cortes `[?]`:** Adopción, Jornada, Memoria, ADN y la mayoría de las tasas de texto son razonados. Recalibrar con 30+ personas y 30 días de 0.6.0.
-- **n = 12:** las correlaciones son indicativas.
+- **46 de 110 elementos sin consenso:** sobre todo texto, ADN y algunas subáreas técnicas. La mediana decide; el disenso está en el doc §4.2.
+- **Sin línea base todavía** (doc §4.4):
+  - pesos por categoría;
+  - día ligero y regla de recurrencia;
+  - tendencia del nivel real;
+  - «apto» por subárea;
+  - mínimo de frases de áreas;
+  - estabilidad del par;
+  - denominador de texto;
+  - sesgo por rol.
+- **Comandos en 0 para todos:** revisar la captura en `register.tsx` (fuera de mi alcance).
+- **Anclas Junior redactadas como ausencia en `rubric.ts`:** reescribirlas invalida la caché de Haiku; queda para la integración.
+- **n = 12:** las correlaciones y la calibración de datos son indicativas. Recalibrar con 30+ personas y 30 días de 0.6.0, volviendo a correr la mesa (`consolida.py`).

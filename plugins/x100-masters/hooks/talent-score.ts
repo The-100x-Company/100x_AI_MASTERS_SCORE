@@ -3,7 +3,7 @@
 import { ARCHETYPES, PAIRS } from './talent'
 import type { Archetype, ArchetypeId, Pair } from './talent'
 import { dayKey } from './score'
-import { talentSeniority } from './baseline'
+import { MINIMUMS, talentSeniority } from './baseline'
 import type { Seniority } from './baseline'
 
 // One prompt as Haiku labels it: h = higiene (formato, ortografía, traducir, resumir), d = delegación, c = co-creación.
@@ -20,8 +20,8 @@ export const TALENT = {
   second: 0.5, // the second archetype of a prompt
   dayCap: 6, // points per day and axis: one marathon day cannot draw the profile
   keepDays: 90,
-  minWeight: 30, // points before the chart shows…
-  minDays: 5, // …on this many different days
+  minWeight: MINIMUMS.adnWeight, // points before the chart shows… (advisor table: 40, was 30)
+  minDays: MINIMUMS.adnDays, // …on this many different days (advisor table: 7, was 5)
   minAxis: 3, // points before an axis is drawn
   minPair: 5, // points on each of the two top axes before the pair is named
 } as const
@@ -143,6 +143,6 @@ export const talentProfile = (store: TalentStore): TalentProfile => {
     prompts,
     cocreation,
     evidence: store.evidence,
-    seniority: talentSeniority({ ready, named, cocreation }),
+    seniority: talentSeniority({ ready, named, cocreation, second: sums[second.id] ?? 0 }),
   }
 }

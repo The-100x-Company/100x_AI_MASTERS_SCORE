@@ -4,10 +4,12 @@
 // E4: BASELINE, the Junior / Senior rings the portal draws on the Spiderweb Charts.
 // Detail and sources: docs/0B_LINEA_BASE_X100_MASTERS.md.
 import { CATEGORIES, CODE_METRICS, TEXT_METRICS } from './rubric'
+import { ARCHETYPE_CUTS, AREA_CUTS, CATEGORY_CUTS, COCREATION_CUTS, CONSENSUS, DIM_CUTS, PAIR_CUTS, SCORE_CUTS, SUB_CUTS, TABLE_VERSION } from './baseline-table'
+import type { Cuts } from './baseline-table'
 import type { Category } from '../types'
 import type { TalentProfile } from './talent-score'
 
-export const BASELINE_VERSION = 'e1-2026-11-28'
+export const BASELINE_VERSION = `e1-2026-11-28+${TABLE_VERSION}`
 
 // ── E1 · Escala ────────────────────────────────────────────────────────────────────────────────────────
 export type SeniorityId = 'sin_evidencia' | 'junior' | 'semi_senior' | 'senior' | 'referente'
@@ -30,7 +32,7 @@ export const SENIORITY: readonly Seniority[] = [
     level: 0,
     name: 'Sin evidencia',
     anchor: 0,
-    band: [0, 12.5],
+    band: [0, SCORE_CUTS.momento[0]],
     definition: 'Los datos no muestran la conducta: no usa la función o sus prompts no dan señal.',
     examples: ['hola', 'hazme un correo'],
   },
@@ -39,7 +41,7 @@ export const SENIORITY: readonly Seniority[] = [
     level: 1,
     name: 'Junior',
     anchor: 25,
-    band: [12.5, 35],
+    band: [SCORE_CUTS.momento[0], SCORE_CUTS.momento[1]],
     definition: 'Toca el tema: pide el entregable suelto, da poco contexto y acepta la primera respuesta.',
     examples: ['Hazme una tabla con las ventas del mes', 'Corrige la ortografía de este texto y déjalo más formal'],
   },
@@ -48,7 +50,7 @@ export const SENIORITY: readonly Seniority[] = [
     level: 2,
     name: 'Semi-senior',
     anchor: 45,
-    band: [35, 57.5],
+    band: [SCORE_CUTS.momento[1], SCORE_CUTS.momento[2]],
     definition: 'Lo ejecuta: da propósito y contexto básico, nombra el archivo, corrige un detalle y pide revisar.',
     examples: [
       'Arma el reporte de cobranza de octubre para la junta del lunes con @cobranza_oct.xlsx, separado por sucursal',
@@ -60,7 +62,7 @@ export const SENIORITY: readonly Seniority[] = [
     level: 3,
     name: 'Senior',
     anchor: 70,
-    band: [57.5, 80],
+    band: [SCORE_CUTS.momento[2], SCORE_CUTS.momento[3]],
     definition: 'Lo dirige o lo diseña: acuerda la especificación antes, define criterios verificables, pide evidencia, delega y automatiza lo que repite.',
     examples: [
       'Antes de construir, entrevístame y escribe la spec. Está terminado cuando el conteo cuadre con el inventario y me muestres la consulta',
@@ -72,7 +74,7 @@ export const SENIORITY: readonly Seniority[] = [
     level: 4,
     name: 'Referente',
     anchor: 90,
-    band: [80, 100.0001],
+    band: [SCORE_CUTS.momento[3], 100.0001],
     definition: 'Lo enseña o lo transforma: convierte su forma de trabajar en sistema que otros usan, mide el retorno y cierra el ciclo.',
     examples: [
       'Convierte este proceso en un skill para todas las sucursales, con su prueba de pasa o falla, y define cómo medir si bajó el tiempo de ciclo',
@@ -115,8 +117,24 @@ export const percentToLevel = (percent: number) => {
   return 5
 }
 
-// 0-4 on the E1 scale for a 0-100 score.
-export const seniorityOf = (percent: number): Seniority => SENIORITY.find(item => percent >= item.band[0] && percent < item.band[1]) ?? (SENIORITY[0] as Seniority)
+// How many of four ascending cuts a value reaches: 0 Sin evidencia … 4 Referente.
+export const reached = (value: number, cuts: Cuts) => cuts.filter(cut => value >= cut).length
+export const seniorityAt = (level: number): Seniority => SENIORITY[Math.max(0, Math.min(4, level))] as Seniority
+
+// E1 for a 0-100 score: Nivel momentáneo by default; Nivel real and each category have their own row in the table.
+export const seniorityOf = (percent: number, cuts: Cuts = SCORE_CUTS.momento): Seniority => seniorityAt(reached(percent, cuts))
+export const realSeniorityOf = (percent: number) => seniorityOf(percent, SCORE_CUTS.real)
+export const categorySeniorityOf = (category: Category, percent: number) => seniorityOf(percent, CATEGORY_CUTS[category] ?? SCORE_CUTS.momento)
+
+// A text dimension from its observable rates: rates[k] = % of prompts at the anchor of E1 level k+1 or above.
+// The level is the longest run of levels whose rate meets its cut (the cuts go down: each level is rarer).
+export const textSeniority = (id: string, rates: readonly number[]): Seniority => {
+  const cuts = DIM_CUTS[id]
+  if (cuts === undefined) return seniorityAt(0)
+  let level = 0
+  while (level < 4 && (rates[level] ?? 0) >= (cuts[level] as number)) level += 1
+  return seniorityAt(level)
+}
 
 // ── E2 · Línea base por dimensión ──────────────────────────────────────────────────────────────────────
 // conteo: tool calls and events from the hooks; regex: the prompt text against a pattern; modelo: Haiku reads
@@ -189,13 +207,16 @@ export type DimensionBaseline = Note & {
   category: Category
   name: string
   unit: string
-  // Where each seniority starts: the metric value (code) or the level's anchor text (text).
-  cuts: { junior: number | string; semi: number | string; senior: number | string; referente: number | string }
+  // Where each seniority starts: the metric value (code) or the % of prompts at the level's anchor or above (text).
+  cuts: { junior: number; semi: number; senior: number; referente: number }
+  // Consensus of the advisor table on this element.
+  consensus: 'Sí' | 'Parcial' | 'No'
   // The rings: level 1-5 and 0-100 of each seniority on this axis.
   rings: Record<'junior' | 'semi' | 'senior' | 'referente', { level: number; percent: number }>
 }
 
 const RING = { junior: 2, semi: 3, senior: 4, referente: 5 } as const
+const cutsRecord = (cuts: Cuts | undefined) => ({ junior: cuts?.[0] ?? 0, semi: cuts?.[1] ?? 0, senior: cuts?.[2] ?? 0, referente: cuts?.[3] ?? 0 })
 const rings = () => Object.fromEntries(Object.entries(RING).map(([key, level]) => [key, { level, percent: Math.round(levelToPercent(level)) }])) as DimensionBaseline['rings']
 
 export const DIMENSIONS: readonly DimensionBaseline[] = [
@@ -204,17 +225,19 @@ export const DIMENSIONS: readonly DimensionBaseline[] = [
     category: metric.category,
     name: metric.name,
     unit: metric.unit,
-    cuts: { junior: metric.cuts[0], semi: metric.cuts[1], senior: metric.cuts[2], referente: metric.cuts[3] },
+    cuts: cutsRecord(metric.cuts),
     rings: rings(),
+    consensus: CONSENSUS[`dim:${metric.id}`] ?? 'No',
     ...(NOTES[metric.id] as Note),
   })),
   ...TEXT_METRICS.map(metric => ({
     id: metric.id,
     category: metric.category,
     name: metric.name,
-    unit: 'nivel 1-5',
-    cuts: { junior: metric.levels[1], semi: metric.levels[2], senior: metric.levels[3], referente: metric.levels[4] },
+    unit: '% de prompts con el ancla del nivel o arriba',
+    cuts: cutsRecord(DIM_CUTS[metric.id]),
     rings: rings(),
+    consensus: CONSENSUS[`dim:${metric.id}`] ?? 'No',
     ...(NOTES[metric.id] as Note),
   })),
 ]
@@ -222,41 +245,71 @@ export const DIMENSIONS: readonly DimensionBaseline[] = [
 // Dimensions that do not separate Junior from Senior in the real data today (E3: reported, not hidden).
 export const NOT_SEPARATING = DIMENSIONS.filter(item => item.separates === 'no').map(item => item.id)
 
-// ── ADN de talento ─────────────────────────────────────────────────────────────────────────────────────
-// The DNA says which archetypes show up; its seniority says how much of the work carries the person's own
-// criterion: the share of co-created prompts ("c" in TALENT_RULES). Per prompt it is stricter than the
-// per-conversation augmentation share of the Economic Index (just over half on Claude.ai, far less on Claude
-// Code), so the cuts sit lower. Cuts reasoned [?]; recalibrate when 20+ people have a ready DNA.
-export const TALENT_CUTS = [5, 15, 30, 50] as const
+// Dimensions a Junior cannot read as Junior at a Junior's volume (~7 days, ~60 prompts in 30 days), reported by E3:
+// - Per 100 prompts with a Junior cut under 1.5: one event over fewer than 100 prompts already reads Semi-senior.
+// - Rare events (under one per day): the daily windows of the Nivel momentáneo see 0 on most days and read ~1.
+// The period value (rubric) is right for the second group; the first needs ≥ 100 prompts or a cut per 30 days.
+export const JUNIOR_VOLUME_BOUND = { period: ['planificacion', 'conduccion'], momento: ['contexto', 'planificacion', 'conduccion', 'movil', 'artefactos', 'nube', 'automatizacion', 'comandos', 'construccion'] } as const
 
-export const talentSeniority = (profile: Pick<TalentProfile, 'ready' | 'named' | 'cocreation'>): Seniority => {
-  if (!profile.ready) return SENIORITY[0] as Seniority
-  const level = TALENT_CUTS.filter(cut => profile.cocreation >= cut).length
-  // A Referente also needs a named pair: two strong axes, not one.
-  const capped = level === 4 && !profile.named ? 3 : level
-  return SENIORITY[capped] as Seniority
+// ── ADN de talento ─────────────────────────────────────────────────────────────────────────────────────
+// Per archetype: points in 90 days (TalentProfile.points). The pair: points of the second strongest axis.
+// The DNA as a whole: share of co-created prompts; a Referente also needs a Referente pair.
+export const archetypeSeniority = (id: string, points: number) => seniorityAt(reached(points, ARCHETYPE_CUTS[id] ?? [Infinity, Infinity, Infinity, Infinity]))
+export const pairSeniority = (secondAxisPoints: number) => seniorityAt(reached(secondAxisPoints, PAIR_CUTS))
+
+export const talentSeniority = (profile: Pick<TalentProfile, 'ready' | 'named' | 'cocreation'> & { second?: number }): Seniority => {
+  if (!profile.ready) return seniorityAt(0)
+  const level = reached(profile.cocreation, COCREATION_CUTS)
+  const pairOk = profile.second === undefined ? profile.named : reached(profile.second, PAIR_CUTS) >= 4
+  return seniorityAt(level === 4 && !pairOk ? 3 : level)
 }
 
-export const TALENT_SOURCES = `${AE}; ${FI}; criterio "c" de TALENT_RULES (rubric.ts).`
+export const TALENT_SOURCES = `${AE}; ${FI}; criterio "c" de TALENT_RULES (rubric.ts); mesa de asesores 2026-11-28.`
+
+// ── Evidencia mínima y segmentos (mesa de asesores, mediana) ───────────────────────────────────────────
+export const MINIMUMS = {
+  adnWeight: 40, // points before the DNA shows (was 30)
+  adnDays: 7, // …on this many different days (was 5)
+  realFullDays: 10, // substantive days for full confidence of the Nivel real (was 8)
+  crackScore: 80, // Nivel real for «crack»: the Referente band
+  crackConfidence: 1, // and full confidence (was 0.75)
+} as const
+
+// Ranking segments anchored to the Nivel real instead of the team's p80 / p20 (4 of 5 advisors): a team of Juniors
+// has no «top», and everyone can leave «low» at once.
+export const SEGMENTS = { base: 'real', top: 57.5, low: 30 } as const
+export type Segment = 'top' | 'mid' | 'low'
+export const segmentOf = (real: number): Segment => (real >= SEGMENTS.top ? 'top' : real < SEGMENTS.low ? 'low' : 'mid')
 
 // ── E4 · BASELINE ──────────────────────────────────────────────────────────────────────────────────────
 // What the portal needs to draw the reference rings: per dimension and per category, the level (1-5, the
 // spider's radius is level/5) and the 0-100 of each seniority. Junior and Senior are the two rings to draw.
 type Ring = { level: number; percent: number }
+type Four = { junior: number; semi: number; senior: number; referente: number }
 export type Baseline = {
   version: string
   scale: readonly Seniority[]
   curve: readonly (readonly [number, number])[]
-  dimensions: Record<string, Record<'junior' | 'semi' | 'senior' | 'referente', Ring> & { separates: Separates }>
-  categories: Record<Category, Record<'junior' | 'semi' | 'senior' | 'referente', Ring>>
-  talent: { cuts: readonly number[] }
+  dimensions: Record<string, Record<'junior' | 'semi' | 'senior' | 'referente', Ring> & { separates: Separates; cuts: Four }>
+  categories: Record<Category, Record<'junior' | 'semi' | 'senior' | 'referente', Ring> & { cuts: Four }>
+  scores: { momento: Four; real: Four }
+  talent: { archetypes: Record<string, Four>; pair: Four; cocreation: Four }
+  areas: { subs: Record<string, Four>; areas: Record<string, Four> }
+  minimums: typeof MINIMUMS
+  segments: typeof SEGMENTS
 }
+
+const recordOf = (table: Record<string, Cuts>) => Object.fromEntries(Object.entries(table).map(([id, cuts]) => [id, cutsRecord(cuts)]))
 
 export const BASELINE: Baseline = {
   version: BASELINE_VERSION,
   scale: SENIORITY,
   curve: CURVE,
-  dimensions: Object.fromEntries(DIMENSIONS.map(item => [item.id, { ...item.rings, separates: item.separates }])),
-  categories: Object.fromEntries(CATEGORIES.map(category => [category, rings()])) as Baseline['categories'],
-  talent: { cuts: TALENT_CUTS },
+  dimensions: Object.fromEntries(DIMENSIONS.map(item => [item.id, { ...item.rings, separates: item.separates, cuts: item.cuts }])),
+  categories: Object.fromEntries(CATEGORIES.map(category => [category, { ...rings(), cuts: cutsRecord(CATEGORY_CUTS[category]) }])) as Baseline['categories'],
+  scores: { momento: cutsRecord(SCORE_CUTS.momento), real: cutsRecord(SCORE_CUTS.real) },
+  talent: { archetypes: recordOf(ARCHETYPE_CUTS), pair: cutsRecord(PAIR_CUTS), cocreation: cutsRecord(COCREATION_CUTS) },
+  areas: { subs: recordOf(SUB_CUTS), areas: recordOf(AREA_CUTS) },
+  minimums: MINIMUMS,
+  segments: SEGMENTS,
 }

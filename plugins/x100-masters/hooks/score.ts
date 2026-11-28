@@ -1,6 +1,6 @@
 // Pure scoring: daily usage counters → code metrics, text levels → profile. No engine calls here.
 import { ALL_METRICS, CATEGORIES, CODE_METRICS, TEXT_METRICS, TIERS, WEIGHTS, codeLevel, levelOf } from './rubric'
-import { levelToPercent, seniorityOf } from './baseline'
+import { MINIMUMS, levelToPercent, realSeniorityOf, seniorityOf } from './baseline'
 import type { Category, Evaluator, MastersProfile, MetricResult, Potential, Recommendation } from '../types'
 
 export type Day = {
@@ -160,6 +160,7 @@ export const toPercent = (levels: number[]) => {
 }
 // The tier name is the seniority of the score (TIERS = the E1 names).
 export const tierOf = (score: number): string => TIERS[seniorityOf(score).level] ?? 'Sin evidencia'
+export const realTierOf = (score: number): string => TIERS[realSeniorityOf(score).level] ?? 'Sin evidencia'
 
 // The usage a given day saw: its own trailing 30 days.
 const upTo = (usage: Usage, key: string) => {
@@ -265,9 +266,9 @@ export const REAL = {
   times: 4, // times the level must be reached
   within: 10, // two of them inside this many consecutive days
   memory: 120, // days a reached level is remembered
-  fullDays: 8, // substantive days for full confidence
-  crackScore: 80, // the Referente band
-  crackConfidence: 0.75,
+  fullDays: MINIMUMS.realFullDays, // substantive days for full confidence (advisor table: 10, was 8)
+  crackScore: MINIMUMS.crackScore, // the Referente band
+  crackConfidence: MINIMUMS.crackConfidence, // advisor table: 1, was 0.75
 } as const
 
 // Counted over the whole period: one day alone says nothing about them.
@@ -394,7 +395,7 @@ export const potentialLevels = (
     days: keys.length,
     categories,
     score,
-    tier: tierOf(score),
+    tier: realTierOf(score),
     crack: score >= REAL.crackScore && confidence >= REAL.crackConfidence,
     recurrent,
   }
