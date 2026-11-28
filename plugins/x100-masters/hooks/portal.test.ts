@@ -51,7 +51,7 @@ test('a registered filter reaches the page and each person with its hierarchy', 
     all: 'Todas las áreas',
     measure: true,
     options: () => [{ id: 'a', label: 'Área A', children: [{ id: 'a1', label: 'Subárea A1' }] }],
-    values: person => (person.yo ? { a1: 80 } : {}),
+    values: (person): Record<string, number> => (person.yo ? { a1: 80 } : {}),
   })
   try {
     const team = syntheticTeam(17, true)

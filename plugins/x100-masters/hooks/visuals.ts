@@ -687,7 +687,7 @@ const PORTAL_JS = String.raw`(() => {
       '<button class="more-b" data-m="all">' + chevD('M6 6l6 6 6-6M6 13l6 6 6-6') + '<span>Mostrar todo</span></button>' : ''
     moreBox.querySelectorAll('.more-b').forEach(b => b.onclick = () => { limit = b.dataset.m === 'all' ? 1e9 : limit + 50; drawBody() })
     box.classList.remove('shown')
-    requestAnimationFrame(() => requestAnimationFrame(() => { box.classList.add('shown'); box.querySelectorAll('.bar i').forEach(b => b.style.width = b.dataset.w + '%') }))
+    requestAnimationFrame(() => requestAnimationFrame(() => { box.classList.add('shown'); box.querySelectorAll('.bar i').forEach(b => b.style.transform = 'scaleX(' + (b.dataset.w / 100) + ')') }))
     edges()
   }
 
@@ -1293,7 +1293,7 @@ tr.me td{background:rgba(233,210,91,.06)}tr.me td.s0,tr.me td.s1{background:#1A1
 tbody tr{opacity:0;transition:opacity .6s}
 .shown tbody tr{opacity:1}
 .bar{display:inline-block;vertical-align:middle;width:120px;height:6px;border-radius:3px;background:var(--hair);overflow:hidden;margin-right:10px}
-.bar i{display:block;height:100%;width:0;border-radius:3px;transition:width 1.2s cubic-bezier(.16,1,.3,1)}
+.bar i{display:block;height:100%;width:100%;border-radius:3px;transform:scaleX(0);transform-origin:left;transition:transform 1.2s cubic-bezier(.16,1,.3,1)}
 .bar.real i{background:var(--warm)}.bar.now i{background:var(--accent)}
 .pos{font-family:${MONO};color:var(--ink3)}
 .adn-c{display:flex;align-items:center;gap:8px;min-width:200px}.adn-c.dash{color:var(--ink3);display:table-cell}.adn-i svg{width:20px;height:20px;display:block}.adn-t{font-size:13.5px;color:var(--ink2)}
