@@ -76,3 +76,14 @@ Hilo E · Líneas base por seniority (dueño de `hooks/rubric.ts`, `hooks/score.
 ## Estilo (design system 100x, tema oscuro)
 
 Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento azul `#6D92D6` (≤ 1 %), amarillo mate `#E9D25B` (≤ 0,4 %, decorativo), familia mate para series. Sin sombras, sin degradados fuera del objeto firma, sin neón. El movimiento explica un cambio de estado o da vida suave; respeta `prefers-reduced-motion`. Curva `cubic-bezier(.16,1,.30,1)`, duraciones 180 / 320 / 560 ms.
+
+## Integración 0.6.0 (2026-11-28)
+
+- [x] Hilos A–E fusionados en `main` (367a00d). D tenía `register.tsx` en CRLF: se normalizó a LF antes de fusionar.
+- [x] Áreas de D enchufadas en `portalFiles` de A (`registerPortalFilter(areasPortalFilter)`, barras personales y del equipo).
+- [x] Líneas base de E conectadas: anillos Junior/Senior, nombres de nivel nuevos, segmentos absolutos (top ≥ 57,5 · low < 30), cortes de áreas `b2`.
+- [x] SQL 0007 y 0008 aplicadas en producción y verificadas (885 envíos con origen `team`).
+- [x] Instalador: cero preguntas, configuración recomendada, instala git si falta (`docs/0D_*`).
+- [x] 0.6.0 publicada en la rama `release` (protegida: sin force-push ni borrado). 47 pruebas, tsc y validate en verde. Portal admin ISMO: 543 KB + 68 KB de datos.
+- [ ] Managed settings ISMO → JSON sin versión (`deploy/managed-settings.ism-mods.json`). Bloqueado: sesión de claude.ai cerrada en el navegador integrado.
+- [ ] Sin conectar: `SUB_CASES`/`AREA_CASES` a `scoreOf`, cortes por área (`AREA_CUTS`), ancla «lo enseña o lo transforma».
