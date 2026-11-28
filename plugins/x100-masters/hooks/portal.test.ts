@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
-import { PORTAL_FILTERS, portalFiles, registerPortalFilter, utf8Bytes } from './visuals'
+import { PORTAL_FILTERS, STRONG_FILTER, categoryRings, dimensionRings, portalFiles, registerPortalFilter, utf8Bytes } from './visuals'
+import { ALL_METRICS, CATEGORIES } from './rubric'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 
 // The host refuses writes over 4 194 304 bytes; the portal keeps every file well under it.
@@ -99,4 +100,49 @@ test('the ranking starts at 10 rows with Mostrar más / todo / menos and no #tea
   for (const label of ['Mostrar más', 'Mostrar todo', 'Mostrar menos']) expect(page.includes(label)).toBe(true)
   expect(page.includes('href="#team-web"')).toBe(false)
   expect(page.includes('class="dcue"')).toBe(false)
+})
+
+// 0.6.1: owners and admins slice the team by every family: scope, measure and color.
+test('every family is a scope, a measure and a color: categories, dimensions, archetypes, areas and subareas', () => {
+  const team = syntheticTeam(18, true)
+  const files = portalFiles(syntheticProfile(team), team, null)
+  const page = files[0]?.content ?? ''
+  const filters = JSON.parse(page.match(/<script type="application\/json" id="filters">([\s\S]*?)<\/script>/)?.[1] ?? '[]') as { id: string; measure: boolean; options: { id: string; children?: unknown[] }[] }[]
+  const byId = Object.fromEntries(filters.map(filter => [filter.id, filter]))
+  // Scopes: archetype (11), area › subárea (8 › 41) and «Fuerte en» categoría › dimensión (4 › 41).
+  expect(byId.arquetipo?.options.length).toBe(11)
+  expect(byId.area?.options.length).toBe(8)
+  expect(byId.area?.options.reduce((n, o) => n + (o.children?.length ?? 0), 0)).toBe(41)
+  expect(byId.fuerte?.options.length).toBe(4)
+  expect(byId.fuerte?.options.reduce((n, o) => n + (o.children?.length ?? 0), 0)).toBe(ALL_METRICS.length)
+  expect(byId.fuerte?.measure).toBe(false)
+  // Measures: total + 4 categories + every dimension + 11 archetypes + 8 areas + 41 subareas (the page builds them from these lists).
+  const names = JSON.parse(page.match(/<script type="application\/json" id="names">([\s\S]*?)<\/script>/)?.[1] ?? '{}')
+  expect(Object.keys(names).sort()).toEqual(ALL_METRICS.map(metric => metric.id).sort())
+  const measurable = filters.filter(filter => filter.measure).reduce((n, filter) => n + filter.options.length + filter.options.reduce((m, o) => m + (o.children?.length ?? 0), 0), 0)
+  expect(1 + 4 + Object.keys(names).length + measurable).toBe(1 + 4 + ALL_METRICS.length + 11 + 8 + 41)
+  // The archetype measure reads every intensity, not only the top two.
+  const data = files.slice(1).map(file => file.content).join('')
+  expect(data).toMatch(/"mx":\{"arquetipo":\{("[a-z]+":\d+,){10}"[a-z]+":\d+\}\}/)
+  // Colors and axes: every grouping on the team's web and on the bell, four kinds of axes, clickable axes.
+  for (const pf of ['person', 'arch', 'area', 'seg', 'cat', 'dim', 'sub']) expect(page.includes(`data-pf="${pf}"`) || page.includes(`value="${pf}"`)).toBe(true)
+  for (const ax of ['cat', 'dim', 'arch', 'area']) expect(page.includes(`data-ax="${ax}"`)).toBe(true)
+  expect(page).toMatch(/class="tw-ax" data-axk=/)
+  // The team's business areas follow the scope.
+  expect(page.includes('window.X100_AREAS.team(people.filter(inScope))')).toBe(true)
+})
+
+test('«Fuerte en» keeps only the real level at or above the Senior ring', () => {
+  const team = syntheticTeam(18, true)
+  const person = team.personas[0]!
+  const values = STRONG_FILTER.values(person)
+  for (const category of CATEGORIES) {
+    const v = person.potencial?.categorias?.[category] ?? person.categorias[category] ?? 0
+    expect(category in values).toBe(v >= (categoryRings(category)?.[1] ?? 101))
+  }
+  for (const metric of ALL_METRICS) {
+    const pair = person.metricas?.[metric.id]
+    const level = pair?.[1] ?? pair?.[0] ?? 0
+    expect(`${metric.category}/${metric.id}` in values).toBe(level >= (dimensionRings(metric.id)?.[1] ?? 6))
+  }
 })
