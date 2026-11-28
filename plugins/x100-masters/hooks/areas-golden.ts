@@ -1,5 +1,5 @@
-// The fixed reference set of «Áreas de negocio» (D4): 40 synthetic, anonymized phrases with the anchors a careful
-// reader would give. A run of the model over them passes when no more than 10 % of the readings deviate more than
+// The fixed reference set of «Áreas de negocio» (D4): 44 synthetic, anonymized phrases with the seniority anchors
+// (0 Sin evidencia · 1 Junior · 2 Semi-senior · 3 Senior · 4 Referente) a careful reader would give. A run of the model over them passes when no more than 10 % of the readings deviate more than
 // one anchor. Re-run it whenever AREAS_RUBRIC_VERSION or the model behind `haiku` changes.
 import type { Anchor, Reading } from './areas'
 
@@ -60,6 +60,11 @@ export const AREAS_GOLDEN: readonly Golden[] = [
   { text: 'Modela la economía unitaria de vender el servicio por suscripción en vez de por evento', expected: { modelos_negocio: [2, 2], fpa: [1, 2] } },
   // Cross-area thinking: the task is of one area, the reasoning of another.
   { text: 'Agrega al formulario un registro de eventos para medir cuántos llegan a cada paso y en qué paso abandonan', expected: { software: [2, 1], growth_exp: [1, 2] } },
+  // Referente: teaches the practice or transforms how the company does it. A secondary subarea at 1 tolerates 0 to 2.
+  { text: 'Arma el taller para que los gerentes entrevisten por competencias con la misma tarjeta y la guía que usarán todos', expected: { reclutamiento: [4, 4], aprendizaje: [1, 1] } },
+  { text: 'Escribe el manual de revisión de código y el taller para que todo el equipo de ingeniería lo aplique', expected: { software: [4, 4], aprendizaje: [1, 1] } },
+  { text: 'Plantea pasar del presupuesto anual fijo a un pronóstico continuo para toda la empresa y cómo cambia cada área', expected: { fpa: [4, 4], estrategia: [1, 2] } },
+  { text: 'Diseña el cambio de toda la empresa a trabajar con agentes de IA en cada proceso clave, con roles y reglas de uso', expected: { ia_aplicada: [4, 4], datos_ia: [1, 2], estrategia: [1, 1] } },
 ]
 
 // One unit per (phrase, subarea, reading) where the expected or the model's anchor is above 0.

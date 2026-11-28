@@ -73,46 +73,83 @@ export const areaOf = (id: string) => AREAS.find(area => area.id === id)
 export const subOf = (id: string) => SUBAREAS.find(sub => sub.id === id)
 
 // ── Scoring: the model gives anchors, the code gives scores ─────────────────────────────────────────────
-// 0 nada · 1 toca el tema · 2 lo ejecuta · 3 lo dirige o lo diseña.
-export type Anchor = 0 | 1 | 2 | 3
-// Per subarea and reading, how many phrases landed on anchors 1, 2 and 3 (anchor 0 is not kept). Fractional:
-// a sampled deep calculation weighs each phrase by how many it stands for.
-export type Tally = [number, number, number]
+// The single seniority scale (checklist E1): 0 Sin evidencia · 1 Junior · 2 Semi-senior · 3 Senior · 4 Referente.
+export type Anchor = 0 | 1 | 2 | 3 | 4
+// Per subarea and reading, how many phrases landed on anchors 1 to 4 (anchor 0 is not kept). Fractional: a sampled
+// deep calculation weighs each phrase by how many it stands for.
+export type Tally = [number, number, number, number]
 export type SubTally = { h: Tally; p: Tally }
 
-export const AREAS_SCORE = {
-  // Evidence points per phrase on each anchor: directing is worth six touches.
-  points: [1, 3, 6] as const,
-  // Highest score an anchor opens once it is repeated: touching a subject never reads as mastering it.
-  ceiling: [0, 40, 75, 100] as const,
-  // An anchor counts as reached after this many phrases (weighted) on it or above.
-  repeat: 2,
-  // Points where the volume curve reaches 1: log(1 + E) / log(1 + SAT). 10 phrases that execute (30 points) ≈ 0.54,
-  // 50 ≈ 0.78, 200 = 1: a few phrases do not inflate, a whole career does not explode.
+// The cuts that turn anchors into 0-100. One exported, replaceable object: hilo E (docs/0B_LINEA_BASE_X100_MASTERS.md,
+// hooks/baseline-areas-fixtures.ts) owns the final numbers and the integration plugs them in with applyAreaBaseline,
+// globally or per subarea, without touching the calculation. Changing them needs no new reading by the model: the
+// next send recomputes from the local tallies, and `id` travels in the package (areas.v = «rubric.baseline»).
+export type AreaCuts = {
+  // Evidence points per phrase on anchors 1 to 4.
+  points: readonly [number, number, number, number]
+  // Phrases (weighted) on an anchor or above before that level counts as reached: a few phrases do not inflate.
+  repeat: readonly [number, number, number, number]
+  // Points where the volume reaches 1: volume = log(1 + E) / log(1 + saturation).
+  saturation: number
+  // 0-100 band of each level, 0 to 4; the score moves inside the band of the level reached with the volume.
+  bands: readonly [readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number]]
+}
+export type AreaBaseline = AreaCuts & {
+  id: string
+  // Strong area: at least this score (the start of Semi-senior) and half of the person's top area.
+  strong: number
+  // Per-subarea overrides of the cuts (by subarea id).
+  subareas: Record<string, Partial<AreaCuts>>
+}
+
+// Bands of hilo E's scale (baseline.ts SENIORITY): the middle of each is its anchor, Junior ≈ 25, Semi-senior ≈ 45,
+// Senior ≈ 70, Referente ≈ 90.
+export const AREA_BASELINE: AreaBaseline = {
+  id: 'b1',
+  points: [1, 3, 6, 10],
+  repeat: [2, 2, 3, 3],
   saturation: 600,
-  // Strong area: at least this score and half of the person's top area.
-  strong: 25,
-} as const
+  bands: [[0, 12.5], [12.5, 35], [35, 57.5], [57.5, 80], [80, 100]],
+  strong: 35,
+  subareas: {},
+}
+
+// Replaces the cuts (all or some, globally or per subarea). Returns the baseline now in force.
+export const applyAreaBaseline = (next: Partial<AreaBaseline>): AreaBaseline => {
+  Object.assign(AREA_BASELINE, next)
+  return AREA_BASELINE
+}
+
+export const cutsFor = (sub?: string): AreaCuts => ({ ...AREA_BASELINE, ...(sub === undefined ? {} : AREA_BASELINE.subareas[sub] ?? {}) })
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
 
-// The highest anchor reached with enough repetition; a phrase on anchor 3 also counts for 2 and 1.
-export const reachedAnchor = (tally: Tally): Anchor => {
-  const [one, two, three] = tally
-  if (three >= AREAS_SCORE.repeat) return 3
-  if (two + three >= AREAS_SCORE.repeat) return 2
-  if (one + two + three >= AREAS_SCORE.repeat) return 1
+// The highest level reached with enough repetition; a phrase on a higher anchor also counts for the lower ones.
+export const reachedAnchor = (tally: Tally, cuts: AreaCuts = cutsFor()): Anchor => {
+  let above = 0
+  for (let level = 4; level >= 1; level--) {
+    above += tally[level - 1] ?? 0
+    if (above >= (cuts.repeat[level - 1] ?? Infinity)) return level as Anchor
+  }
   return 0
 }
 
-export const evidencePoints = (tally: Tally) => tally[0] * AREAS_SCORE.points[0] + tally[1] * AREAS_SCORE.points[1] + tally[2] * AREAS_SCORE.points[2]
+export const evidencePoints = (tally: Tally, cuts: AreaCuts = cutsFor()) => tally.reduce((sum, n, i) => sum + n * (cuts.points[i] ?? 0), 0)
 
-// 0-100: the ceiling of the anchor reached times the logarithmic volume of the evidence.
-export const scoreOf = (tally: Tally) => {
-  const ceiling = AREAS_SCORE.ceiling[reachedAnchor(tally)]
-  if (ceiling === 0) return 0
-  const volume = clamp(Math.log1p(evidencePoints(tally)) / Math.log1p(AREAS_SCORE.saturation), 0, 1)
-  return Math.round(ceiling * volume)
+// 0-100: inside the band of the level reached, as far as the logarithmic volume of all the evidence goes.
+export const scoreOf = (tally: Tally, sub?: string) => {
+  const cuts = cutsFor(sub)
+  const level = reachedAnchor(tally, cuts)
+  if (level === 0) return 0
+  const [lo, hi] = cuts.bands[level]
+  const volume = clamp(Math.log1p(evidencePoints(tally, cuts)) / Math.log1p(cuts.saturation), 0, 1)
+  return Math.round(lo + (hi - lo) * volume)
+}
+
+// The seniority name of a 0-100 score, by the bands in force.
+export const levelOf = (score: number): Anchor => {
+  const at = AREA_BASELINE.bands.findIndex(([lo, hi], i) => score >= lo && (score < hi || i === 4))
+  return (at < 0 ? 0 : at) as Anchor
 }
 
 // [hace, apto] per subarea and per area; the area is its best subarea plus half of the second's share of the headroom (breadth inside it never passes 100).
@@ -123,7 +160,7 @@ export const areaScores = (tallies: Record<string, SubTally>): AreaScores => {
   const subs: Record<string, [number, number]> = {}
   for (const sub of SUBAREAS) {
     const tally = tallies[sub.id]
-    subs[sub.id] = tally === undefined ? [0, 0] : [scoreOf(tally.h), scoreOf(tally.p)]
+    subs[sub.id] = tally === undefined ? [0, 0] : [scoreOf(tally.h, sub.id), scoreOf(tally.p, sub.id)]
   }
   const areas = {} as Record<AreaId, [number, number]>
   for (const area of AREAS) {
@@ -142,8 +179,8 @@ export const areaScores = (tallies: Record<string, SubTally>): AreaScores => {
 export const perfilOf = (scores: AreaScores): { perfil: Perfil; fuertes: AreaId[] } => {
   const ranked = AREAS.map(area => ({ id: area.id, v: scores.areas[area.id][0] })).sort((a, b) => b.v - a.v)
   const top = ranked[0]?.v ?? 0
-  if (top < AREAS_SCORE.strong) return { perfil: 'en formación', fuertes: [] }
-  const fuertes = ranked.filter(item => item.v >= AREAS_SCORE.strong && item.v >= top / 2).map(item => item.id)
+  if (top < AREA_BASELINE.strong) return { perfil: 'en formación', fuertes: [] }
+  const fuertes = ranked.filter(item => item.v >= AREA_BASELINE.strong && item.v >= top / 2).map(item => item.id)
   return { perfil: fuertes.length <= 2 ? 'especialista' : 'generalista', fuertes }
 }
 
@@ -200,7 +237,7 @@ export type Reading = { s: string; h: Anchor; p: Anchor; e?: string }
 
 const anchorOf = (x: unknown): Anchor => {
   const n = Math.round(Number(x))
-  return n === 1 || n === 2 || n === 3 ? n : 0
+  return n === 1 || n === 2 || n === 3 || n === 4 ? n : 0
 }
 
 // Accepts {"r":[{"i":1,"x":[["software",2,1,"…"], …]}, …]}; anything malformed is dropped.
@@ -229,10 +266,10 @@ export const addReadings = (store: AreasStore, readings: readonly Reading[][], w
   const next: AreasStore = { ...store, tallies: { ...store.tallies }, evidence: { ...store.evidence } }
   for (const phrase of readings) {
     for (const reading of phrase) {
-      const old = next.tallies[reading.s] ?? { h: [0, 0, 0], p: [0, 0, 0] }
-      const tally: SubTally = { h: [...old.h], p: [...old.p] }
-      if (reading.h > 0) tally.h[(reading.h - 1) as 0 | 1 | 2] += weight
-      if (reading.p > 0) tally.p[(reading.p - 1) as 0 | 1 | 2] += weight
+      const old = next.tallies[reading.s] ?? { h: [0, 0, 0, 0], p: [0, 0, 0, 0] }
+      const tally: SubTally = { h: [old.h[0] ?? 0, old.h[1] ?? 0, old.h[2] ?? 0, old.h[3] ?? 0], p: [old.p[0] ?? 0, old.p[1] ?? 0, old.p[2] ?? 0, old.p[3] ?? 0] }
+      if (reading.h > 0) tally.h[(reading.h - 1) as 0 | 1 | 2 | 3] += weight
+      if (reading.p > 0) tally.p[(reading.p - 1) as 0 | 1 | 2 | 3] += weight
       next.tallies[reading.s] = tally
       if (reading.e !== undefined && Math.max(reading.h, reading.p) >= 2) next.evidence[reading.s] = [reading.e, ...(next.evidence[reading.s] ?? [])].slice(0, 3)
     }
@@ -257,7 +294,7 @@ export const areasPayload = (store: AreasStore): AreasPayload => {
   const scores = areaScores(store.tallies)
   const { perfil, fuertes } = perfilOf(scores)
   const s = Object.fromEntries(Object.entries(scores.subs).filter(([, pair]) => pair[0] > 0 || pair[1] > 0))
-  return { v: store.v, listo: store.deep, perfil, fuertes, a: scores.areas, s, frases: Math.round(store.phrases) }
+  return { v: `${store.v}.${AREA_BASELINE.id}`, listo: store.deep, perfil, fuertes, a: scores.areas, s, frases: Math.round(store.phrases) }
 }
 
 // ── Transcript scan for the deep calculation ───────────────────────────────────────────────────────────
@@ -313,15 +350,27 @@ export async function readAreas($: EngineInterface): Promise<AreasStore> {
   return store.v === AREAS_RUBRIC_VERSION ? store : { ...emptyAreas(), pending: store.pending ?? [] }
 }
 
-const parseJsonLoose = (text: string): unknown => {
+// The whole answer when it parses; when it was cut (token cap) or has a stray character, every complete phrase row
+// {"i":n,"x":[…]} is still kept. Nothing parseable: undefined (the batch is retried).
+export const parseAnswer = (text: string, count: number): Reading[][] | undefined => {
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
-  if (start < 0 || end <= start) return undefined
-  try {
-    return JSON.parse(text.slice(start, end + 1))
-  } catch {
-    return undefined
+  if (start >= 0 && end > start) {
+    try {
+      return parseReadings(JSON.parse(text.slice(start, end + 1)), count)
+    } catch {
+      // Falls through to the row by row rescue.
+    }
   }
+  const rows: unknown[] = []
+  for (const match of text.matchAll(/\{\s*"i"\s*:\s*\d+\s*,\s*"x"\s*:\s*\[(?:\s*\]|[\s\S]*?\]\s*\])\s*\}/g)) {
+    try {
+      rows.push(JSON.parse(match[0]))
+    } catch {
+      // A broken row is dropped alone.
+    }
+  }
+  return rows.length === 0 ? undefined : parseReadings({ r: rows }, count)
 }
 
 // What the mod spends on the model, per day: the same «consumo» bucket that register.tsx's ask() fills (the engine
@@ -350,8 +399,7 @@ export async function classify($: EngineInterface, phrases: readonly string[]): 
     // Counting the cost never breaks the call.
   }
   if (result?.isAnswered !== true) return undefined
-  const parsed = parseJsonLoose(result.text)
-  return parsed === undefined ? undefined : parseReadings(parsed, phrases.length)
+  return parseAnswer(result.text, phrases.length)
 }
 
 async function scanAll($: EngineInterface, paths: Paths): Promise<string[]> {

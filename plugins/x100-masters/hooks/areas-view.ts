@@ -3,7 +3,8 @@
 // Dark and matte (100x design system): one matte color per area, no shadows, no gradients, no neon. Bars grow when
 // they come into view or open; with prefers-reduced-motion they are drawn at once.
 import type { Team } from '../types'
-import { AREAS, SUBAREAS, areaOf } from './areas'
+import { AREAS, SUBAREAS, areaOf, levelOf } from './areas'
+import { ANCHOR_NAMES } from './areas-rubric'
 import type { AreasPayload, Perfil } from './areas'
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -56,7 +57,9 @@ export const areasSection = (view: AreasPayload | null, evidence: Record<string,
         .map(sub => {
           const [hace, apto] = s[sub.id] ?? [0, 0]
           const seen = evidence[sub.id] ?? []
-          return { id: sub.id, name: sub.name, hace, apto, ...(seen.length > 0 ? { tip: seen.map(line => `«${line}»`).join('\n') } : {}) }
+          // The seniority level of «hace» and «apto», then the person's own evidence (local only).
+          const tip = hace === 0 && apto === 0 ? undefined : [`${HACE}: ${ANCHOR_NAMES[levelOf(hace)]} · ${PIENSA}: ${ANCHOR_NAMES[levelOf(apto)]}`, ...seen.map(line => `«${line}»`)].join('\n')
+          return { id: sub.id, name: sub.name, hace, apto, ...(tip === undefined ? {} : { tip }) }
         })
         .sort((x, y) => y.hace - x.hace || y.apto - x.apto)
       const [hace, apto] = a[area.id] ?? [0, 0]

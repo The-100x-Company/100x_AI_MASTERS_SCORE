@@ -2,16 +2,17 @@
 
 - Repo `C:\100x\01_APPS\ISM_APP_CLAUDEMODS` · worktree `.claude/worktrees/masters-areas-d36406` · rama `claude/masters-areas-d36406`.
 - 2026-11-28. Sin publicar, sin release, sin merge a `main`. **0008 sin aplicar** (la base es producción).
-- Fuente: `docs/0A_CHECKLIST_X100_MASTERS.md`, D1–D4.
+- Fuente: `docs/0A_CHECKLIST_X100_MASTERS.md`, D1–D4, y la escala única E1 del hilo E (`main` 2e7351c): 0 Sin evidencia · 1 Junior · 2 Semi-senior · 3 Senior · 4 Referente.
 
 ## Hecho
 
 | Ítem | Archivo | Estado |
 |---|---|---|
 | D3 taxonomía: 8 áreas, 41 subáreas, un color mate por área | `hooks/areas.ts` (`AREAS`, `SUBAREAS`) | Hecho |
-| D4 rúbrica: hace / piensa, 4 anclas, 2 ejemplos anonimizados por ancla | `hooks/areas-rubric.ts` (`AREAS_RUBRIC`, versión `r1`) | Hecho |
+| D4 + E1 rúbrica: hace / piensa, 5 anclas de seniority (0–4), 2 ejemplos anonimizados por ancla | `hooks/areas-rubric.ts` (`AREAS_RUBRIC`, `ANCHOR_NAMES`, versión `r2`) | Hecho |
 | D4 prompt: prefijo estable con `cache: true`, sin fechas; frases al final | `areas-rubric.ts` (`AREAS_PREFIX`, `areasPrompt`) | Hecho |
-| D4 set de referencia: 40 frases sintéticas y regla de desviación | `hooks/areas-golden.ts` | Hecho, pasa (ver Pruebas) |
+| D4 set de referencia: 44 frases sintéticas (4 de Referente) y regla de desviación | `hooks/areas-golden.ts` | Hecho, pasa (ver Pruebas) |
+| Cortes de seniority en un objeto reemplazable | `areas.ts` (`AREA_BASELINE`, `applyAreaBaseline`, `cutsFor`, `levelOf`) | Hecho, esperando los números del hilo E |
 | D4 el modelo clasifica, el código calcula | `areas.ts` (`parseReadings`, `scoreOf`, `areaScores`) | Hecho |
 | D1 cálculo profundo con todo el historial, luego cada 50 prompts | `areas.ts` (`areasDeep`, `areasObserve`) | Hecho |
 | D1 dos lecturas (hace / apto) y perfil especialista / generalista | `areas.ts` (`perfilOf`) | Hecho |
@@ -24,9 +25,9 @@
 ## Cómo calcula
 
 - **Frases.** Cada prompt humano se reduce a una frase ≤ 220 caracteres, sin código, rutas, enlaces, correos, números largos ni nombres (`phraseOf`). Nunca viaja el historial crudo.
-- **Modelo.** Haiku, `effort: 'low'`, lotes de 30. Devuelve por frase `[subárea, h, p, evidencia]` (anclas 0–3).
-- **Puntaje (código).** Por subárea y lectura: puntos 1 · 3 · 6 por ancla 1 · 2 · 3. Techo por ancla alcanzada ≥ 2 veces: 40 · 75 · 100. Volumen = log(1+E) / log(1+600). Área = mejor subárea + mitad de la segunda sobre lo que falta a 100.
-- **Perfil.** Fuerte = ≥ 25 y ≥ mitad del área top. 1–2 fuertes: especialista. 3+: generalista. Top < 25: en formación.
+- **Modelo.** Haiku, `effort: 'low'`, lotes de 30. Devuelve por frase `[subárea, h, p, evidencia]` (anclas 0–4). Si la respuesta llega cortada, `parseAnswer` rescata las filas completas.
+- **Puntaje (código), cortes en `AREA_BASELINE` (`b1`).** Por subárea y lectura: puntos 1 · 3 · 6 · 10 por ancla 1 · 2 · 3 · 4. Nivel alcanzado = ancla más alta con ≥ 2 · 2 · 3 · 3 frases en ella o arriba. El puntaje se mueve dentro de la banda de ese nivel (Junior 12,5–35 · Semi-senior 35–57,5 · Senior 57,5–80 · Referente 80–100, las de `baseline.ts`) según el volumen log(1+E) / log(1+600): una persona típica de cada nivel cae cerca de 25 · 45 · 70 · 90. Área = mejor subárea + mitad de la segunda sobre lo que falta a 100.
+- **Perfil.** Fuerte = ≥ 35 (Semi-senior) y ≥ mitad del área top. 1–2 fuertes: especialista. 3+: generalista. Top < 35: en formación.
 - **Calendario.** Profundo una vez por versión de rúbrica (todo `~/.claude/projects`, muestra pareja hasta 1 500 frases, cada una con su peso). Luego cada 50 prompts. Candado `areasEnCurso`; reanuda por lote (`cursor`); si el modelo no responde, reintenta a las 6 h (`areasFallo`).
 - **Privacidad.** A la base solo va `areas` = `{v, listo, perfil, fuertes, a, s, frases}`. La evidencia vive en `store.areas.evidence` y solo se ve en el portal propio, al pasar el cursor.
 
@@ -34,18 +35,21 @@
 
 | Prueba | Resultado |
 |---|---|
-| `claude plugin test plugins/x100-masters` | 20 pasan, 0 fallan (12 nuevas en `hooks/areas.test.ts`) |
+| `claude plugin test plugins/x100-masters` | 22 pasan, 0 fallan (14 nuevas en `hooks/areas.test.ts`) |
 | `claude plugin validate plugins/x100-masters` | Pasa. Aviso previo de LICENSE e ícono (no es de este hilo) |
 | `tsc` con los tipos del motor de referencia | 0 errores |
-| Set de referencia, Haiku 5.5, `effort: low` | 92 lecturas, 2 desviadas: **2,2 %** (umbral 10 %) ✅ |
-| Set de referencia, Haiku 4.5 | 92 lecturas, 3 desviadas: **3,3 %** ✅ |
+| Set de referencia r2 (0–4), Haiku 5.5, `effort: low` | 110 lecturas, 4 desviadas: **3,6 %** (umbral 10 %) ✅ |
+| Set de referencia r2 (0–4), Haiku 4.5 | 112 lecturas, 9 desviadas: **8,0 %** ✅ (cerca del umbral) |
+| Set de referencia r1 (0–3), histórico | Haiku 5.5 2,2 % · Haiku 4.5 3,3 % |
 | SQL 0008 | Sin verificar en base: no se ejecutó en producción |
 
-- El set corrió vía OpenRouter (`OPENROUTER_API_KEY` de Bitwarden) con el mismo prefijo y la misma marca de caché, porque la CLI hija no tenía sesión. Resultados: `D_golden_r1_haiku55.json` y `D_golden_r1_haiku45.json` en la carpeta de notas compartida.
+- El set corrió vía OpenRouter (`OPENROUTER_API_KEY` de Bitwarden) con el mismo prefijo y la misma marca de caché, porque la CLI hija no tenía sesión. Resultados: `D_golden_r2_haiku55.json` y `D_golden_r2_haiku45.json` (y los r1) en la carpeta de notas compartida. Los 4 casos de Referente salen bien en los dos modelos; las desviaciones son «piensa» en 0 donde se esperaba 2.
 - Primera corrida: 19,8 % (el modelo ponía «piensa» en 0 dentro de la misma subárea). Se aclaró la regla en `INSTRUCTIONS` y bajó a 2–3 %.
 - Haiku 5.5 piensa aunque el esfuerzo sea bajo (~55 tokens por frase): `maxTokens` = 1 800 + 90 por frase.
 
 ## Capturas (datos sintéticos, carpeta de notas compartida)
+
+Tomadas con la escala r1; la r2 solo cambia las cifras y agrega el nivel de seniority al hover de cada subárea. El diseño es el mismo.
 
 | Vista | Archivo |
 |---|---|
@@ -60,13 +64,13 @@ Reduced-motion verificado: `animation: none` y la barra se dibuja completa al in
 
 ## Costo del primer cálculo profundo
 
-Medido sobre el set de referencia (Haiku 5.5: prefijo 19 116 tokens en caché; ~55 tokens de entrada y ~95 de salida por frase real). Precios de lista por millón: entrada USD 0.10, salida USD 0.50, lectura de caché USD 0.01, escritura USD 0.125.
+Medido con la rúbrica r2 (Haiku 5.5: prefijo 23 926 tokens en caché; ~55 tokens de entrada y ~110 de salida por frase real, razonamiento incluido). Precios de lista por millón: entrada USD 0.10, salida USD 0.50, lectura de caché USD 0.01, escritura USD 0.125.
 
 | Caso | Lotes | Tokens | Costo |
 |---|---|---|---|
-| Persona con 3 000 prompts (tope 1 500 frases) | 50 | 0,94 M caché + 83 k entrada + 143 k salida | **≈ USD 0.09** (Haiku 5.5) · ≈ USD 0.56 si `haiku` resuelve a Haiku 4.5 |
-| Esta computadora: 7 341 prompts → 1 446 frases únicas | 49 | igual | ≈ USD 0.09 |
-| Cada actualización de 50 prompts | 2 | 19 k escritura + 2,8 k entrada + 4,8 k salida | ≈ USD 0.005 |
+| Persona con 3 000 prompts (tope 1 500 frases) | 50 | 1,17 M caché + 83 k entrada + 165 k salida | **≈ USD 0.11** (Haiku 5.5) · USD 0.6–1.0 si `haiku` resuelve a Haiku 4.5 (según piense o no) |
+| Esta computadora: 7 341 prompts → 1 446 frases únicas | 49 | casi igual | ≈ USD 0.11 |
+| Cada actualización de 50 prompts | 2 | 24 k escritura + 2,8 k entrada + 5,5 k salida | ≈ USD 0.006 |
 
 En Team el costo sale del plan de la persona, no de una tarjeta; la columna «Consumo» lo muestra porque `classify` suma en la misma cubeta `consumo` que `ask()`.
 
@@ -93,6 +97,13 @@ Todo va marcado `// areas:`.
 | `visuals.ts:1089` | `areas-names` + `AREAS_JS` antes de `PORTAL_JS` |
 | `visuals.ts:456-458, 502, 623, 627, 711` | puente al registro de navegador `window.X100_FILTERS` (medida, columna, opciones, ⓘ, título de la campana) |
 
+### Cortes de seniority (hilo E)
+
+- Todos los cortes viven en `AREA_BASELINE` (`hooks/areas.ts`): `points`, `repeat`, `saturation`, `bands`, `strong`, `id` y `subareas` (cortes propios por subárea).
+- Para enchufar los del hilo E (`docs/0B_LINEA_BASE_X100_MASTERS.md`, sección áreas): en `register.tsx`, bloque `// areas:` a nivel de módulo, `applyAreaBaseline({ id: 'b2', bands: …, subareas: { fpa: { repeat: […] }, … } })`. Subir `id` en cada cambio.
+- No hace falta que el modelo vuelva a leer: el siguiente envío recalcula con los conteos locales. El paquete lleva `areas.v = '<rúbrica>.<cortes>'` (hoy `r2.b1`).
+- `hooks/baseline-areas-fixtures.ts` (hilo E) no está en esta rama. Al integrar, sus `AREA_PERSONAS` pueden alimentar un segundo set de referencia: sus subáreas vienen por nombre («Área › Subárea»); el id sale de `SUBAREAS` por `name`.
+
 ### B. Al integrar con el hilo A (`portalFiles`, `registerPortalFilter`)
 
 El hilo A reemplazó `report()` por `portalFiles()` y expone `registerPortalFilter`. Al fusionar:
@@ -108,7 +119,8 @@ El hilo A reemplazó `report()` por `portalFiles()` y expone `registerPortalFilt
 
 - **Aplicar 0008 antes de publicar** el mod. Un /4 rechazado es un 4xx y el mod lo da por entregado: se perdería. Si 0007 (hilo C) cambia `ingest` o `equipo`, fusionar las líneas marcadas `-- 0008`.
 - **43 vs 41.** El encargo dice 43 subáreas; el checklist D3 lista 41. Se implementaron las 41 del checklist. Si faltan dos, agregarlas en `SUBAREAS`, `SUB_INDEX` y `AREAS_RUBRIC`, y subir `AREAS_RUBRIC_VERSION`.
-- **Hilo E sugiere anclas de seniority 0–4** (`baseline.ts`). D4 fija 4 anclas 0–3: se respetó D4. Sus `AREA_PERSONAS` pueden sumarse como segundo set de referencia cuando se integren.
+- **Escala.** Cambió de 4 anclas (0–3) a la escala única E1 de 5 (0–4) por pedido de la sesión integradora (checklist en `main` 2e7351c). Rúbrica `r2`: cada instalación rehace su cálculo profundo.
+- **Haiku 4.5 queda en 8 %**, cerca del umbral. Si el alias `haiku` del motor resuelve a 4.5, vigilar el set en cada cambio de rúbrica.
 - **`haiku` en el motor.** Se probaron Haiku 5.5 y 4.5. Si el alias cambia, volver a correr el set (`areas-golden.ts`).
 - **Cubeta de consumo duplicada.** `addSpend` en `areas.ts` repite la lógica de `ask()` porque el motor no deja pasar `$` a una función recibida de otro archivo. Al integrar, `ask()` puede usar `addSpend`.
 - **Deduplicación.** 7 341 prompts dieron 1 446 frases únicas en esta máquina (sesiones reanudadas repiten mensajes). Revisar con datos de otra persona.
