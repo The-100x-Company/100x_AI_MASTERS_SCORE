@@ -1,6 +1,9 @@
-// The rubric of «Tu Nivel en Claude» (The 100x Co): 41 metrics in four categories, each scored 1 (Inicial) to 5 (Experto).
+// The rubric of «Tu Nivel en Claude» (The 100x Co): 41 metrics in four categories, each scored 1 to 5.
+// 0.6.0 (hilo E): levels 1-5 are the seniority scale E1 shifted by one: 1 Sin evidencia · 2 Junior · 3 Semi-senior · 4 Senior · 5 Referente.
+// Cuts, sources and the 0-100 curve: hooks/baseline.ts and docs/0B_LINEA_BASE_X100_MASTERS.md.
 // Code scores what can be counted; Haiku reads each 10-prompt window; Sonnet calibrates once a day.
 import type { Category, Evaluator } from '../types'
+import { DIM_CUTS } from './baseline-table'
 
 export type Metric = { id: string; category: Category; name: string; about: string; evaluator: Evaluator; levels?: readonly [string, string, string, string, string] }
 // A fused metric: its level is the mean of its own cut and a second value's cut (Jornada = hours and sessions).
@@ -24,34 +27,42 @@ export const CATEGORY_ABOUT: Record<Category, string> = {
   valor: 'Si trabaja sobre el valor de la compañía: conoce sus KPIs, mide, analiza retorno y prioriza por impacto.',
 }
 
-export const TIERS = ['Inicial', 'Básico', 'Competente', 'Avanzado', 'Experto'] as const
+// One seniority scale for everything (E1): the overall tier, each metric, the talent DNA and the business areas.
+export const TIERS = ['Sin evidencia', 'Junior', 'Semi-senior', 'Senior', 'Referente'] as const
 
 type Cuts = readonly [number, number, number, number]
 
+// Cuts come from the advisor table of hilo E (baseline-table.ts): one source for the engine, the docs and the tests.
+const cut = (id: string): Cuts => {
+  const found = DIM_CUTS[id]
+  if (found === undefined) throw new Error(`sin corte: ${id}`)
+  return found
+}
+
 // Code metrics: the value is computed over the last 30 days and cut by the four thresholds into a level.
 export const CODE_METRICS: readonly (Metric & { cuts: Cuts; unit: string; also?: Also })[] = [
-  { id: 'adopcion', category: 'herramienta', name: 'Adopción', about: 'Días con uso real en los últimos 30', evaluator: 'codigo', unit: 'días', cuts: [3, 8, 15, 22] },
-  { id: 'frecuencia', category: 'herramienta', name: 'Frecuencia', about: 'Parte de los prompts que llegan a menos de 10 min del anterior', evaluator: 'codigo', unit: 'proporción', cuts: [0.1, 0.3, 0.5, 0.7] },
+  { id: 'adopcion', category: 'herramienta', name: 'Adopción', about: 'Días con uso real en los últimos 30', evaluator: 'codigo', unit: 'días', cuts: cut('adopcion') },
+  { id: 'frecuencia', category: 'herramienta', name: 'Frecuencia', about: 'Parte de los prompts que llegan a menos de 10 min del anterior', evaluator: 'codigo', unit: 'proporción', cuts: cut('frecuencia') },
   // 0.5.0: «Sesiones por día» fused into Jornada: hours with Claude and the sessions opened in them.
-  { id: 'jornada', category: 'herramienta', name: 'Jornada', about: 'Horas por día con Claude en uso y sesiones que abres en ese tiempo', evaluator: 'codigo', unit: 'h/día', cuts: [0.5, 1, 3, 6], also: { key: 'sesiones', cuts: [1.5, 3, 5, 8] } },
-  { id: 'profundidad', category: 'herramienta', name: 'Profundidad', about: 'Prompts por sesión', evaluator: 'codigo', unit: 'prompts/sesión', cuts: [3, 6, 16, 41] },
-  { id: 'consumo', category: 'herramienta', name: 'Consumo', about: 'Tokens nuevos por día activo (sin lecturas de caché)', evaluator: 'codigo', unit: 'tokens/día', cuts: [50_000, 250_000, 1_000_000, 5_000_000] },
-  { id: 'variedad', category: 'herramienta', name: 'Variedad', about: 'Herramientas distintas que Claude usa por ti', evaluator: 'codigo', unit: 'herramientas', cuts: [3, 6, 10, 15] },
-  { id: 'contexto', category: 'estructura', name: 'Referencias', about: 'Prompts que entregan el archivo o la ruta exacta (con @ o adjunto) en vez de describirlo', evaluator: 'codigo', unit: 'proporción', cuts: [0.02, 0.1, 0.25, 0.5] },
+  { id: 'jornada', category: 'herramienta', name: 'Jornada', about: 'Horas por día con Claude en uso y sesiones que abres en ese tiempo', evaluator: 'codigo', unit: 'h/día', cuts: cut('jornada'), also: { key: 'sesiones', cuts: cut('jornada_sesiones') } },
+  { id: 'profundidad', category: 'herramienta', name: 'Profundidad', about: 'Prompts por sesión', evaluator: 'codigo', unit: 'prompts/sesión', cuts: cut('profundidad') },
+  { id: 'consumo', category: 'herramienta', name: 'Consumo', about: 'Tokens nuevos por día activo (sin lecturas de caché)', evaluator: 'codigo', unit: 'tokens/día', cuts: cut('consumo') },
+  { id: 'variedad', category: 'herramienta', name: 'Variedad', about: 'Herramientas distintas que Claude usa por ti', evaluator: 'codigo', unit: 'herramientas', cuts: cut('variedad') },
+  { id: 'contexto', category: 'estructura', name: 'Referencias', about: 'Prompts que entregan el archivo o la ruta exacta (con @ o adjunto) en vez de describirlo', evaluator: 'codigo', unit: 'proporción', cuts: cut('contexto') },
   // Same id as before; since 2026 the official guidance is spec first (interview → written spec → check), with plan mode as one way to do it.
-  { id: 'planificacion', category: 'estructura', name: 'Especificación', about: 'Veces que acuerda qué se va a hacer antes de construir (spec, plan o entrevista previa), por cada 100 prompts', evaluator: 'codigo', unit: 'por 100', cuts: [0.5, 1, 3, 8] },
-  { id: 'skills', category: 'herramienta', name: 'Skills', about: 'Skills (recetas guardadas) usadas por día activo', evaluator: 'codigo', unit: 'por día', cuts: [0.1, 0.5, 2, 5] },
-  { id: 'conectores', category: 'herramienta', name: 'Conectores', about: 'Llamadas a apps conectadas (conectores MCP) por día activo', evaluator: 'codigo', unit: 'por día', cuts: [1, 2, 10, 50] },
-  { id: 'conduccion', category: 'estructura', name: 'Conducción', about: 'Veces que detiene a Claude para corregir el rumbo, por cada 100 prompts', evaluator: 'codigo', unit: 'por 100', cuts: [0.5, 1, 3, 8] },
-  { id: 'escritorio', category: 'herramienta', name: 'Escritorio', about: 'Parte del trabajo hecho en la app de escritorio', evaluator: 'codigo', unit: 'proporción', cuts: [0.25, 0.5, 0.75, 0.95] },
-  { id: 'movil', category: 'herramienta', name: 'Móvil', about: 'Días en que manejas tus sesiones desde el teléfono o la web (Remote Control)', evaluator: 'codigo', unit: 'proporción de días', cuts: [0.05, 0.15, 0.3, 0.5] },
-  { id: 'artefactos', category: 'herramienta', name: 'Artefactos', about: 'Páginas, tableros y apps que publicas o fijas como artefactos, por día activo', evaluator: 'codigo', unit: 'por día', cuts: [0.05, 0.2, 0.5, 2] },
-  { id: 'nube', category: 'herramienta', name: 'Nube', about: 'Trabajo que mandas a correr en la nube: sesiones cloud, rutinas y disparadores remotos, por día activo', evaluator: 'codigo', unit: 'por día', cuts: [0.05, 0.2, 0.5, 2] },
-  { id: 'delegacion', category: 'sistema', name: 'Delegación', about: 'Subagentes y workflows lanzados por día activo', evaluator: 'codigo', unit: 'por día', cuts: [0.1, 0.5, 2, 8] },
-  { id: 'automatizacion', category: 'sistema', name: 'Automatización', about: 'Loops, tareas programadas, monitores y disparadores por día activo', evaluator: 'codigo', unit: 'por día', cuts: [0.05, 0.2, 0.5, 2] },
-  { id: 'comandos', category: 'sistema', name: 'Comandos', about: 'Parte de los prompts que arrancan un comando o skill guardado (/algo)', evaluator: 'codigo', unit: 'proporción', cuts: [0.01, 0.03, 0.08, 0.15] },
-  { id: 'construccion', category: 'sistema', name: 'Sistematiza', about: 'Ediciones a skills, reglas, CLAUDE.md, hooks o mods por día activo', evaluator: 'codigo', unit: 'por día', cuts: [0.05, 0.2, 1, 3] },
-  { id: 'memoria', category: 'sistema', name: 'Memoria', about: 'Veces que guardas algo en la memoria de Claude (archivos de memoria, MEMORY.md, CLAUDE.md) por día activo', evaluator: 'codigo', unit: 'por día', cuts: [0.05, 0.2, 0.5, 1.5] },
+  { id: 'planificacion', category: 'estructura', name: 'Especificación', about: 'Veces que acuerda qué se va a hacer antes de construir (spec, plan o entrevista previa), por cada 100 prompts', evaluator: 'codigo', unit: 'por 100', cuts: cut('planificacion') },
+  { id: 'skills', category: 'herramienta', name: 'Skills', about: 'Skills (recetas guardadas) usadas por día activo', evaluator: 'codigo', unit: 'por día', cuts: cut('skills') },
+  { id: 'conectores', category: 'herramienta', name: 'Conectores', about: 'Llamadas a apps conectadas (conectores MCP) por día activo', evaluator: 'codigo', unit: 'por día', cuts: cut('conectores') },
+  { id: 'conduccion', category: 'estructura', name: 'Conducción', about: 'Veces que detiene a Claude para corregir el rumbo, por cada 100 prompts', evaluator: 'codigo', unit: 'por 100', cuts: cut('conduccion') },
+  { id: 'escritorio', category: 'herramienta', name: 'Escritorio', about: 'Parte del trabajo hecho en la app de escritorio', evaluator: 'codigo', unit: 'proporción', cuts: cut('escritorio') },
+  { id: 'movil', category: 'herramienta', name: 'Móvil', about: 'Días en que manejas tus sesiones desde el teléfono o la web (Remote Control)', evaluator: 'codigo', unit: 'proporción de días', cuts: cut('movil') },
+  { id: 'artefactos', category: 'herramienta', name: 'Artefactos', about: 'Páginas, tableros y apps que publicas o fijas como artefactos, por día activo', evaluator: 'codigo', unit: 'por día', cuts: cut('artefactos') },
+  { id: 'nube', category: 'herramienta', name: 'Nube', about: 'Trabajo que mandas a correr en la nube: sesiones cloud, rutinas y disparadores remotos, por día activo', evaluator: 'codigo', unit: 'por día', cuts: cut('nube') },
+  { id: 'delegacion', category: 'sistema', name: 'Delegación', about: 'Subagentes y workflows lanzados por día activo', evaluator: 'codigo', unit: 'por día', cuts: cut('delegacion') },
+  { id: 'automatizacion', category: 'sistema', name: 'Automatización', about: 'Loops, tareas programadas, monitores y disparadores por día activo', evaluator: 'codigo', unit: 'por día', cuts: cut('automatizacion') },
+  { id: 'comandos', category: 'sistema', name: 'Comandos', about: 'Parte de los prompts que arrancan un comando o skill guardado (/algo)', evaluator: 'codigo', unit: 'proporción', cuts: cut('comandos') },
+  { id: 'construccion', category: 'sistema', name: 'Sistematiza', about: 'Ediciones a skills, reglas, CLAUDE.md, hooks o mods por día activo', evaluator: 'codigo', unit: 'por día', cuts: cut('construccion') },
+  { id: 'memoria', category: 'sistema', name: 'Memoria', about: 'Veces que guardas algo en la memoria de Claude (archivos de memoria, MEMORY.md, CLAUDE.md) por día activo', evaluator: 'codigo', unit: 'por día', cuts: cut('memoria') },
 ]
 
 // Text metrics: Haiku scores each 10-prompt window against these anchors; Sonnet recalibrates daily.

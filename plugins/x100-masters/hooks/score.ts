@@ -1,5 +1,6 @@
 // Pure scoring: daily usage counters → code metrics, text levels → profile. No engine calls here.
 import { ALL_METRICS, CATEGORIES, CODE_METRICS, TEXT_METRICS, TIERS, WEIGHTS, codeLevel, levelOf } from './rubric'
+import { MINIMUMS, levelToPercent, realSeniorityOf, seniorityOf } from './baseline'
 import type { Category, Evaluator, MastersProfile, MetricResult, Potential, Recommendation } from '../types'
 
 export type Day = {
@@ -150,16 +151,16 @@ export const AVERAGE_DAYS = 10
 const DAY = 86_400_000
 const round1 = (n: number) => Math.round(n * 10) / 10
 const mean = (list: number[]) => (list.length === 0 ? null : list.reduce((a, b) => a + b, 0) / list.length)
-// 0.5.0 (Tomás 2026-11-26): scores read a little acid, never optimistic. The 1-5 average maps to 0-100 through
-// x·(1+x)/2: what used to read 80 now reads 72, 54 reads 42, 30 reads 20, and 100 is still 100. Levels 1-5 stay.
-export const acid = (share: number) => {
-  const x = Math.max(0, Math.min(1, share))
-  return (x * (1 + x)) / 2
-}
+// 0.6.0 (hilo E, 2026-11-28): the 1-5 average maps to 0-100 through the seniority curve of baseline.ts, anchored
+// Junior 25 · Semi-senior 45 · Senior 70 · Referente 90. It replaces 0.5.0's x·(1+x)/2 and stays acid, never
+// optimistic: it is never above the straight line, but a raw 80 now reads 76 instead of 72.
 export const toPercent = (levels: number[]) => {
   const avg = mean(levels)
-  return avg === null ? null : Math.round(acid((avg - 1) / 4) * 100)
+  return avg === null ? null : Math.round(levelToPercent(avg))
 }
+// The tier name is the seniority of the score (TIERS = the E1 names).
+export const tierOf = (score: number): string => TIERS[seniorityOf(score).level] ?? 'Sin evidencia'
+export const realTierOf = (score: number): string => TIERS[realSeniorityOf(score).level] ?? 'Sin evidencia'
 
 // The usage a given day saw: its own trailing 30 days.
 const upTo = (usage: Usage, key: string) => {
@@ -202,7 +203,7 @@ export const buildProfile = (
   const metrics: MetricResult[] = [
     ...CODE_METRICS.map(metric => {
       const level = averaged(metric.id)
-      return { id: metric.id, category: metric.category, level: level === null ? null : round1(level), value: Math.round((values[metric.id] ?? 0) * 100) / 100, evaluator: 'codigo' as const, model: 'reglas-v3', at }
+      return { id: metric.id, category: metric.category, level: level === null ? null : round1(level), value: Math.round((values[metric.id] ?? 0) * 100) / 100, evaluator: 'codigo' as const, model: 'reglas-v4', at }
     }),
     ...TEXT_METRICS.map(metric => {
       const found = text[metric.id]
@@ -226,7 +227,7 @@ export const buildProfile = (
   return {
     email,
     score,
-    tier: TIERS[Math.min(4, Math.floor(score / 20))] ?? 'Inicial',
+    tier: tierOf(score),
     categories,
     metrics,
     recommendations,
@@ -265,9 +266,9 @@ export const REAL = {
   times: 4, // times the level must be reached
   within: 10, // two of them inside this many consecutive days
   memory: 120, // days a reached level is remembered
-  fullDays: 8, // substantive days for full confidence
-  crackScore: 80,
-  crackConfidence: 0.75,
+  fullDays: MINIMUMS.realFullDays, // substantive days for full confidence (advisor table: 10, was 8)
+  crackScore: MINIMUMS.crackScore, // the Referente band
+  crackConfidence: MINIMUMS.crackConfidence, // advisor table: 1, was 0.75
 } as const
 
 // Counted over the whole period: one day alone says nothing about them.
@@ -394,7 +395,7 @@ export const potentialLevels = (
     days: keys.length,
     categories,
     score,
-    tier: TIERS[Math.min(4, Math.floor(score / 20))] ?? 'Inicial',
+    tier: realTierOf(score),
     crack: score >= REAL.crackScore && confidence >= REAL.crackConfidence,
     recurrent,
   }
