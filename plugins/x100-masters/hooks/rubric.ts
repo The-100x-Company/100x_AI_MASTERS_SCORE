@@ -1,4 +1,6 @@
-// The rubric of «Tu Nivel en Claude» (The 100x Co): 41 metrics in four categories, each scored 1 (Inicial) to 5 (Experto).
+// The rubric of «Tu Nivel en Claude» (The 100x Co): 41 metrics in four categories, each scored 1 to 5.
+// 0.6.0 (hilo E): levels 1-5 are the seniority scale E1 shifted by one: 1 Sin evidencia · 2 Junior · 3 Semi-senior · 4 Senior · 5 Referente.
+// Cuts, sources and the 0-100 curve: hooks/baseline.ts and docs/0B_LINEA_BASE_X100_MASTERS.md.
 // Code scores what can be counted; Haiku reads each 10-prompt window; Sonnet calibrates once a day.
 import type { Category, Evaluator } from '../types'
 
@@ -24,7 +26,8 @@ export const CATEGORY_ABOUT: Record<Category, string> = {
   valor: 'Si trabaja sobre el valor de la compañía: conoce sus KPIs, mide, analiza retorno y prioriza por impacto.',
 }
 
-export const TIERS = ['Inicial', 'Básico', 'Competente', 'Avanzado', 'Experto'] as const
+// One seniority scale for everything (E1): the overall tier, each metric, the talent DNA and the business areas.
+export const TIERS = ['Sin evidencia', 'Junior', 'Semi-senior', 'Senior', 'Referente'] as const
 
 type Cuts = readonly [number, number, number, number]
 
@@ -36,12 +39,12 @@ export const CODE_METRICS: readonly (Metric & { cuts: Cuts; unit: string; also?:
   { id: 'jornada', category: 'herramienta', name: 'Jornada', about: 'Horas por día con Claude en uso y sesiones que abres en ese tiempo', evaluator: 'codigo', unit: 'h/día', cuts: [0.5, 1, 3, 6], also: { key: 'sesiones', cuts: [1.5, 3, 5, 8] } },
   { id: 'profundidad', category: 'herramienta', name: 'Profundidad', about: 'Prompts por sesión', evaluator: 'codigo', unit: 'prompts/sesión', cuts: [3, 6, 16, 41] },
   { id: 'consumo', category: 'herramienta', name: 'Consumo', about: 'Tokens nuevos por día activo (sin lecturas de caché)', evaluator: 'codigo', unit: 'tokens/día', cuts: [50_000, 250_000, 1_000_000, 5_000_000] },
-  { id: 'variedad', category: 'herramienta', name: 'Variedad', about: 'Herramientas distintas que Claude usa por ti', evaluator: 'codigo', unit: 'herramientas', cuts: [3, 6, 10, 15] },
+  { id: 'variedad', category: 'herramienta', name: 'Variedad', about: 'Herramientas distintas que Claude usa por ti', evaluator: 'codigo', unit: 'herramientas', cuts: [8, 15, 25, 40] },
   { id: 'contexto', category: 'estructura', name: 'Referencias', about: 'Prompts que entregan el archivo o la ruta exacta (con @ o adjunto) en vez de describirlo', evaluator: 'codigo', unit: 'proporción', cuts: [0.02, 0.1, 0.25, 0.5] },
   // Same id as before; since 2026 the official guidance is spec first (interview → written spec → check), with plan mode as one way to do it.
   { id: 'planificacion', category: 'estructura', name: 'Especificación', about: 'Veces que acuerda qué se va a hacer antes de construir (spec, plan o entrevista previa), por cada 100 prompts', evaluator: 'codigo', unit: 'por 100', cuts: [0.5, 1, 3, 8] },
   { id: 'skills', category: 'herramienta', name: 'Skills', about: 'Skills (recetas guardadas) usadas por día activo', evaluator: 'codigo', unit: 'por día', cuts: [0.1, 0.5, 2, 5] },
-  { id: 'conectores', category: 'herramienta', name: 'Conectores', about: 'Llamadas a apps conectadas (conectores MCP) por día activo', evaluator: 'codigo', unit: 'por día', cuts: [1, 2, 10, 50] },
+  { id: 'conectores', category: 'herramienta', name: 'Conectores', about: 'Llamadas a apps conectadas (conectores MCP) por día activo', evaluator: 'codigo', unit: 'por día', cuts: [2, 10, 50, 200] },
   { id: 'conduccion', category: 'estructura', name: 'Conducción', about: 'Veces que detiene a Claude para corregir el rumbo, por cada 100 prompts', evaluator: 'codigo', unit: 'por 100', cuts: [0.5, 1, 3, 8] },
   { id: 'escritorio', category: 'herramienta', name: 'Escritorio', about: 'Parte del trabajo hecho en la app de escritorio', evaluator: 'codigo', unit: 'proporción', cuts: [0.25, 0.5, 0.75, 0.95] },
   { id: 'movil', category: 'herramienta', name: 'Móvil', about: 'Días en que manejas tus sesiones desde el teléfono o la web (Remote Control)', evaluator: 'codigo', unit: 'proporción de días', cuts: [0.05, 0.15, 0.3, 0.5] },

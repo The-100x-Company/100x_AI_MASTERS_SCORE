@@ -3,6 +3,8 @@
 import { ARCHETYPES, PAIRS } from './talent'
 import type { Archetype, ArchetypeId, Pair } from './talent'
 import { dayKey } from './score'
+import { talentSeniority } from './baseline'
+import type { Seniority } from './baseline'
 
 // One prompt as Haiku labels it: h = higiene (formato, ortografía, traducir, resumir), d = delegación, c = co-creación.
 export type TalentLabel = { t: 'h' | 'd' | 'c'; a: string[]; e?: string }
@@ -85,6 +87,8 @@ export type TalentProfile = {
   prompts: number
   cocreation: number
   evidence: Record<string, string[]>
+  // E1 seniority of the DNA: how much of the work carries the person's own criterion (baseline.ts, TALENT_CUTS).
+  seniority: Seniority
 }
 
 const pairOf = (a: ArchetypeId, b: ArchetypeId): Pair => {
@@ -121,9 +125,13 @@ export const talentProfile = (store: TalentStore): TalentProfile => {
   const last = ranked[ranked.length - 1] as Archetype
   const beforeLast = ranked[ranked.length - 2] as Archetype
 
+  const ready = weight >= TALENT.minWeight && days >= TALENT.minDays
+  const named = (sums[first.id] ?? 0) >= TALENT.minPair && (sums[second.id] ?? 0) >= TALENT.minPair
+  const cocreation = prompts === 0 ? 0 : Math.round((100 * cocreated) / prompts)
+
   return {
-    ready: weight >= TALENT.minWeight && days >= TALENT.minDays,
-    named: (sums[first.id] ?? 0) >= TALENT.minPair && (sums[second.id] ?? 0) >= TALENT.minPair,
+    ready,
+    named,
     days,
     points,
     scores,
@@ -133,7 +141,8 @@ export const talentProfile = (store: TalentStore): TalentProfile => {
     partner: pairOf(beforeLast.id, last.id),
     weight: Math.round(weight * 10) / 10,
     prompts,
-    cocreation: prompts === 0 ? 0 : Math.round((100 * cocreated) / prompts),
+    cocreation,
     evidence: store.evidence,
+    seniority: talentSeniority({ ready, named, cocreation }),
   }
 }
