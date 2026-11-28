@@ -32,6 +32,7 @@ export const REAL_UNSURE = 'Aún faltan días de trabajo para confirmar tu nivel
 export const NOW_ABOUT = 'Cómo usaste Claude en tus últimos 10 días de trabajo. Sube y baja con lo que haces cada día.'
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const NL = String.fromCharCode(10)
 const f = (n: number) => n.toFixed(1)
 const lvl = (n: number | null | undefined) => (n === null || n === undefined ? '–' : n.toFixed(1))
 // Full names everywhere; long ones are cut with CSS ellipsis in the page, never shortened here.
@@ -146,6 +147,14 @@ const guideOf = (id: string): { measure: string; how: string[]; examples: string
 
 // One category's spider: today filled in blue, the real level as a gold dashed web.
 // Hover an axis for its card; hover the score for the whole category.
+// The small title over each category's Spiderweb Chart: what the chart answers, not the chart's kind.
+export const SPIDER_TITLES: Record<Category, string> = {
+  herramienta: 'CUÁNTO Y CÓMO USAS CLAUDE',
+  estructura: 'CÓMO ESTRUCTURAS Y ELABORAS',
+  sistema: 'SISTEMATIZACIÓN, AUTOMATIZACIÓN Y RECURSIVIDAD',
+  valor: '¿SABES ENCONTRAR VALOR DE NEGOCIO?',
+}
+
 export const spider = (profile: MastersProfile, category: Category, width = 600, team: Team | null = null) => {
   const w = 660
   const cx = w / 2
@@ -264,7 +273,7 @@ export const spider = (profile: MastersProfile, category: Category, width = 600,
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${width}" height="${Math.round((width * h) / w)}" role="img">${style}
 <rect width="${w}" height="${h}" fill="${PAPER}"/>
 <rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" fill="none" stroke="${HAIR}"/>
-<text x="20" y="32" font-size="12" fill="${INK_3}" font-family="${SANS}" letter-spacing=".08em">SPIDERWEB CHART · ${esc(CATEGORY_NAMES[category].toUpperCase())}</text>
+<text x="20" y="32" font-size="12" fill="${INK_3}" font-family="${SANS}" letter-spacing=".08em">${esc(SPIDER_TITLES[category])}</text>
 <text x="20" y="60" font-size="20" fill="${INK}" font-family="${SANS}" letter-spacing="-.01em">${esc(headline(category, realValue ?? value))}</text>
 ${legend}
 <g id="${category}-score"><rect x="${w - 170}" y="10" width="154" height="74" fill="transparent"/><text x="${w - 20}" y="46" text-anchor="end" font-size="34" fill="${INK}" font-family="${MONO}">${value === null ? '—' : value}<tspan font-size="13" fill="${INK_3}">/100 ⓘ</tspan></text>${realValue === null ? '' : `<text x="${w - 20}" y="70" text-anchor="end" font-size="12" fill="${WARM}" font-family="${MONO}">real ${realValue}</text>`}</g>
@@ -309,51 +318,86 @@ const ring = (category: Category, value: number | null, real: number | null, i: 
   return `<a class="ring" href="#cat-${category}" style="--d:${0.3 + i * 0.12}s"><svg viewBox="-2 -2 88 88" width="88" height="88"><circle cx="42" cy="42" r="${r}" fill="none" stroke="${HAIR}" stroke-width="1"/>${realArc}<circle class="arc" cx="42" cy="42" r="${r}" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round" transform="rotate(-90 42 42)" stroke-dasharray="${f(c)}" stroke-dashoffset="${f(c)}" style="--to:${f(c * (1 - share))}"/><text x="42" y="47" text-anchor="middle" font-size="17" fill="${INK}" font-family="${MONO}">${value ?? '—'}</text></svg><span>${esc(CATEGORY_NAMES[category])}</span><em class="bubble">${esc(CATEGORY_ABOUT[category])}${real === null ? '' : `<br><b style="color:${WARM};font-weight:500">Nivel real ${real}</b>`}<span class="tl">Cómo hacerlo</span><ul class="tb">${extra.how.map(text => `<li>${esc(text)}</li>`).join('')}</ul><span class="tl">Ejemplos</span><ul class="tb ex">${extra.examples.map(text => `<li>«${esc(text)}»</li>`).join('')}</ul></em></a>`
 }
 
-// A member's package as a profile, so an owner or admin sees the same Spiderweb Charts the member sees.
-const asProfile = (person: TeamPerson): MastersProfile => {
-  const metrics: MetricResult[] = ALL_METRICS.map(metric => {
-    const pair = person.metricas?.[metric.id]
-    return { id: metric.id, category: metric.category, level: pair?.[0] ?? null, potential: pair?.[1] ?? null, evaluator: metric.evaluator, model: '', at: '' }
-  })
-  const real = person.potencial
-  return {
-    email: '',
-    score: person.puntaje,
-    tier: person.nivel,
-    categories: person.categorias,
-    metrics,
-    recommendations: (person.recomendaciones ?? []).map(rec => ({ category: rec.categoria, text: rec.texto, evaluator: 'sonnet' as const, model: '', at: '' })),
-    summary: person.resumen ?? '',
-    prompts: 0,
-    days: person.dias,
-    trend: { herramienta: [], estructura: [], sistema: [], valor: [] },
-    potential:
-      real === null || typeof real.puntaje !== 'number'
-        ? null
-        : { score: real.puntaje, tier: real.nivel ?? '', categories: real.categorias ?? person.categorias, confidence: real.confianza ?? 0, crack: real.crack ?? false, recurrent: 0 },
-    realToday: {},
-    updatedAt: '',
-  }
+// ── Filters of the ranking ──────────────────────────────────────────────────────────────────────────────────────
+// One registry feeds the filter bar; the same choice filters the table, the team's Spiderweb Chart and the bell.
+// A filter is a tree of options (área › subárea); each person carries a 0-100 value per option it belongs to.
+// A parent matches when the person has a value on it or on any of its children. With `measure`, its options can also
+// be chosen as the measure («Medir por») of the table, the web and the bell.
+export type FilterOption = { id: string; label: string; color?: string; icon?: string; children?: FilterOption[] }
+export type PortalFilter = {
+  id: string
+  label: string
+  // The first entry of its list: «Todos los arquetipos», «Todas las áreas».
+  all: string
+  info?: string
+  measure?: boolean
+  options: (team: Team) => FilterOption[]
+  values: (person: TeamPerson) => Record<string, number>
+}
+export const PORTAL_FILTERS: PortalFilter[] = []
+// Adds a filter, or replaces the one with the same id. Order of registration = order in the bar.
+export const registerPortalFilter = (filter: PortalFilter) => {
+  const at = PORTAL_FILTERS.findIndex(item => item.id === filter.id)
+  if (at >= 0) PORTAL_FILTERS.splice(at, 1, filter)
+  else PORTAL_FILTERS.push(filter)
 }
 
-// Owners and admins: every member's full view, opened from the ranking (#ranking/m-<n>).
-const memberViews = (team: Team | null) =>
-  team?.admin !== true
-    ? ''
-    : team.personas
-        .map((person, k) => {
-          const shown = asProfile(person)
-          const real = shown.potential
-          return `<section class="member" id="m-${k}" hidden><a class="back" href="#ranking">← ${esc(team.ranking ?? 'Ranking')}</a>
-<h2>${esc(person.nombre)}${person.licencia === 'premium' ? ' <span class="crown" title="Licencia premium">👑</span>' : ''}</h2>
-<p class="sub">${real === null ? '' : `${REAL_NAME} <b style="color:${WARM}">${real.score}</b> · `}${NOW_NAME} <b>${shown.score}</b> · ${esc(shown.tier)} · ${person.dias} días</p>
-${shown.summary === '' ? '' : `<p class="msum">${esc(shown.summary)}</p>`}
-${CATEGORIES.map(category => {
-  const tips = improvements(shown, category)
-  return `<div class="cat in"><div class="viz">${spider(shown, category, 600, team)}</div><aside>${tips.length === 0 ? '' : `<h3>Cómo subir</h3><ul>${tips.map(tip => `<li>${esc(tip)}</li>`).join('')}</ul>`}</aside></div>`
-}).join('')}</section>`
-        })
-        .join('')
+// The talent archetype: a person belongs to the two archetypes of their DNA (value = intensity 0-100).
+registerPortalFilter({
+  id: 'arquetipo',
+  label: 'Arquetipo',
+  all: 'Todos los arquetipos',
+  info: 'Filtra por los dos arquetipos del ADN de talento de cada persona. Como medida, ordena por la intensidad de ese arquetipo (0 a 100).',
+  measure: true,
+  options: () => ARCHETYPES.map(item => ({ id: item.id, label: `${item.name} · ${item.alias}`, color: ARCHETYPE_COLOR[item.id] })),
+  values: person => {
+    const t = person.talento
+    if (t === null || t === undefined || !t.listo) return {}
+    return Object.fromEntries(t.top.slice(0, 2).map(id => [id, t.puntajes[id] ?? 0]))
+  },
+})
+// areas: el hilo D registra aquí «Áreas de negocio › subárea» con registerPortalFilter({ id: 'area', … }).
+
+// What travels with each person to the page. Advice and summary only for owners and admins (the member's view).
+const slim = (person: TeamPerson, admin: boolean) => {
+  const { recomendaciones, resumen, ...rest } = person
+  const fx = Object.fromEntries(PORTAL_FILTERS.map(filter => [filter.id, filter.values(person)]).filter(([, v]) => Object.keys(v as object).length > 0))
+  return admin ? { ...rest, recomendaciones, resumen, fx } : { ...rest, fx }
+}
+
+// Bytes of a string in UTF-8: the host's write limit counts bytes, not characters.
+export const utf8Bytes = (text: string) => {
+  let n = 0
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    if (c < 0x80) n += 1
+    else if (c < 0x800) n += 2
+    else if (c >= 0xd800 && c <= 0xdbff) {
+      n += 4
+      i++
+    } else n += 3
+  }
+  return n
+}
+
+// The host refuses writes over 4 194 304 bytes; every file of the portal stays under this budget.
+export const FILE_BUDGET = 2_500_000
+
+// Packs pieces into groups whose joined size stays under the budget (one piece never splits).
+const pack = (pieces: string[], budget: number) => {
+  const groups: string[][] = []
+  let size = Infinity
+  for (const piece of pieces) {
+    const bytes = utf8Bytes(piece) + 1
+    if (size + bytes > budget) {
+      groups.push([])
+      size = 0
+    }
+    groups[groups.length - 1]!.push(piece)
+    size += bytes
+  }
+  return groups
+}
 
 // The portal's script, plain JavaScript (no escapes: [/] and [0-9] in regexes). __ACCENT__ is replaced when the page is built.
 const PORTAL_JS = String.raw`(() => {
@@ -420,11 +464,13 @@ const PORTAL_JS = String.raw`(() => {
     if (h > vh - 16) { top = 8; tip.style.maxHeight = (vh - 16) + 'px' }
     tip.style.left = left + 'px'; tip.style.top = top + 'px'; tip.style.visibility = 'visible'
   }
+  let gxHtml = null
   const tipHtml = t => {
+    if (t.dataset && t.dataset.gx !== undefined && gxHtml) return gxHtml(t)
     if (t.dataset && t.dataset.tip !== undefined) return esc(t.dataset.tip).split(NL).join('<br>')
     const em = t.querySelector('em'); return em ? em.innerHTML : ''
   }
-  const tipTarget = e => e.target && e.target.closest ? e.target.closest('.info,.ring,[data-tip]') : null
+  const tipTarget = e => e.target && e.target.closest ? e.target.closest('.info,.ring,[data-tip],[data-gx]') : null
   document.addEventListener('mouseover', e => { const t = tipTarget(e); if (t) { const h = tipHtml(t); if (h) placeTip(h, t) } })
   document.addEventListener('mouseout', e => { const t = tipTarget(e); if (t && !(e.relatedTarget && t.contains(e.relatedTarget))) hideTip() })
   document.addEventListener('focusin', e => { const t = tipTarget(e); if (t) { const h = tipHtml(t); if (h) placeTip(h, t) } })
@@ -432,16 +478,33 @@ const PORTAL_JS = String.raw`(() => {
   addEventListener('scroll', hideTip, { passive: true })
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip() })
 
-  // Data.
+  // Data. The page carries the team's frame; the people arrive in the data files loaded before this script.
   const team = J('team'), NAMES = J('names') || {}, CATS = J('cats') || {}, GUIDE = J('guide') || {}, ARCH = J('arch') || {}, MINE = J('mine') || {}
+  const FILTERS = J('filters') || []
   const CAT_IDS = ['herramienta', 'estructura', 'sistema', 'valor']
   const CAT_SHORT = { herramienta: 'Herramienta', estructura: 'Estructura', sistema: 'Sistema', valor: 'Valor' }
-  const SEGC = { top: '#94B27E', mid: '#8E9DD6', low: '#D67D5E' }
-  const SEGN = { top: 'Top', mid: 'Mid', low: 'Low' }
+  const SEGC = { top: '#94B27E', mid: '#8E9DD6', low: '#D67D5E', none: '#4B4F55' }
+  const SEGN = { top: 'Top', mid: 'Mid', low: 'Low', none: 'Sin dato' }
   const DIMS = Object.keys(NAMES).sort((a, b) => CAT_IDS.indexOf(NAMES[a][1]) - CAT_IDS.indexOf(NAMES[b][1]))
-  const people = team && team.personas ? team.personas : []
+  const people = team ? (window.__x100e || []) : []
+  const dataLost = !!team && (!!window.__x100x || people.length < (team.n || 0))
   const realOf = p => (p.potencial && typeof p.potencial.puntaje === 'number') ? p.potencial.puntaje : null
   const num1 = v => v === null || v === undefined ? '–' : (Math.round(v * 10) / 10).toString()
+  const hasMember = k => !!team && !!team.admin && k >= 0 && k < people.length
+
+  // The filter registry (hierarchies: a parent matches when the person has it or any of its children).
+  const optBy = {}
+  const flat = F => { const out = []; const walk = (o, d) => { o.depth = d; out.push(o); (o.children || []).forEach(c => walk(c, d + 1)) }; F.options.forEach(o => walk(o, 0)); return out }
+  FILTERS.forEach(F => { optBy[F.id] = {}; flat(F).forEach(o => optBy[F.id][o.id] = o) })
+  const fxv = (p, fid, o) => {
+    const v = p.fx && p.fx[fid]; if (!v || !o) return null
+    if (typeof v[o.id] === 'number') return v[o.id]
+    let best = null; (o.children || []).forEach(c => { const x = fxv(p, fid, c); if (x !== null && (best === null || x > best)) best = x })
+    return best
+  }
+  const pick = {}
+  const passesFx = p => { for (const fid in pick) { if (pick[fid] && fxv(p, fid, optBy[fid][pick[fid]]) === null) return false } return true }
+  const indent = d => d > 0 ? '   '.repeat(d) + '› ' : ''
 
   let by = 'real', measure = 'total', seg = 'all', limit = 50
   const sort = { key: null, dir: -1 }
@@ -450,11 +513,21 @@ const PORTAL_JS = String.raw`(() => {
   const metricVal = (p, id) => { const m = p.metricas && p.metricas[id]; if (!m) return null; const v = by === 'real' ? (m[1] == null ? m[0] : m[1]) : m[0]; return typeof v === 'number' ? v : null }
   const catVal = (p, c) => { const src = by === 'real' && p.potencial && p.potencial.categorias ? p.potencial.categorias : p.categorias; const v = src ? src[c] : null; return typeof v === 'number' ? v : null }
   const totalVal = p => by === 'real' ? (realOf(p) == null ? p.puntaje : realOf(p)) : p.puntaje
-  const mval = p => measure === 'total' ? totalVal(p) : measure.indexOf('cat:') === 0 ? catVal(p, measure.slice(4)) : metricVal(p, measure.slice(4))
   const isDim = () => measure.indexOf('dim:') === 0
   const isCat = () => measure.indexOf('cat:') === 0
+  const isFx = () => measure.indexOf('fx:') === 0
+  const fxParts = m => { const rest = m.slice(3), i = rest.indexOf(':'); return [rest.slice(0, i), rest.slice(i + 1)] }
+  const fxMeasure = p => { const [fid, oid] = fxParts(measure); return fxv(p, fid, optBy[fid] && optBy[fid][oid]) }
+  const mval = p => measure === 'total' ? totalVal(p) : isCat() ? catVal(p, measure.slice(4)) : isFx() ? fxMeasure(p) : metricVal(p, measure.slice(4))
+  const measureHi = () => isDim() ? 5 : 100
+  const measureName = () => {
+    if (measure === 'total') return 'Puntaje total'
+    if (isCat()) return (CATS[measure.slice(4)] || [measure])[0]
+    if (isFx()) { const [fid, oid] = fxParts(measure), F = FILTERS.find(x => x.id === fid), o = optBy[fid] && optBy[fid][oid]; return (F ? F.label + ' › ' : '') + (o ? o.label : oid) }
+    return (NAMES[measure.slice(4)] || [measure])[0]
+  }
 
-  // Percentiles of the selected measure: top >= p80, low <= p20.
+  // Percentiles of the selected measure over the whole team: top >= p80, low <= p20.
   let P80 = 0, P20 = 0, rankOf = new Map()
   const pct = (list, q) => { if (list.length === 0) return 0; const x = (list.length - 1) * q, lo = Math.floor(x), hi = Math.ceil(x); return list[lo] + (list[hi] - list[lo]) * (x - lo) }
   const segOf = p => { const v = mval(p); if (v === null || v === undefined) return 'none'; if (P80 === P20) return 'mid'; return v >= P80 ? 'top' : v <= P20 ? 'low' : 'mid' }
@@ -463,8 +536,10 @@ const PORTAL_JS = String.raw`(() => {
     P80 = pct(vals, .8); P20 = pct(vals, .2)
     const order = people.map(p => ({ p, v: mval(p) })).sort((a, b) => (b.v === null ? -1 : b.v) - (a.v === null ? -1 : a.v))
     rankOf = new Map(order.map((x, i) => [x.p, i + 1]))
-    const th = $('#f-th'); if (th) th.textContent = vals.length === 0 ? '' : 'Top desde ' + num1(P80) + ' · Low hasta ' + num1(P20)
   }
+  // The crowns: #1 in real level and #1 in momentary level, over the whole team.
+  const bestOf = get => { let b = null, bv = -Infinity; people.forEach(p => { const v = get(p); if (typeof v === 'number' && v > bv) { bv = v; b = p } }); return b }
+  const crownReal = bestOf(realOf), crownNow = bestOf(p => p.puntaje)
 
   // Bubbles.
   const info = html => '<i class="info" tabindex="0">i<em>' + html + '</em></i>'
@@ -475,32 +550,57 @@ const PORTAL_JS = String.raw`(() => {
     return esc((CATS[c] || [c, ''])[0] + ': ' + (CATS[c] || ['', ''])[1]) + '<span class="tl">Cómo hacerlo</span>' + list(ids.map(id => NAMES[id][0] + ': ' + ((GUIDE[id] || [0, ['']])[1][0] || ''))) +
       '<span class="tl">Ejemplos</span>' + list(ids.slice(0, 3).map(id => '«' + ((GUIDE[id] || [0, 0, ['']])[2][0] || '') + '»'), 'ex')
   }
+  // The card of an axis in a member's light chart: same content as the person's own card.
+  gxHtml = t => {
+    const id = t.dataset.gx, g = GUIDE[id], v = (t.dataset.v || '').split('|')
+    const st = (l, x, c) => x ? '<span class="st"><small>' + l + '</small><b' + (c ? ' style="color:' + c + '"' : '') + '>' + esc(x) + '</b></span>' : ''
+    return '<b class="tt">' + esc(NAMES[id] ? NAMES[id][0] : id) + '</b><span class="sts">' + st('Su puntaje', v[0]) + st('Nivel real', v[1], '#E9D25B') + st('Media equipo', v[2]) + '</span>' +
+      (v[3] ? '<span class="mst">Master del grupo: ' + esc(v[3]) + (v[4] ? ' · nivel ' + esc(v[4]) : '') + '</span>' : '') +
+      (g ? '<span class="gm">' + esc(g[0]) + '</span><span class="tl">Cómo hacerlo</span>' + list(g[1]) + '<span class="tl">Ejemplos</span>' + list(g[2].map(x => '«' + x + '»'), 'ex') : '')
+  }
 
-  // Columns.
+  // Columns: # and Persona fixed; Nivel real, Nivel momentáneo and ADN first.
   const hasCons = people.some(p => p.consumo)
   const tok = p => p.consumo ? (p.consumo.entrada || 0) + (p.consumo.salida || 0) : null
   const nf = new Intl.NumberFormat('es-MX')
   const fmtTok = n => n === null ? '–' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n)
   const adnText = p => { const t = p.talento; if (!t || !t.listo || !t.top || !t.top[0]) return ''; return t.par || t.top.map(id => (ARCH[id] || [id])[0]).join(' + ') }
+  const leadArch = p => { const t = p.talento; return t && t.listo && t.top && t.top[0] ? t.top[0] : null }
   const barCell = (v, cls) => '<td><span class="bar ' + cls + '"><i data-w="' + (v == null ? 0 : v) + '"></i></span><span class="n">' + (v == null ? '–' : v) + '</span></td>'
   const numCell = v => '<td class="n">' + (v == null ? '–' : num1(v)) + '</td>'
   const cols = [
     { key: 'pos', label: '#', num: true, fixed: true, get: p => rankOf.get(p) },
     { key: 'nombre', label: 'Persona', fixed: true, get: p => p.nombre || '' },
     { key: 'real', label: 'Nivel real', num: true, def: true, group: 'Base', info: 'El nivel más alto que la persona alcanzó al menos 4 veces en 45 días, 2 de ellas en 10 días seguidos. Se queda 120 días.', get: p => realOf(p), cell: p => barCell(realOf(p), 'real') },
-    { key: 'now', label: 'Momento', num: true, def: true, group: 'Base', info: 'Promedio de sus últimos 10 días de trabajo.', get: p => p.puntaje, cell: p => barCell(p.puntaje, 'now') },
+    { key: 'now', label: 'Nivel momentáneo', num: true, def: true, group: 'Base', info: 'Promedio de sus últimos 10 días de trabajo.', get: p => p.puntaje, cell: p => barCell(p.puntaje, 'now') },
+    { key: 'adn', label: 'ADN', def: true, group: 'Base', info: 'Su arquetipo de talento principal y el nombre del par que forma con el segundo. Aparece cuando su radiografía ya está lista.', get: p => adnText(p),
+      cell: p => { const a = leadArch(p) ? ARCH[leadArch(p)] : null; return a ? '<td class="adn-c"><span class="adn-i">' + a[3] + '</span><span class="adn-t">' + esc(adnText(p)) + '</span></td>' : '<td class="adn-c dash">—</td>' } },
   ]
   CAT_IDS.forEach(c => cols.push({ key: 'cat:' + c, label: CAT_SHORT[c], num: true, def: true, group: 'Categorías', infoHtml: catInfo(c), get: p => catVal(p, c), cell: p => numCell(catVal(p, c)) }))
-  cols.push({ key: 'dias', label: 'Días', num: true, def: true, group: 'Base', info: 'Días de trabajo detrás de su momento actual.', get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
-  cols.push({ key: 'adn', label: 'ADN', def: true, group: 'Base', info: 'Su arquetipo de talento principal y el nombre del par que forma con el segundo. Aparece cuando su radiografía ya está lista.', get: p => adnText(p),
-    cell: p => { const t = p.talento, a = t && t.listo && t.top && t.top[0] ? ARCH[t.top[0]] : null; return a ? '<td class="adn-c"><span class="adn-i">' + a[3] + '</span><span class="adn-t">' + esc(adnText(p)) + '</span></td>' : '<td class="adn-c dash">—</td>' } })
+  cols.push({ key: 'dias', label: 'Días', num: true, def: true, group: 'Base', info: 'Días de trabajo detrás de su nivel momentáneo.', get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
   if (hasCons) cols.push({ key: 'consumo', label: 'Consumo', num: true, group: 'Base', info: 'Tokens (entrada + salida) que el propio mod gastó evaluando a esta persona, últimos 30 días. Sirve para vigilar costo. Solo lo ven owners y admins.', get: p => tok(p),
     cell: p => { const c = p.consumo; return c ? '<td class="n" data-tip="' + esc('Entrada ' + nf.format(c.entrada || 0) + NL + 'Salida ' + nf.format(c.salida || 0) + NL + 'Caché leída ' + nf.format(c.cache_leida || 0) + NL + 'Caché escrita ' + nf.format(c.cache_escrita || 0) + NL + 'Llamadas ' + nf.format(c.llamadas || 0) + NL + 'Últimos ' + (c.dias || 30) + ' días') + '">' + fmtTok(tok(p)) + '</td>' : '<td class="n">–</td>' } })
   DIMS.forEach(id => cols.push({ key: 'dim:' + id, label: NAMES[id][0], num: true, group: 'Dimensiones · ' + (CATS[NAMES[id][1]] || [NAMES[id][1]])[0], infoHtml: guideInfo(id), get: p => metricVal(p, id), cell: p => numCell(metricVal(p, id)) }))
+  // Every top-level option of a measurable filter is also a hidden column (Áreas de negocio, arquetipos).
+  FILTERS.filter(F => F.measure).forEach(F => F.options.forEach(o => {
+    const key = 'fx:' + F.id + ':' + o.id
+    cols.push({ key, label: o.label.split(' · ')[0], num: true, group: F.label, info: F.label + ' › ' + o.label, get: p => fxv(p, F.id, o), cell: p => numCell(fxv(p, F.id, o)) })
+  }))
   const colBy = Object.fromEntries(cols.map(c => [c.key, c]))
   let order = cols.map(c => c.key)
   const vis = new Set(cols.filter(c => c.def).map(c => c.key))
   const effKeys = () => order.filter(k => colBy[k].fixed || vis.has(k) || k === measure)
+
+  // The header filters (per column) also narrow the team's web and the bell: one scope for the three.
+  const passes = p => {
+    for (const k in filters) {
+      const f = String(filters[k]).trim(); if (f === '' || !colBy[k]) continue
+      const v = colBy[k].get(p)
+      if (colBy[k].num) { const n = Number(f.replace(',', '.')); if (!isNaN(n) && (v === null || v === undefined || v < n)) return false } else if (String(v == null ? '' : v).toLowerCase().indexOf(f.toLowerCase()) < 0) return false
+    }
+    return true
+  }
+  const inScope = p => (seg === 'all' || segOf(p) === seg) && passesFx(p) && passes(p)
 
   const box = $('#rank-table'), sc = $('#rank-sc'), moreBox = $('#rank-more')
   const arrow = k => sort.key === k ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''
@@ -511,17 +611,17 @@ const PORTAL_JS = String.raw`(() => {
       const c = colBy[k], f = filters[k] || '', open = openF.has(k) || f !== ''
       const cls = (k === 'pos' ? 's0 ' : k === 'nombre' ? 's1 ' : '') + (k === measure ? 'hl ' : '') + (c.num ? 'tn' : '')
       const infoMark = c.infoHtml ? info(c.infoHtml) : c.info ? info(esc(c.info)) : ''
-      return '<th class="' + cls + '" data-k="' + k + '"><div class="th-in"><span class="th-lab" data-k="' + k + '"' + (c.fixed ? '' : ' draggable="true"') + '>' + esc(c.label) + arrow(k) + '</span>' + infoMark +
-        (k === 'pos' ? '' : '<button class="th-f' + (f !== '' ? ' on' : '') + '" data-k="' + k + '" aria-label="Filtrar ' + esc(c.label) + '">' + funnel + '</button>') + '</div>' +
-        (open && k !== 'pos' ? '<input class="fi" data-k="' + k + '" value="' + esc(f) + '" placeholder="' + (c.num ? 'mín.' : 'contiene') + '" aria-label="Filtro de ' + esc(c.label) + '">' : '') + '</th>'
+      return '<th class="' + cls + '" data-k="' + esc(k) + '"><div class="th-in"><span class="th-lab" data-k="' + esc(k) + '"' + (c.fixed ? '' : ' draggable="true"') + '>' + esc(c.label) + arrow(k) + '</span>' + infoMark +
+        (k === 'pos' ? '' : '<button class="th-f' + (f !== '' ? ' on' : '') + '" data-k="' + esc(k) + '" aria-label="Filtrar ' + esc(c.label) + '">' + funnel + '</button>') + '</div>' +
+        (open && k !== 'pos' ? '<input class="fi" data-k="' + esc(k) + '" value="' + esc(f) + '" placeholder="' + (c.num ? 'mín.' : 'contiene') + '" aria-label="Filtro de ' + esc(c.label) + '">' : '') + '</th>'
     }).join('') + '</tr>'
     const head = $('#rank-head')
     head.querySelectorAll('.th-lab').forEach(el => el.onclick = () => {
       const k = el.dataset.k; if (sort.key === k) sort.dir = -sort.dir; else { sort.key = k; sort.dir = colBy[k].num && k !== 'pos' ? -1 : 1 }
       limit = 50; drawHead(); drawBody()
     })
-    head.querySelectorAll('.th-f').forEach(el => el.onclick = () => { const k = el.dataset.k; if (openF.has(k) || (filters[k] || '') !== '') { openF.delete(k); delete filters[k] } else openF.add(k); limit = 50; drawHead(); drawBody() })
-    head.querySelectorAll('.fi').forEach(el => { el.oninput = () => { filters[el.dataset.k] = el.value; limit = 50; drawBody() }; el.onclick = e => e.stopPropagation() })
+    head.querySelectorAll('.th-f').forEach(el => el.onclick = () => { const k = el.dataset.k; if (openF.has(k) || (filters[k] || '') !== '') { openF.delete(k); delete filters[k] } else openF.add(k); limit = 50; drawHead(); drawScoped() })
+    head.querySelectorAll('.fi').forEach(el => { el.oninput = () => { filters[el.dataset.k] = el.value; limit = 50; drawScoped() }; el.onclick = e => e.stopPropagation() })
     // Drag a header to move its column.
     let drag = null
     head.querySelectorAll('.th-lab[draggable]').forEach(el => el.ondragstart = e => { drag = el.dataset.k; try { e.dataTransfer.setData('text/plain', drag); e.dataTransfer.effectAllowed = 'move' } catch (x) {} })
@@ -533,14 +633,6 @@ const PORTAL_JS = String.raw`(() => {
     })
     edges()
   }
-  const passes = p => {
-    for (const k in filters) {
-      const f = String(filters[k]).trim(); if (f === '' || !colBy[k]) continue
-      const v = colBy[k].get(p)
-      if (colBy[k].num) { const n = Number(f.replace(',', '.')); if (!isNaN(n) && (v === null || v === undefined || v < n)) return false } else if (String(v == null ? '' : v).toLowerCase().indexOf(f.toLowerCase()) < 0) return false
-    }
-    return true
-  }
   const detail = (p, span) => {
     const m = p.metricas || {}
     const groups = CAT_IDS.map(c => {
@@ -550,10 +642,18 @@ const PORTAL_JS = String.raw`(() => {
     }).join('')
     return '<tr class="det"><td colspan="' + span + '">' + (groups === '' ? '<span class="empty">Esta persona aún usa una versión que no envía el detalle.</span>' : '<div class="det-grid">' + groups + '</div>') + '</td></tr>'
   }
+  const nameCell = p => {
+    const s = segOf(p)
+    return '<td class="s1"><span class="nm" title="' + esc(p.nombre) + '">' + (s === 'none' ? '' : '<i class="seg" style="background:' + SEGC[s] + '" title="' + SEGN[s] + '"></i>') +
+      (p.licencia === 'premium' ? '<i class="prem" data-tip="Licencia premium" aria-label="Licencia premium"></i>' : '') + esc(p.nombre) + '</span>' +
+      (p === crownReal ? '<span class="crown" data-tip="N.º 1 en Nivel real">👑</span>' : '') + (p === crownNow ? '<span class="crown" data-tip="N.º 1 en Nivel momentáneo">👑</span>' : '') +
+      (p.yo ? '<span class="tag">tú</span>' : '') + (p.potencial && p.potencial.puntaje >= 80 && (p.potencial.confianza || 0) >= .75 ? '<span class="tag crack">crack</span>' : '') + '</td>'
+  }
+  const chevD = d => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>'
   const drawBody = () => {
     hideTip()
     const keys = effKeys()
-    const rows = people.map((p, k) => ({ p, k })).filter(x => (seg === 'all' || segOf(x.p) === seg) && passes(x.p))
+    const rows = people.map((p, k) => ({ p, k })).filter(x => inScope(x.p))
     const sk = sort.key
     const getter = sk === null ? (p => mval(p)) : colBy[sk].get
     const dir = sk === null ? -1 : sort.dir
@@ -565,12 +665,11 @@ const PORTAL_JS = String.raw`(() => {
     })
     const cut = rows.slice(0, limit)
     const rowHtml = (x, i) => {
-      const p = x.p, s = segOf(p)
+      const p = x.p
       return '<tr class="row ' + (p.yo ? 'me' : '') + '" data-k="' + x.k + '" style="transition-delay:' + Math.min(i, 20) * 28 + 'ms">' + keys.map(k => {
-        const c = colBy[k]
         if (k === 'pos') return '<td class="pos s0">' + String(rankOf.get(p) || i + 1).padStart(2, '0') + '</td>'
-        if (k === 'nombre') return '<td class="s1"><span class="nm" title="' + esc(p.nombre) + '">' + (s === 'none' ? '' : '<i class="seg" style="background:' + SEGC[s] + '" title="' + SEGN[s] + '"></i>') + esc(p.nombre) + '</span>' + (p.licencia === 'premium' ? '<span class="crown" title="Licencia premium">👑</span>' : '') + (p.yo ? '<span class="tag">tú</span>' : '') + (p.potencial && p.potencial.puntaje >= 80 && (p.potencial.confianza || 0) >= .75 ? '<span class="tag crack">crack</span>' : '') + '</td>'
-        const cell = c.cell(p)
+        if (k === 'nombre') return nameCell(p)
+        const cell = colBy[k].cell(p)
         return k === measure ? cell.replace('<td', '<td data-hl="1"') : cell
       }).join('') + '</tr>'
     }
@@ -578,14 +677,14 @@ const PORTAL_JS = String.raw`(() => {
     $('#rank-body').querySelectorAll('tr.row').forEach(tr => tr.onclick = ev => {
       if (ev.target.closest && ev.target.closest('.info')) return
       const k = +tr.dataset.k
-      if (team.admin && document.getElementById('m-' + k)) { location.hash = '#ranking/m-' + k; return }
+      if (hasMember(k)) { location.hash = '#ranking/m-' + k; return }
       const d = tr.nextElementSibling
       if (d && d.classList.contains('det')) d.remove(); else tr.insertAdjacentHTML('afterend', detail(people[k], keys.length))
     })
     const left = rows.length - limit
     moreBox.innerHTML = left > 0 ?
-      '<button class="more-b" data-m="50" aria-label="Mostrar 50 más"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><span>+50</span></button>' +
-      '<button class="more-b all" data-m="all" aria-label="Mostrar todo"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l6 6 6-6"/><path d="M6 13l6 6 6-6"/></svg><span>Todo</span></button>' : ''
+      '<button class="more-b" data-m="50">' + chevD('M6 9l6 6 6-6') + '<span>Mostrar más</span></button>' +
+      '<button class="more-b" data-m="all">' + chevD('M6 6l6 6 6-6M6 13l6 6 6-6') + '<span>Mostrar todo</span></button>' : ''
     moreBox.querySelectorAll('.more-b').forEach(b => b.onclick = () => { limit = b.dataset.m === 'all' ? 1e9 : limit + 50; drawBody() })
     box.classList.remove('shown')
     requestAnimationFrame(() => requestAnimationFrame(() => { box.classList.add('shown'); box.querySelectorAll('.bar i').forEach(b => b.style.width = b.dataset.w + '%') }))
@@ -609,26 +708,36 @@ const PORTAL_JS = String.raw`(() => {
     addEventListener('resize', edges)
   }
 
-  // Filter bar.
+  // Filter bar: the measure (categoría › dimensión, plus every measurable filter) and the registry's filters.
   const sel = $('#f-measure')
   const buildMeasure = () => {
-    let h = '<option value="total">Puntaje total</option><optgroup label="Categorías">' + CAT_IDS.map(c => '<option value="cat:' + c + '">' + esc((CATS[c] || [c])[0]) + '</option>').join('') + '</optgroup>'
-    CAT_IDS.forEach(c => { h += '<optgroup label="' + esc('Dimensiones · ' + (CATS[c] || [c])[0]) + '">' + DIMS.filter(id => NAMES[id][1] === c).map(id => '<option value="dim:' + id + '">' + esc(NAMES[id][0]) + '</option>').join('') + '</optgroup>' })
+    let h = '<option value="total">Puntaje total</option><optgroup label="Categoría › dimensión">'
+    CAT_IDS.forEach(c => { h += '<option value="cat:' + c + '">' + esc((CATS[c] || [c])[0]) + '</option>' + DIMS.filter(id => NAMES[id][1] === c).map(id => '<option value="dim:' + id + '">' + indent(1) + esc(NAMES[id][0]) + '</option>').join('') })
+    h += '</optgroup>'
+    FILTERS.filter(F => F.measure).forEach(F => { h += '<optgroup label="' + esc(F.label) + '">' + flat(F).map(o => '<option value="' + esc('fx:' + F.id + ':' + o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</optgroup>' })
     sel.innerHTML = h
+  }
+  const buildFilters = () => {
+    const host = $('#f-x'); if (!host) return
+    host.innerHTML = FILTERS.map(F => '<span class="fx"><select class="f-sel" data-f="' + esc(F.id) + '" aria-label="' + esc(F.label) + '"><option value="">' + esc(F.all) + '</option>' +
+      flat(F).map(o => '<option value="' + esc(o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</select>' + (F.info ? info(esc(F.info)) : '') + '</span>').join('')
+    host.querySelectorAll('.f-sel').forEach(s => s.onchange = () => { pick[s.dataset.f] = s.value; limit = 50; drawScoped() })
   }
   const measureInfo = () => {
     const el = $('#f-info em'); if (!el) return
-    el.innerHTML = measure === 'total' ? 'Puntaje total: el promedio ponderado de las cuatro categorías.' : isCat() ? catInfo(measure.slice(4)) : guideInfo(measure.slice(4))
+    el.innerHTML = measure === 'total' ? 'Puntaje total: el promedio ponderado de las cuatro categorías.' : isCat() ? catInfo(measure.slice(4)) : isFx() ? esc(measureName() + ': intensidad de 0 a 100.') : guideInfo(measure.slice(4))
   }
   const syncBar = () => {
     sel.value = measure
     document.querySelectorAll('#f-seg button').forEach(b => b.classList.toggle('on', b.dataset.s === seg))
     document.querySelectorAll('.switch button[data-by]').forEach(x => x.classList.toggle('on', x.dataset.by === by))
+    document.querySelectorAll('#f-x .f-sel').forEach(s => { s.value = pick[s.dataset.f] || ''; s.classList.toggle('on', !!s.value) })
     measureInfo()
   }
-  function redraw() { refresh(); syncBar(); drawHead(); drawBody(); drawTeamWeb(); drawGauss() }
+  function drawScoped() { drawBody(); drawTeamWeb(); drawGauss() }
+  function redraw() { refresh(); syncBar(); drawHead(); drawScoped() }
   if (team && sel) {
-    buildMeasure(); syncBar()
+    buildMeasure(); buildFilters(); syncBar()
     sel.onchange = () => { measure = sel.value; sort.key = null; limit = 50; redraw() }
     document.querySelectorAll('#f-seg button').forEach(b => b.onclick = () => { seg = b.dataset.s; limit = 50; redraw() })
     document.querySelectorAll('.switch button[data-by]').forEach(b => b.onclick = () => { by = b.dataset.by; redraw() })
@@ -637,25 +746,27 @@ const PORTAL_JS = String.raw`(() => {
     const drawPop = () => {
       const groups = []
       cols.filter(c => !c.fixed).forEach(c => { let g = groups.find(x => x.n === c.group); if (!g) { g = { n: c.group, items: [] }; groups.push(g) } g.items.push(c) })
-      pop.innerHTML = groups.map(g => '<div class="cp-g"><b>' + esc(g.n) + '</b>' + g.items.map(c => '<label><input type="checkbox" data-k="' + c.key + '"' + (vis.has(c.key) || c.key === measure ? ' checked' : '') + (c.key === measure ? ' disabled' : '') + '> ' + esc(c.label) + '</label>').join('') + '</div>').join('') + '<button class="cp-reset">Restablecer columnas</button>'
+      pop.innerHTML = groups.map(g => '<div class="cp-g"><b>' + esc(g.n) + '</b>' + g.items.map(c => '<label><input type="checkbox" data-k="' + esc(c.key) + '"' + (vis.has(c.key) || c.key === measure ? ' checked' : '') + (c.key === measure ? ' disabled' : '') + '> ' + esc(c.label) + '</label>').join('') + '</div>').join('') + '<button class="cp-reset">Restablecer columnas</button>'
       pop.querySelectorAll('input').forEach(i => i.onchange = () => { if (i.checked) vis.add(i.dataset.k); else vis.delete(i.dataset.k); drawHead(); drawBody() })
       pop.querySelector('.cp-reset').onclick = () => { vis.clear(); cols.filter(c => c.def).forEach(c => vis.add(c.key)); order = cols.map(c => c.key); drawPop(); drawHead(); drawBody() }
     }
     btn.onclick = e => { e.stopPropagation(); pop.hidden = !pop.hidden; if (!pop.hidden) drawPop() }
     document.addEventListener('click', e => { if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) pop.hidden = true })
-    $('#f-clear').onclick = () => { for (const k in filters) delete filters[k]; openF.clear(); seg = 'all'; measure = 'total'; sort.key = null; limit = 50; redraw() }
+    $('#f-clear').onclick = () => { for (const k in filters) delete filters[k]; for (const k in pick) delete pick[k]; openF.clear(); seg = 'all'; measure = 'total'; sort.key = null; limit = 50; redraw() }
   }
 
-  // Owners and admins: the whole team on one Spiderweb Chart. Click a name or a shape to light it; double-click to zoom in.
+  // Owners and admins: the whole team on one Spiderweb Chart. Click a name or a shape to light it; double-click to open it.
   const TW = document.getElementById('team-web')
-  let axesBy = 'cat'
+  let axesBy = 'cat', paintBy = 'person'
   const picked = new Set()
   const hue = i => 'hsl(' + Math.round((i * 137.5) % 360) + ',46%,62%)'
+  const paint = k => { if (paintBy === 'arch') { const a = leadArch(people[k]); return a && ARCH[a] ? ARCH[a][2] : '#4B4F55' } return hue(k) }
+  const SVG_FONT = 'Host Grotesk, Segoe UI, system-ui, sans-serif'
   function drawTeamWeb() {
-    if (!TW || !team || !team.personas) return
+    if (!TW || !team || !people.length) return
     const mode = isDim() ? 'dim' : isCat() ? 'cat' : axesBy
-    const hl = measure === 'total' ? null : measure.slice(4)
-    const idx = people.map((p, k) => k).filter(k => seg === 'all' || segOf(people[k]) === seg)
+    const hl = isCat() || isDim() ? measure.slice(4) : null
+    const idx = people.map((p, k) => k).filter(k => inScope(people[k]))
     const axes = mode === 'cat' ? CAT_IDS : DIMS
     const label = a => mode === 'cat' ? (CATS[a] || [a])[0] : NAMES[a][0]
     const val = (p, a) => {
@@ -663,6 +774,7 @@ const PORTAL_JS = String.raw`(() => {
       const v = metricVal(p, a); return v === null ? 0 : v / 5
     }
     TW.querySelectorAll('.switch button[data-ax]').forEach(x => x.classList.toggle('on', x.dataset.ax === mode))
+    TW.querySelectorAll('.switch button[data-paint]').forEach(x => x.classList.toggle('on', x.dataset.paint === paintBy))
     const W = 940, cx = W / 2, cy = 470, R = 330, n = axes.length
     const pt = (i, s) => { const an = (i / n) * Math.PI * 2 - Math.PI / 2; return [cx + Math.cos(an) * R * s, cy + Math.sin(an) * R * s] }
     const poly = vals => vals.map((v, i) => pt(i, Math.max(.03, v)).map(x => x.toFixed(1)).join(',')).join(' ')
@@ -676,81 +788,138 @@ const PORTAL_JS = String.raw`(() => {
     const shown = idx.map(k => people[k])
     const withData = shown.filter(p => axes.some(a => val(p, a) > 0))
     if (withData.length < 2) {
-      svg += '<text x="' + cx + '" y="' + (cy - 8) + '" text-anchor="middle" fill="#A9ADB1" font-size="22" font-family="Host Grotesk, Segoe UI, system-ui, sans-serif">Aquí verás el Spiderweb del equipo</text>'
-      svg += '<text x="' + cx + '" y="' + (cy + 22) + '" text-anchor="middle" fill="#84888E" font-size="15" font-family="Host Grotesk, Segoe UI, system-ui, sans-serif">Aparece cuando al menos 2 personas reinicien Claude y envíen sus datos.</text></svg>'
+      svg += '<text x="' + cx + '" y="' + (cy - 8) + '" text-anchor="middle" fill="#A9ADB1" font-size="22" font-family="' + SVG_FONT + '">' + (people.length >= 2 ? 'Ninguna figura cumple estos filtros' : 'Aquí verás el Spiderweb del equipo') + '</text>'
+      svg += '<text x="' + cx + '" y="' + (cy + 22) + '" text-anchor="middle" fill="#84888E" font-size="15" font-family="' + SVG_FONT + '">' + (people.length >= 2 ? 'Quita un filtro de arriba para ver más personas.' : 'Aparece cuando al menos 2 personas reinicien Claude y envíen sus datos.') + '</text></svg>'
       TW.querySelector('.tw-body').innerHTML = svg
       return
     }
     const avg = axes.map(a => shown.reduce((t, p) => t + val(p, a), 0) / Math.max(1, shown.length))
     idx.forEach(k => {
-      const p = people[k], on = picked.has(k), dim = picked.size > 0 && !on
-      svg += '<polygon class="tw-p" data-k="' + k + '" points="' + poly(axes.map(a => val(p, a))) + '" fill="' + hue(k) + '" fill-opacity="' + (on ? .16 : dim ? 0 : .03) + '" stroke="' + hue(k) + '" stroke-opacity="' + (on ? 1 : dim ? .06 : .35) + '" stroke-width="' + (on ? 2.4 : 1.1) + '" style="--d:' + (k % 30 * 40) + 'ms" data-tip="' + esc(p.nombre) + '"></polygon>'
+      const p = people[k], on = picked.has(k), dim = picked.size > 0 && !on, c = paint(k)
+      svg += '<polygon class="tw-p" data-k="' + k + '" points="' + poly(axes.map(a => val(p, a))) + '" fill="' + c + '" fill-opacity="' + (on ? .16 : dim ? 0 : .03) + '" stroke="' + c + '" stroke-opacity="' + (on ? 1 : dim ? .06 : .35) + '" stroke-width="' + (on ? 2.4 : 1.1) + '" style="--d:' + (k % 30 * 40) + 'ms" data-tip="' + esc(p.nombre + (adnText(p) ? NL + adnText(p) : '')) + '"></polygon>'
     })
     svg += '<polygon points="' + poly(avg) + '" fill="none" stroke="#E6E8EA" stroke-width="2" stroke-dasharray="6 5" class="tw-avg" data-tip="Media de las personas dibujadas"></polygon></svg>'
-    const chips = '<div class="tw-chips"><button class="chip all' + (picked.size === 0 ? ' on' : '') + '" data-k="all">Todo el equipo</button>' + idx.map(k => { const p = people[k]; return '<button class="chip' + (picked.has(k) ? ' on' : '') + '" data-k="' + k + '" style="--c:' + hue(k) + '"><i></i><span class="cn">' + esc(p.nombre) + '</span>' + (p.licencia === 'premium' ? ' 👑' : '') + '</button>' }).join('') + '</div>'
+    // Chips: the first 40 people in scope, by the measure; the filters narrow the rest.
+    const chipIdx = idx.slice().sort((a, b) => (rankOf.get(people[a]) || 1e9) - (rankOf.get(people[b]) || 1e9)).slice(0, 40)
+    const chips = '<div class="tw-chips"><button class="chip all' + (picked.size === 0 ? ' on' : '') + '" data-k="all">Todas (' + idx.length + ')</button>' + chipIdx.map(k => { const p = people[k]; return '<button class="chip' + (picked.has(k) ? ' on' : '') + '" data-k="' + k + '" style="--c:' + paint(k) + '"><i></i><span class="cn">' + esc(p.nombre) + '</span></button>' }).join('') +
+      (idx.length > chipIdx.length ? '<span class="chip-more">+' + (idx.length - chipIdx.length) + '</span>' : '') + '</div>'
     TW.querySelector('.tw-body').innerHTML = chips + svg
     const toggle = k => { if (k === 'all') picked.clear(); else { k = +k; picked.has(k) ? picked.delete(k) : picked.add(k) } drawTeamWeb() }
-    const zoom = k => { if (k !== 'all' && document.getElementById('m-' + k)) location.hash = '#ranking/m-' + k }
-    TW.querySelectorAll('.chip').forEach(c => { c.onclick = () => toggle(c.dataset.k); c.ondblclick = () => zoom(c.dataset.k) })
+    const zoom = k => { if (k !== 'all' && hasMember(+k)) location.hash = '#ranking/m-' + k }
+    TW.querySelectorAll('.chip[data-k]').forEach(c => { c.onclick = () => toggle(c.dataset.k); c.ondblclick = () => zoom(c.dataset.k) })
     TW.querySelectorAll('.tw-p').forEach(pl => { pl.onclick = () => toggle(pl.dataset.k); pl.ondblclick = () => zoom(pl.dataset.k) })
   }
-  if (TW) TW.querySelectorAll('.switch button[data-ax]').forEach(b => b.onclick = () => { axesBy = b.dataset.ax; if (measure !== 'total') { measure = 'total'; sort.key = null; redraw() } else drawTeamWeb() })
+  if (TW) {
+    TW.querySelectorAll('.switch button[data-ax]').forEach(b => b.onclick = () => { axesBy = b.dataset.ax; if (isCat() || isDim()) { measure = 'total'; sort.key = null; redraw() } else drawTeamWeb() })
+    TW.querySelectorAll('.switch button[data-paint]').forEach(b => b.onclick = () => { paintBy = b.dataset.paint; drawTeamWeb() })
+  }
 
-  // Owners and admins: the bell curve of the selected measure. Each person is a dot, colored by segment.
+  // Owners and admins: the bell curve of the measure, as tall as the team's web. Each person is a dot; a click on a
+  // stretch lists its people, a click on a dot opens that person. Three views: bell, bars and one bell per category.
   const GA = document.getElementById('gauss')
-  function drawGauss() {
-    if (!GA || !team || !team.personas) return
-    const body = GA.querySelector('.g-body')
-    const all = people.map((p, k) => ({ p, k, v: mval(p) })).filter(x => x.v !== null && x.v !== undefined)
-    const title = measure === 'total' ? 'Puntaje total' : isCat() ? (CATS[measure.slice(4)] || [measure])[0] : NAMES[measure.slice(4)][0]
-    GA.querySelector('.g-t').textContent = title + (by === 'real' ? ' · nivel real' : ' · momento actual')
-    if (all.length < 3) {
-      const lg = GA.querySelector('.g-lg'); if (lg) lg.innerHTML = ''
-      let ph = '', i = 0
-      for (; i <= 80; i++) { const x = 40 + i * 11, y = 230 - 190 * Math.exp(-Math.pow((i - 40) / 15, 2) / 2); ph += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1) }
-      body.innerHTML = '<svg viewBox="0 0 940 280" class="g-svg" role="img" aria-label="Campana del equipo, aún sin datos"><path d="M40 230H920" stroke="#3A3E43"/><path d="' + ph + '" fill="none" stroke="#6D92D6" stroke-opacity=".35" stroke-width="1.6" stroke-dasharray="6 6"/>'
-        + '<text x="470" y="120" text-anchor="middle" fill="#A9ADB1" font-size="20" font-family="Host Grotesk, Segoe UI, system-ui, sans-serif">Aquí verás la campana del equipo</text>'
-        + '<text x="470" y="148" text-anchor="middle" fill="#84888E" font-size="14" font-family="Host Grotesk, Segoe UI, system-ui, sans-serif">Aparece cuando al menos 3 personas tengan este dato. Hoy lo tienen ' + all.length + '.</text></svg>'
-      return
-    }
-    const lo = 0, hi = isDim() ? 5 : 100, N = all.length
+  let gview = 'bell', gpaint = 'seg', gpick = null
+  const dotColor = x => gpaint === 'arch' ? ((ARCH[leadArch(x.p)] || [0, 0, '#4B4F55'])[2]) : SEGC[segOf(x.p)]
+  const bellPanel = (all, o) => {
+    const { x0, y0, w, h, hi, title, mark, key } = o
+    const lo = 0, N = all.length
+    let g = title ? '<text x="' + (x0 + 16) + '" y="' + (y0 + 26) + '" font-size="17" fill="' + (mark ? '#E6E8EA' : '#A9ADB1') + '" font-family="' + SVG_FONT + '"' + (mark ? ' font-weight="600"' : '') + '>' + esc(title) + '</text>' : ''
+    if (N < 3) return g + '<text x="' + (x0 + w / 2) + '" y="' + (y0 + h / 2) + '" text-anchor="middle" fill="#84888E" font-size="15" font-family="' + SVG_FONT + '">Aparece con al menos 3 personas con este dato (hoy ' + N + ').</text>'
     const mean = all.reduce((t, x) => t + x.v, 0) / N
     const sd = Math.max(Math.sqrt(all.reduce((t, x) => t + (x.v - mean) * (x.v - mean), 0) / N), (hi - lo) * .01)
-    const W = 940, pl = 40, pr = 24, pt = 30, ph = 210, ay = pt + ph
-    const X = v => pl + (v - lo) / (hi - lo) * (W - pl - pr)
-    const nb = 12, bw = (hi - lo) / nb, counts = Array(nb).fill(0)
-    all.forEach(x => { counts[Math.min(nb - 1, Math.max(0, Math.floor((x.v - lo) / bw)))]++ })
+    const pl = x0 + 40, pr = x0 + w - 24, top = y0 + (title ? 64 : 46)
+    const X = v => pl + (v - lo) / (hi - lo) * (pr - pl)
+    // Dots first: stacked so none hides another, as big as the room allows; the curve takes the rest of the height.
+    const dots = all.slice().sort((a, b) => a.v - b.v), room = Math.round(h * .32)
+    let r = 9, rowsOf = []
+    for (const rr of [9, 7, 5.5, 4.4, 3.4, 2.6, 2, 1.5, 1]) {
+      r = rr; const gp = rr * 2.3, lastX = [], at = []
+      dots.forEach(x => { const px = X(x.v); let row = 0; while (lastX[row] !== undefined && px - lastX[row] < gp) row++; lastX[row] = px; at.push(row) })
+      rowsOf = at
+      if ((Math.max.apply(null, at.concat(0)) + 1) * gp <= room) break
+    }
+    const gap = r * 2.3, dh = Math.max(Math.round(h * .12), (Math.max.apply(null, rowsOf.concat(0)) + 1) * gap + 24)
+    const ay = y0 + h - dh - 30, ph = ay - top
+    const nb = hi === 5 ? 10 : 12, bw = (hi - lo) / nb, counts = Array(nb).fill(0)
+    const binOf = v => Math.min(nb - 1, Math.max(0, Math.floor((v - lo) / bw)))
+    all.forEach(x => counts[binOf(x.v)]++)
     const pdf = v => Math.exp(-((v - mean) * (v - mean)) / (2 * sd * sd)) / (sd * Math.sqrt(2 * Math.PI))
-    const peak = Math.max(N * bw * pdf(mean), Math.max.apply(null, counts), 1)
+    const peak = Math.max(gview === 'bars' ? 0 : N * bw * pdf(mean), Math.max.apply(null, counts), 1)
     const Y = c => ay - (c / peak) * ph * .92
-    let g = '<svg viewBox="0 0 ' + W + ' %H%" class="g-svg" role="img">'
-    counts.forEach((c, i) => { if (c > 0) g += '<rect x="' + (X(lo + i * bw) + 1).toFixed(1) + '" y="' + Y(c).toFixed(1) + '" width="' + (X(lo + bw) - X(lo) - 2).toFixed(1) + '" height="' + (ay - Y(c)).toFixed(1) + '" fill="#E6E8EA" fill-opacity=".06"/>' })
-    let d = ''
-    for (let i = 0; i <= 120; i++) { const v = lo + (hi - lo) * i / 120; d += (i ? 'L' : 'M') + X(v).toFixed(1) + ' ' + Y(N * bw * pdf(v)).toFixed(1) }
-    g += '<path d="' + d + 'L' + X(hi).toFixed(1) + ' ' + ay + 'L' + X(lo).toFixed(1) + ' ' + ay + 'Z" fill="#6D92D6" fill-opacity=".08"/><path d="' + d + '" fill="none" stroke="#6D92D6" stroke-width="1.6"' + (calm ? '' : ' pathLength="1" stroke-dasharray="1" class="g-draw"') + '/>'
+    counts.forEach((c, i) => {
+      const bx = X(lo + i * bw) + 1, bwid = X(lo + bw) - X(lo) - 2, on = gpick && gpick.key === key && gpick.i === i
+      if (c > 0) g += '<rect x="' + bx.toFixed(1) + '" y="' + Y(c).toFixed(1) + '" width="' + bwid.toFixed(1) + '" height="' + (ay - Y(c)).toFixed(1) + '" fill="' + (on ? '#6D92D6' : '#E6E8EA') + '" fill-opacity="' + (on ? .35 : gview === 'bars' ? .2 : .045) + '"/>'
+      if (c > 0 && gview === 'bars') g += '<text x="' + (bx + bwid / 2).toFixed(1) + '" y="' + (Y(c) - 8).toFixed(1) + '" text-anchor="middle" font-size="12" fill="#A9ADB1" font-family="monospace">' + c + '</text>'
+      g += '<rect class="g-bin" x="' + bx.toFixed(1) + '" y="' + top + '" width="' + bwid.toFixed(1) + '" height="' + (ay - top) + '" fill="transparent" data-key="' + key + '" data-i="' + i + '" data-a="' + num1(lo + i * bw) + '" data-b="' + num1(lo + (i + 1) * bw) + '" data-tip="' + esc(c + (c === 1 ? ' persona' : ' personas') + ' entre ' + num1(lo + i * bw) + ' y ' + num1(lo + (i + 1) * bw) + NL + 'Clic para verlas') + '"/>'
+    })
+    if (gview !== 'bars') {
+      let d = ''
+      for (let i = 0; i <= 120; i++) { const v = lo + (hi - lo) * i / 120; d += (i ? 'L' : 'M') + X(v).toFixed(1) + ' ' + Y(N * bw * pdf(v)).toFixed(1) }
+      g += '<path d="' + d + 'L' + X(hi).toFixed(1) + ' ' + ay + 'L' + X(lo).toFixed(1) + ' ' + ay + 'Z" fill="#6D92D6" fill-opacity=".08" pointer-events="none"/><path d="' + d + '" fill="none" stroke="#6D92D6" stroke-width="1.8" pointer-events="none"' + (calm ? '' : ' pathLength="1" stroke-dasharray="1" class="g-draw"') + '/>'
+    }
     ;[[mean - sd, '−1σ'], [mean, 'media'], [mean + sd, '+1σ']].forEach(([v, t], i) => {
       if (v < lo || v > hi) return
-      g += '<line x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + (pt - 6) + '" y2="' + ay + '" stroke="' + (i === 1 ? '#E6E8EA' : '#84888E') + '" stroke-width="1" stroke-dasharray="' + (i === 1 ? '5 4' : '2 4') + '"/><text x="' + X(v).toFixed(1) + '" y="' + (pt - 12) + '" text-anchor="middle" font-size="11" fill="#A9ADB1" font-family="monospace">' + t + ' ' + num1(v) + '</text>'
+      g += '<line x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + (top - 6) + '" y2="' + ay + '" stroke="' + (i === 1 ? '#E6E8EA' : '#84888E') + '" stroke-width="1" stroke-dasharray="' + (i === 1 ? '5 4' : '2 4') + '" pointer-events="none"/><text x="' + X(v).toFixed(1) + '" y="' + (top - 12) + '" text-anchor="middle" font-size="12" fill="#A9ADB1" font-family="monospace">' + t + ' ' + num1(v) + '</text>'
     })
-    g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + ay + '" y2="' + ay + '" stroke="#3A3E43"/>'
-    const stepT = isDim() ? 1 : 20
-    for (let v = lo; v <= hi; v += stepT) g += '<text x="' + X(v).toFixed(1) + '" y="' + (ay + 15) + '" text-anchor="middle" font-size="10.5" fill="#84888E" font-family="monospace">' + v + '</text>'
-    // Dots under the axis, stacked so none hides another.
-    const dots = all.filter(x => seg === 'all' || segOf(x.p) === seg).sort((a, b) => a.v - b.v)
-    const lastX = []
-    let rows = 0
-    dots.forEach(x => {
-      const px = X(x.v); let r = 0
-      while (lastX[r] !== undefined && px - lastX[r] < 11) r++
-      lastX[r] = px; rows = Math.max(rows, r + 1)
-      const s = segOf(x.p)
-      g += '<circle class="g-dot" cx="' + px.toFixed(1) + '" cy="' + (ay + 30 + r * 11) + '" r="4.4" fill="' + SEGC[s] + '" fill-opacity=".9" data-k="' + x.k + '" data-tip="' + esc(x.p.nombre + NL + num1(x.v) + ' · ' + SEGN[s]) + '"/>'
+    g += '<line x1="' + pl + '" x2="' + pr + '" y1="' + ay + '" y2="' + ay + '" stroke="#3A3E43"/>'
+    const stepT = hi === 5 ? 1 : 20
+    for (let v = lo; v <= hi; v += stepT) g += '<text x="' + X(v).toFixed(1) + '" y="' + (ay + 17) + '" text-anchor="middle" font-size="12" fill="#84888E" font-family="monospace">' + v + '</text>'
+    dots.forEach((x, i) => {
+      g += '<circle class="g-dot" cx="' + X(x.v).toFixed(1) + '" cy="' + (ay + 30 + r + rowsOf[i] * gap).toFixed(1) + '" r="' + r + '" fill="' + dotColor(x) + '" fill-opacity=".9" data-k="' + x.k + '" data-tip="' + esc(x.p.nombre + NL + num1(x.v) + ' · ' + SEGN[segOf(x.p)] + (adnText(x.p) ? NL + adnText(x.p) : '')) + '"/>'
     })
-    const H = ay + 30 + Math.max(1, rows) * 11 + 18
-    body.innerHTML = g.replace('%H%', H) + '</svg>'
-    body.querySelectorAll('.g-dot').forEach(c => c.onclick = () => { if (document.getElementById('m-' + c.dataset.k)) location.hash = '#ranking/m-' + c.dataset.k })
-    const lg = GA.querySelector('.g-lg')
-    lg.innerHTML = ['top', 'mid', 'low'].map(s => '<span><i style="background:' + SEGC[s] + '"></i>' + SEGN[s] + '</span>').join('') + '<span class="mono">media ' + num1(mean) + ' · σ ' + num1(sd) + '</span>'
+    return g
+  }
+  function drawGauss() {
+    if (!GA || !team || !people.length) return
+    const body = GA.querySelector('.g-body'), lg = GA.querySelector('.g-lg')
+    GA.querySelectorAll('.switch button[data-gv]').forEach(x => x.classList.toggle('on', x.dataset.gv === gview))
+    GA.querySelectorAll('.switch button[data-gp]').forEach(x => x.classList.toggle('on', x.dataset.gp === gpaint))
+    const scoped = people.map((p, k) => ({ p, k })).filter(x => inScope(x.p))
+    GA.querySelector('.g-t').textContent = (gview === 'cats' ? 'Las cuatro categorías' : measureName()) + (by === 'real' ? ' · nivel real' : ' · nivel momentáneo') + ' · ' + scoped.length + (scoped.length === 1 ? ' persona' : ' personas')
+    const W = 1280, H = 960
+    let g = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="g-svg" role="img" aria-label="Campana del equipo">'
+    let stats = null
+    if (gview === 'cats') {
+      CAT_IDS.forEach((c, i) => {
+        const all = scoped.map(x => ({ p: x.p, k: x.k, v: catVal(x.p, c) })).filter(x => x.v !== null)
+        g += bellPanel(all, { x0: (i % 2) * 640, y0: Math.floor(i / 2) * 480, w: 640, h: 480, hi: 100, title: (CATS[c] || [c])[0], mark: measure === 'cat:' + c, key: 'cat:' + c })
+      })
+      g += '<line x1="640" x2="640" y1="20" y2="940" stroke="#24272A"/><line x1="20" x2="1260" y1="480" y2="480" stroke="#24272A"/>'
+    } else {
+      const all = scoped.map(x => ({ p: x.p, k: x.k, v: mval(x.p) })).filter(x => x.v !== null && x.v !== undefined)
+      if (all.length < 3) {
+        let ph = ''
+        for (let i = 0; i <= 80; i++) { const x = 60 + i * 14.5, y = 620 - 420 * Math.exp(-Math.pow((i - 40) / 15, 2) / 2); ph += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1) }
+        g += '<path d="M60 620H1220" stroke="#3A3E43"/><path d="' + ph + '" fill="none" stroke="#6D92D6" stroke-opacity=".35" stroke-width="1.6" stroke-dasharray="6 6"/>' +
+          '<text x="640" y="330" text-anchor="middle" fill="#A9ADB1" font-size="24" font-family="' + SVG_FONT + '">Aquí verás la campana del equipo</text>' +
+          '<text x="640" y="364" text-anchor="middle" fill="#84888E" font-size="16" font-family="' + SVG_FONT + '">Aparece cuando al menos 3 personas tengan este dato con estos filtros. Hoy lo tienen ' + all.length + '.</text>'
+      } else {
+        g += bellPanel(all, { x0: 0, y0: 0, w: W, h: H, hi: measureHi(), key: 'one' })
+        const mean = all.reduce((t, x) => t + x.v, 0) / all.length
+        stats = 'media ' + num1(mean) + ' · σ ' + num1(Math.sqrt(all.reduce((t, x) => t + (x.v - mean) * (x.v - mean), 0) / all.length))
+      }
+    }
+    body.innerHTML = g + '</svg>'
+    const keys = gpaint === 'arch' ? Object.keys(ARCH).filter(a => scoped.some(x => leadArch(x.p) === a)).map(a => [ARCH[a][2], ARCH[a][0]]) : ['top', 'mid', 'low'].map(s => [SEGC[s], SEGN[s]])
+    lg.innerHTML = keys.map(([c, t]) => '<span><i style="background:' + c + '"></i>' + esc(t) + '</span>').join('') + (stats ? '<span class="mono">' + stats + '</span>' : '')
+    body.querySelectorAll('.g-dot').forEach(c => c.onclick = () => { if (hasMember(+c.dataset.k)) location.hash = '#ranking/m-' + c.dataset.k })
+    body.querySelectorAll('.g-bin').forEach(b => b.onclick = () => {
+      const same = gpick && gpick.key === b.dataset.key && gpick.i === +b.dataset.i
+      gpick = same ? null : { key: b.dataset.key, i: +b.dataset.i, a: +b.dataset.a, b: +b.dataset.b }
+      drawGauss()
+    })
+    // The people of the chosen stretch.
+    const out = GA.querySelector('.g-list')
+    if (!gpick) { out.innerHTML = ''; return }
+    const valOf = p => gpick.key === 'one' ? mval(p) : catVal(p, gpick.key.slice(4))
+    const last = gpick.b >= (gpick.key === 'one' ? measureHi() : 100) - 1e-9
+    const inBin = scoped.filter(x => { const v = valOf(x.p); return v !== null && v !== undefined && v >= gpick.a && (v < gpick.b || (last && v <= gpick.b)) }).sort((a, b) => valOf(b.p) - valOf(a.p))
+    out.innerHTML = '<div class="gl-h">' + inBin.length + (inBin.length === 1 ? ' persona' : ' personas') + ' entre ' + num1(gpick.a) + ' y ' + num1(gpick.b) + '<button class="btn gl-x" aria-label="Cerrar">Cerrar</button></div><div class="gl-b">' +
+      inBin.map(x => (hasMember(x.k) ? '<a class="chip" href="#ranking/m-' + x.k + '"' : '<span class="chip"') + ' style="--c:' + dotColor(x) + '"><i></i><span class="cn">' + esc(x.p.nombre) + '</span><b class="mono">' + num1(valOf(x.p)) + '</b>' + (hasMember(x.k) ? '</a>' : '</span>')).join('') + '</div>'
+    out.querySelector('.gl-x').onclick = () => { gpick = null; drawGauss() }
+  }
+  if (GA) {
+    GA.querySelectorAll('.switch button[data-gv]').forEach(b => b.onclick = () => { gview = b.dataset.gv; gpick = null; drawGauss() })
+    GA.querySelectorAll('.switch button[data-gp]').forEach(b => b.onclick = () => { gpaint = b.dataset.gp; drawGauss() })
   }
 
   // «Mi nivel»: who would be my ideal partner and my ideal master.
@@ -765,9 +934,9 @@ const PORTAL_JS = String.raw`(() => {
     const their = (p, id) => { const m = p.metricas[id]; return m ? (m[1] == null ? m[0] : m[1]) : null }
     const ids = mineIds.filter(id => my(id) !== null).sort((a, b) => my(a) - my(b))
     if (ids.length < 3) return
-    const link = (x, inner) => (team.admin && document.getElementById('m-' + x.k)) ? '<a class="pp" href="#ranking/m-' + x.k + '">' + inner + '</a>' : '<div class="pp">' + inner + '</div>'
+    const link = (x, inner) => hasMember(x.k) ? '<a class="pp" href="#ranking/m-' + x.k + '">' + inner + '</a>' : '<div class="pp">' + inner + '</div>'
     const card = (x, tail) => {
-      const t = x.p.talento, a = t && t.listo && t.top && t.top[0] ? ARCH[t.top[0]] : null
+      const a = leadArch(x.p) ? ARCH[leadArch(x.p)] : null
       return '<span class="pp-i">' + (a ? a[3] : '') + '</span><span class="pp-b"><b class="pp-n">' + esc(x.p.nombre) + '</b>' + (a ? '<small style="color:' + a[2] + '">' + esc(adnText(x.p)) + '</small>' : '') + '<span class="pp-r">' + esc(tail.reason) + '</span></span><span class="pp-s">' + tail.score + '</span>'
     }
     // Ideal master: the highest real level on my weakest dimensions.
@@ -810,18 +979,101 @@ const PORTAL_JS = String.raw`(() => {
     root.hidden = false
   }
 
-  const show = () => {
-    const isRank = location.hash.indexOf('#ranking') === 0
-    const member = (location.hash.match(/^#ranking[/](m-[0-9]+)$/) || [])[1]
-    document.getElementById('pane-me').hidden = isRank
-    document.getElementById('pane-rank').hidden = !isRank
-    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', (a.dataset.tab === 'rank') === isRank))
-    document.querySelectorAll('.member').forEach(m => m.hidden = m.id !== member)
-    document.getElementById('rank-main').hidden = !!member
-    hideTip()
-    if (isRank) { scrollTo(0, 0); if (!member && people.length) redraw() }
+  // Owners and admins: a member's full view, drawn here from the data the page already has (no extra files).
+  // Same Spiderweb Charts as the person's own: today in blue, the real level in dashed gold, the group's Master in mint.
+  // The hover of each axis opens the floating card with the guide (same content as the person's own card).
+  const HEADS = J('heads') || {}, TITLES = J('titles') || {}
+  const lvl = v => v === null || v === undefined ? '–' : Number(v).toFixed(1)
+  const headline = (c, v) => v === null || v === undefined ? 'Aún sin datos' : ((HEADS[c] || [])[Math.min(4, Math.floor(v / 20))] || '')
+  const SANS = "'Host Grotesk','Segoe UI',system-ui,sans-serif", MONO = "'Geist Mono',ui-monospace,Consolas,monospace"
+  const memberWeb = (p, c) => {
+    const w = 660, cx = 330, cy = 330, r = 150, m = p.metricas || {}
+    const ids = DIMS.filter(id => NAMES[id][1] === c), n = ids.length
+    const lv = id => m[id] && typeof m[id][0] === 'number' ? m[id][0] : null
+    const pv = id => m[id] && typeof m[id][1] === 'number' ? m[id][1] : null
+    const at = (i, l) => { const a = (i / n) * Math.PI * 2 - Math.PI / 2; return [cx + Math.cos(a) * r * (l / 5), cy + Math.sin(a) * r * (l / 5)] }
+    const pts = ls => ls.map((l, i) => at(i, l).map(x => x.toFixed(1)).join(',')).join(' ')
+    const levels = ids.map(id => Math.max(.35, lv(id) || 0))
+    const hasReal = ids.some(id => pv(id) !== null)
+    const reals = ids.map((id, i) => Math.max(levels[i], pv(id) || 0))
+    const target = pts(levels), start = pts(levels.map(() => .05))
+    let g = [1, 2, 3, 4, 5].map(l => '<polygon points="' + pts(ids.map(() => l)) + '" fill="none" stroke="' + (l === 5 ? '#3A3E43' : '#24272A') + '" stroke-width="' + (l === 5 ? 1 : .75) + '"' + (l === 5 ? ' stroke-dasharray="2 4"' : '') + '/>').join('')
+    g += ids.map((_, i) => '<line x1="' + cx + '" y1="' + cy + '" x2="' + at(i, 5)[0].toFixed(1) + '" y2="' + at(i, 5)[1].toFixed(1) + '" stroke="#24272A" stroke-width=".75"/>').join('')
+    if (hasReal) g += '<polygon points="' + pts(reals) + '" fill="#E9D25B" fill-opacity=".06" stroke="#E9D25B" stroke-width="1.3" stroke-dasharray="5 4" stroke-linejoin="round" opacity="0"><animate attributeName="points" values="' + target + ';' + pts(reals) + '" begin="1.2s" dur="1.4s" calcMode="spline" keyTimes="0;1" keySplines=".16 1 .3 1" fill="freeze"/><animate attributeName="opacity" values="0;1" begin="1.2s" dur=".4s" fill="freeze"/></polygon>'
+    g += '<polygon points="' + target + '" fill="#6D92D6" fill-opacity=".18" stroke="#E6E8EA" stroke-width="1.3" stroke-linejoin="round"><animate attributeName="points" values="' + start + ';' + target + '" dur="1.6s" calcMode="spline" keyTimes="0;1" keySplines=".16 1 .3 1" fill="freeze"/></polygon>'
+    const scored = ids.map((id, i) => ({ id, i })).filter(x => lv(x.id) !== null)
+    const best = scored.slice().sort((a, b) => lv(b.id) - lv(a.id))[0], worst = scored.slice().sort((a, b) => lv(a.id) - lv(b.id))[0]
+    const spread = best && worst && lv(best.id) > lv(worst.id)
+    let hasMaster = false
+    ids.forEach((id, i) => {
+      const top = team.metricas && team.metricas[id] ? team.metricas[id].master_nivel : null
+      if (top === null || top === undefined) return
+      hasMaster = true
+      const [x, y] = at(i, Math.max(.35, top))
+      g += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.4" fill="#0D0E11" stroke="#4FD1A5" stroke-width="1.6"/>'
+    })
+    scored.forEach(({ i }) => {
+      const [x, y] = at(i, levels[i]), isW = spread && worst.i === i
+      g += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (isW ? 3.6 : 2.4) + '" fill="' + (isW ? '#6D92D6' : '#E6E8EA') + '">' + (isW && !calm ? '<animate attributeName="r" values="3.6;7;3.6" dur="2.4s" begin="1.8s" repeatCount="indefinite"/>' : '') + '</circle>'
+    })
+    const callout = (x, text, tone) => { const [px, py] = at(x.i, Math.max(1.4, levels[x.i]) * .55); return '<text x="' + px.toFixed(1) + '" y="' + py.toFixed(1) + '" text-anchor="middle" font-size="10" letter-spacing=".08em" fill="' + tone + '" font-family="' + SANS + '">' + text + '</text>' }
+    if (spread) g += callout(best, 'FORTALEZA', '#A9ADB1') + callout(worst, 'SIGUIENTE SALTO', '#6D92D6')
+    ids.forEach((id, i) => {
+      const [x, y] = at(i, 6.1), [vx, vy] = at(i, 5), name = NAMES[id][0]
+      const anchor = x < cx - 10 ? 'end' : x > cx + 10 ? 'start' : 'middle', tw = name.length * 7 + 30
+      const hx = anchor === 'end' ? x - tw : anchor === 'middle' ? x - tw / 2 : x
+      const mt = team.metricas && team.metricas[id] || {}
+      const v = [lvl(lv(id)), hasReal ? lvl(pv(id) === null ? lv(id) : pv(id)) : '', lvl(mt.media), mt.master || '', mt.master_nivel === null || mt.master_nivel === undefined ? '' : lvl(mt.master_nivel)].join('|')
+      g += '<g class="ax" data-gx="' + id + '" data-v="' + esc(v) + '"><line x1="' + cx + '" y1="' + cy + '" x2="' + vx.toFixed(1) + '" y2="' + vy.toFixed(1) + '" stroke="transparent" stroke-width="16"/><rect x="' + hx.toFixed(1) + '" y="' + (y - 12).toFixed(1) + '" width="' + tw + '" height="22" fill="transparent"/><text class="lbl" x="' + x.toFixed(1) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="' + anchor + '" font-size="12.5" fill="' + (lv(id) === null ? '#84888E' : '#A9ADB1') + '" font-family="' + SANS + '">' + esc(name) + '<tspan fill="#84888E" font-family="' + MONO + '" font-size="11"> ' + lvl(lv(id)) + '</tspan></text></g>'
+    })
+    const value = p.categorias ? p.categorias[c] : null
+    const realValue = p.potencial && p.potencial.categorias ? p.potencial.categorias[c] : null
+    const grp = team.categorias && team.categorias[c] || {}
+    const tip = [(CATS[c] || [c])[0] + ': momento ' + (value == null ? '–' : value) + (realValue == null ? '' : ' · real ' + realValue) + ' · media del equipo ' + (grp.media == null ? '–' : grp.media)]
+      .concat(grp.master ? ['Master del grupo: ' + grp.master] : [], [(CATS[c] || ['', ''])[1]], ids.map(id => NAMES[id][0] + ' ' + lvl(lv(id)) + (hasReal ? ' · real ' + lvl(pv(id) === null ? lv(id) : pv(id)) : ''))).join(NL)
+    const legend = '<g font-family="' + SANS + '" font-size="11.5"><line x1="20" y1="86" x2="40" y2="86" stroke="#E6E8EA" stroke-width="1.6"/><text x="46" y="90" fill="#A9ADB1">Momento actual</text>' +
+      (hasReal ? '<line x1="150" y1="86" x2="170" y2="86" stroke="#E9D25B" stroke-width="1.6" stroke-dasharray="5 3"/><text x="176" y="90" fill="#A9ADB1">Nivel real</text>' : '') +
+      (hasMaster ? '<circle cx="264" cy="86" r="3.4" fill="#0D0E11" stroke="#4FD1A5" stroke-width="1.6"/><text x="273" y="90" fill="#A9ADB1">Master del grupo</text>' : '') + '</g>'
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' 620" width="600" height="564" role="img"><rect width="' + w + '" height="620" fill="#0D0E11"/><rect x=".5" y=".5" width="' + (w - 1) + '" height="619" fill="none" stroke="#24272A"/>' +
+      '<text x="20" y="32" font-size="12" fill="#84888E" font-family="' + SANS + '" letter-spacing=".08em">' + esc(TITLES[c] || '') + '</text>' +
+      '<text x="20" y="60" font-size="20" fill="#E6E8EA" font-family="' + SANS + '" letter-spacing="-.01em">' + esc(headline(c, realValue == null ? value : realValue)) + '</text>' + legend +
+      '<g class="msc" data-tip="' + esc(tip) + '"><rect x="490" y="10" width="154" height="74" fill="transparent"/><text x="640" y="46" text-anchor="end" font-size="34" fill="#E6E8EA" font-family="' + MONO + '">' + (value == null ? '—' : value) + '<tspan font-size="13" fill="#84888E">/100 ⓘ</tspan></text>' +
+      (realValue == null ? '' : '<text x="640" y="70" text-anchor="end" font-size="12" fill="#E9D25B" font-family="' + MONO + '">real ' + realValue + '</text>') + '</g>' + g + '</svg>'
   }
-  if (!team || !people.length) { const b = document.getElementById('rank-table'); if (b) b.innerHTML = '<p class="empty">El ranking aparece cuando tu cuenta ya envió su primer puntaje y tu empresa está dada de alta. Vuelve a abrir el portal en unos minutos.</p>'; const fb = document.getElementById('fbar'); if (fb) fb.hidden = true } else refresh()
+  // Up to five ways to improve in a category: the evaluator's advice first, then the first step of the weakest dimensions.
+  const climb = (p, c) => {
+    const m = p.metricas || {}
+    const advice = (p.recomendaciones || []).filter(x => x.categoria === c).map(x => x.texto).slice(0, 3)
+    const weak = DIMS.filter(id => NAMES[id][1] === c && ((m[id] && m[id][0]) || 0) < 4.5).sort((a, b) => ((m[a] && m[a][0]) || 0) - ((m[b] && m[b][0]) || 0)).map(id => NAMES[id][0] + ': ' + ((GUIDE[id] || [0, ['']])[1][0] || ''))
+    return Array.from(new Set(advice.concat(weak))).slice(0, 5)
+  }
+  const memberHtml = k => {
+    const p = people[k], real = realOf(p)
+    return '<section class="member" id="m-' + k + '"><a class="back" href="#ranking">← ' + esc(team.ranking || 'Ranking') + '</a>' +
+      '<h2>' + (p.licencia === 'premium' ? '<i class="prem" data-tip="Licencia premium" aria-label="Licencia premium"></i>' : '') + esc(p.nombre) + '</h2>' +
+      '<p class="sub">' + (real === null ? '' : 'Nivel real <b style="color:#E9D25B">' + real + '</b> · ') + 'Momento actual <b>' + p.puntaje + '</b> · ' + esc(p.nivel || '') + ' · ' + p.dias + ' días</p>' +
+      (p.resumen ? '<p class="msum">' + esc(p.resumen) + '</p>' : '') +
+      CAT_IDS.map(c => { const tips = climb(p, c); return '<div class="cat in"><div class="viz">' + memberWeb(p, c) + '</div><aside>' + (tips.length ? '<h3>Cómo subir</h3><ul>' + tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') + '</aside></div>' }).join('') + '</section>'
+  }
+  const show = () => {
+    hideTip()
+    const paneRank = document.getElementById('pane-rank')
+    if (!paneRank) return
+    const isRank = location.hash.indexOf('#ranking') === 0
+    const m = (location.hash.match(/^#ranking[/]m-([0-9]+)$/) || [])[1]
+    const member = m !== undefined && hasMember(+m) ? +m : null
+    document.getElementById('pane-me').hidden = isRank
+    paneRank.hidden = !isRank
+    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', (a.dataset.tab === 'rank') === isRank))
+    document.getElementById('rank-main').hidden = member !== null
+    document.getElementById('members').innerHTML = member === null ? '' : memberHtml(member)
+    if (isRank) { scrollTo(0, 0); if (member === null && people.length) redraw() }
+  }
+  if (team && (!people.length || dataLost)) {
+    const b = document.getElementById('rank-table')
+    if (b) b.innerHTML = '<p class="empty">' + (dataLost ? 'No se pudieron leer los datos del ranking. Vuelve a abrir el portal desde Claude.' : 'El ranking aparece cuando tu cuenta ya envió su primer puntaje. Vuelve a abrir el portal en unos minutos.') + '</p>'
+    const fb = document.getElementById('fbar'); if (fb) fb.hidden = true
+  } else if (team) refresh()
   drawBuddies()
   addEventListener('hashchange', show); show()
 
@@ -845,11 +1097,24 @@ const PORTAL_JS = String.raw`(() => {
   requestAnimationFrame(draw)
 })()`
 
-// The portal: a self-contained page the mod writes to disk and opens in the browser.
-// Two tabs: «Mi nivel» and the company's ranking (it comes only to installs with a key from that company).
-export const report = (profile: MastersProfile, team: Team | null = null, talent: TalentProfile | null = null) => {
+// The portal: a page plus its data files, written side by side and opened in the browser.
+// The host refuses any write over 4 194 304 bytes, so the page carries only the person's own view and the team's frame;
+// the people (table, team's web, bell and, for admins, each member's view drawn in the page) go in data files of at
+// most FILE_BUDGET bytes each, loaded by plain <script src> (works from file://). Any team size fits.
+// Two tabs: «Mi nivel» and the company's ranking. A personal install (no company, or the team does not answer) has
+// no tabs: only the content of «Mi nivel».
+export type PortalFile = { name: string; content: string }
+export const PORTAL_NAME = 'tu-claude-score'
+
+export const portalFiles = (profile: MastersProfile, team: Team | null = null, talent: TalentProfile | null = null, base = PORTAL_NAME, stamp = Date.now()): PortalFile[] => {
   const real = profile.potential
+  const company = team !== null
   const rankName = team?.ranking ?? 'Ranking'
+  const people = team?.personas ?? []
+  const room = FILE_BUDGET - 200
+  const peopleFiles = pack(people.map(person => JSON.stringify(slim(person, team?.admin === true))), room).map((group, i) => ({ name: `${base}.e${i}.js`, content: `window.__x100e=(window.__x100e||[]).concat([${group.join(',')}])\n` }))
+  const filters = team === null ? [] : PORTAL_FILTERS.map(filter => ({ id: filter.id, label: filter.label, all: filter.all, info: filter.info ?? '', measure: filter.measure === true, options: filter.options(team) }))
+  const teamMeta = team === null ? null : { ...team, personas: [], n: people.length }
   const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   const metricNames = json(Object.fromEntries(ALL_METRICS.map(metric => [metric.id, [metric.name, metric.category]])))
   const catNames = json(Object.fromEntries(CATEGORIES.map(category => [category, [CATEGORY_NAMES[category], CATEGORY_ABOUT[category]]])))
@@ -864,7 +1129,7 @@ export const report = (profile: MastersProfile, team: Team | null = null, talent
 ${group === undefined ? '' : `<div class="mates"><span>Media del equipo <b>${group.media ?? '–'}</b></span><span>Master <b>${esc(group.master ?? '–')}</b></span></div>`}
 ${tips.length === 0 ? '' : `<h3>Cómo subir</h3><ul>${tips.map(tip => `<li>${esc(tip)}</li>`).join('')}</ul>`}</aside></section>`
   }).join('')
-  const teamJson = json(team)
+  const teamJson = json(teamMeta)
   const flow = `<div class="flow" id="flow" aria-hidden="true"><div class="lane r">${[0, 1, 2, 3, 4].map(k => `<i style="--k:${k}"></i>`).join('')}</div><div class="lane l">${[0, 1, 2, 3, 4].map(k => `<i style="--k:${k + 0.5}"></i>`).join('')}</div></div>`
   const head = real === null
     ? `<div class="score one"><div class="big now"><small>${NOW_NAME}</small><b class="count" data-to="${profile.score}">0</b><span class="tier">${esc(profile.tier)}</span><p>${esc(NOW_ABOUT)}</p></div></div>`
@@ -873,7 +1138,7 @@ ${tips.length === 0 ? '' : `<h3>Cómo subir</h3><ul>${tips.map(tip => `<li>${esc
   const chevron = (d: string) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`
   const bubble = (text: string) => `<i class="info" tabindex="0">i<em>${esc(text)}</em></i>`
 
-  return `<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  const page = `<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${TITLE} ${BYLINE}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist+Mono&family=Host+Grotesk:wght@300..600&display=swap" rel="stylesheet">
 <style>
@@ -916,6 +1181,9 @@ h1 span{display:inline-block;opacity:0;transform:translateY(.4em);animation:rise
 #gtip .tb li{counter-increment:none;border:0;padding:2px 0 2px 12px;font-size:12.5px;color:var(--ink2);position:relative}
 #gtip .tb li::before{content:'';counter-increment:none;position:absolute;left:0;top:10px;width:4px;height:4px;border-radius:50%;background:var(--ink3);font:0 ${MONO}}
 #gtip .tb.ex li{color:var(--accent)}
+#gtip .tt{display:block;font-size:16px;color:var(--ink);font-weight:500;margin-bottom:8px}#gtip .sts{display:flex;gap:22px;margin:0 0 10px;padding-bottom:10px;border-bottom:1px solid var(--hair2)}
+#gtip .st small{display:block;font:10px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}#gtip .st b{font:400 18px ${MONO};color:var(--ink)}
+#gtip .mst{display:block;color:${MINT};margin-bottom:8px}#gtip .gm{display:block;color:var(--ink)}
 .cue{align-self:center;margin-top:36px;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--ink2);text-decoration:none;font:12px ${MONO};letter-spacing:.12em;text-transform:uppercase;opacity:0;animation:fade 1s 2.2s forwards;transition:opacity .4s}
 .cue:hover{color:var(--ink)}.cue svg{animation:bob 1.6s ease-in-out infinite}.cue svg path:nth-child(2){animation:blink 1.6s ease-in-out infinite}
 .scrolled .cue{opacity:0!important;pointer-events:none}
@@ -935,7 +1203,7 @@ footer{border-top:1px solid var(--hair);padding:28px 0 56px;color:var(--ink3);fo
 .switch,.seg-sw{display:inline-flex;border:1px solid var(--hair2);border-radius:99px;padding:3px}
 .switch button,.seg-sw button{background:none;border:0;color:var(--ink3);font:inherit;font-size:13px;padding:6px 14px;border-radius:99px;cursor:pointer}
 .switch button.on,.seg-sw button.on{background:#1C1F24;color:var(--ink)}
-.fbar{position:sticky;top:var(--tabs-h,78px);z-index:15;display:flex;flex-wrap:nowrap;gap:14px;align-items:center;margin:0 0 16px;padding:10px 0;background:var(--paper);border-bottom:1px solid var(--hair);white-space:nowrap}.fbar>*{flex:none}@media (max-width:1000px){.fbar{flex-wrap:wrap;white-space:normal}}
+.fbar{position:sticky;top:var(--tabs-h,78px);z-index:15;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:22px 0 16px;padding:10px 0;background:var(--paper);border-bottom:1px solid var(--hair)}.fbar>*{flex:none}
 .fb-m{display:flex;align-items:center;gap:8px;color:var(--ink3);font:11px ${MONO};letter-spacing:.1em;text-transform:uppercase}
 select{appearance:none;-webkit-appearance:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23A9ADB1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 13px center;color:var(--ink);border:1px solid var(--hair2);border-radius:99px;padding:7px 34px 7px 15px;font:inherit;font-family:${SANS};font-size:13px;max-width:240px;text-overflow:ellipsis;text-transform:none;letter-spacing:0;cursor:pointer;transition:border-color .2s}select:hover,select:focus-visible{border-color:var(--ink3);outline:none}select option,select optgroup{background:#15171A;color:var(--ink)}
 .f-th,.mono{font:12px ${MONO};color:var(--ink3)}
@@ -976,7 +1244,9 @@ tr.det td{white-space:normal;background:#111316;padding:18px 16px}
 .adn-head{display:flex;align-items:center;gap:clamp(14px,2.4vw,30px);flex-wrap:wrap}
 .adn-ic{display:flex;gap:10px}.adn-ic svg{width:clamp(56px,8vw,92px);height:auto}.adn-ic svg+svg{opacity:.8;width:clamp(40px,5.6vw,64px);align-self:flex-end}
 .adn-k{font:11px ${MONO};letter-spacing:.12em;text-transform:uppercase;color:var(--ink3)}
-.adn-title,.adn-name{font-weight:470;font-size:clamp(2.2rem,5.5vw,4rem);letter-spacing:-.035em;line-height:1.02;margin:6px 0 0}
+.adn-title,.adn-name{font-weight:470;font-size:clamp(2.2rem,5.5vw,4rem);letter-spacing:-.035em;line-height:1.02;margin:6px 0 0}.adn-title{font-size:clamp(1.1rem,2.75vw,2rem);letter-spacing:-.02em}
+.adn-duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px 40px;margin:28px 0 0}.adn-duo>div{border-top:1px solid var(--hair2);padding-top:14px}
+.adn-duo b{font:500 11px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}.adn-duo p{margin:8px 0 0;color:var(--ink);font-size:clamp(1.05rem,1.7vw,1.35rem);line-height:1.35}.adn-duo .kr p{color:var(--ink2)}
 .adn-title{color:var(--ink)}.adn-name small{display:block;font:13px ${MONO};letter-spacing:.06em;color:var(--ink3);margin-top:8px}
 .adn .viz{margin:24px 0 8px}
 .adn-line{font-size:19px;color:var(--ink);margin:6px 0 22px;max-width:760px}
@@ -993,7 +1263,7 @@ a.pp:hover .pp-n{color:var(--accent)}
 .pp-r{display:block;color:var(--ink2);font-size:13.5px;margin-top:4px;line-height:1.4}
 .pp-s{font:14px ${MONO};color:var(--ink)}
 .crown{font-size:12px;margin-left:6px;filter:saturate(.8)}
-.teamweb{margin-top:56px;padding-top:36px;border-top:1px solid var(--hair)}
+.teamweb{margin-top:56px;padding-top:36px;border-top:1px solid var(--hair);scroll-margin-top:150px}
 .tw-k{font:11px ${MONO};letter-spacing:.12em;text-transform:uppercase;color:var(--ink3)}
 .teamweb h3{margin:6px 0 4px}
 .tw-chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
@@ -1001,15 +1271,22 @@ a.pp:hover .pp-n{color:var(--accent)}
 .chip .cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c,var(--ink))}.chip:hover{color:var(--ink)}.chip.on{color:var(--ink);border-color:var(--c,var(--ink));background:rgba(255,255,255,.04)}
 .tw-svg{width:100%;max-width:1180px;height:auto;display:block;margin:0 auto}
+.tw-sw{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0 12px}.chip-more{color:var(--ink3);font:12px ${MONO};align-self:center}a.chip{text-decoration:none}
+.g-list .gl-h{display:flex;align-items:center;gap:14px;margin:16px 0 10px;color:var(--ink2);font-size:14px}.gl-b{display:flex;flex-wrap:wrap;gap:8px}.g-list .chip b{font-weight:400;color:var(--ink3);margin-left:4px}
+.g-bin{cursor:pointer}.g-bin:hover{fill:rgba(109,146,214,.07)}
+.dcue{display:flex;justify-content:center;margin:30px auto 0;width:max-content;color:var(--ink3);transition:color .2s}.dcue:hover{color:var(--ink)}.dcue svg{animation:bob 1.6s ease-in-out infinite}.dcue svg path:nth-child(2){animation:blink 1.6s ease-in-out infinite}
+.prem{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--warm);opacity:.8;margin-right:7px;vertical-align:middle}
+.fx{display:inline-flex;align-items:center}.fx-host{display:contents}select.on{border-color:var(--accent)}
 .tw-p{cursor:pointer;transition:fill-opacity .3s,stroke-opacity .3s,stroke-width .3s;transform-origin:50% 49%;animation:grow 1.1s cubic-bezier(.16,1,.3,1) both;animation-delay:var(--d)}
 .tw-p:hover{stroke-opacity:1!important;stroke-width:2.6;fill-opacity:.12}
 @keyframes grow{from{transform:scale(.05);opacity:0}to{transform:none;opacity:1}}
-.g-svg{width:100%;max-width:1100px;height:auto;display:block;margin:0 auto}
+.g-svg{width:100%;max-width:1180px;height:auto;display:block;margin:0 auto}
 .g-draw{stroke-dashoffset:1;animation:draw 1.8s cubic-bezier(.16,1,.3,1) forwards}@keyframes draw{to{stroke-dashoffset:0}}
 .g-dot{cursor:pointer;transition:r .18s}.g-dot:hover{r:6.5}
 .g-lg{display:flex;gap:18px;flex-wrap:wrap;color:var(--ink2);font-size:13px;margin:4px 0 10px;align-items:center}.g-lg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 .open{display:inline-block;margin-top:14px;color:var(--accent);text-decoration:none;font-size:14px}.open:hover{color:var(--ink)}
 .member h2{font-weight:470;font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.03em;margin:12px 0 0}.member .sub b{color:var(--ink);font-family:${MONO}}
+.member .ax,.msc{cursor:help}.member .ax:hover .lbl{fill:var(--ink)}
 .back{color:var(--ink3);text-decoration:none;font-size:14px}.back:hover{color:var(--ink)}.msum{max-width:760px;color:var(--ink2)}
 td.n{font-family:${MONO};text-align:left}
 tr.me td{background:rgba(233,210,91,.06)}tr.me td.s0,tr.me td.s1{background:#1A1A15}tr.me td.s0{border-left:2px solid var(--warm)}
@@ -1024,16 +1301,17 @@ td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:
 .tag{font-size:11px;color:var(--warm);margin-left:8px;border:1px solid rgba(233,210,91,.4);border-radius:99px;padding:1px 7px}
 .tag.crack{color:var(--accent);border-color:rgba(109,146,214,.5)}
 .empty{color:var(--ink3);padding:40px 0;font-size:15px}
-.more{display:flex;justify-content:center;align-items:flex-start;gap:34px;margin-top:6px;min-height:8px}
-.more-b{background:none;border:0;color:var(--ink3);cursor:pointer;display:flex;flex-direction:column;align-items:center;font:11px ${MONO};letter-spacing:.1em;padding:6px 10px;transition:color .2s}
+.more{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:14px;min-height:8px;flex-wrap:wrap}
+.more-b{background:none;border:1px solid var(--hair2);border-radius:99px;color:var(--ink2);cursor:pointer;display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:13.5px;padding:8px 18px 8px 14px;transition:color .2s,border-color .2s}.more-b:hover{border-color:var(--ink3)}
 .more-b:hover{color:var(--ink)}.more-b svg{animation:nudge 2.2s ease-in-out infinite}
 @keyframes rise{to{opacity:1;transform:none}}@keyframes fade{to{opacity:1}}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}@keyframes blink{0%,100%{opacity:.3}50%{opacity:1}}
 @keyframes nudge{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(5px);opacity:1}}
-@media (max-width:720px){.tbl-wrap{--s0:44px;--s1:170px}.nm{max-width:110px}.fb-r{margin-left:0}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}h1 span,.by,.big,.ring,.cat,.cue,tbody tr{opacity:1;transform:none}.lane i{opacity:.45;left:calc(var(--k)*20%)}.g-draw{stroke-dashoffset:0}}
-</style></head><body><canvas id="field"></canvas><div id="gtip" role="tooltip" hidden></div>
-<nav class="tabs"><a href="#mi-nivel" data-tab="me" class="on">Mi nivel</a><a href="#ranking" data-tab="rank">${esc(rankName)}</a></nav>
+@media (max-width:720px){.tbl-wrap{--s0:44px;--s1:170px}.nm{max-width:110px}.fb-r{margin-left:0}.fbar{position:static}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.g-draw{stroke-dashoffset:0}h1 span,.by,.big,.ring,.cat,.cue,tbody tr{opacity:1;transform:none}.lane i{opacity:.45;left:calc(var(--k)*20%)}.g-draw{stroke-dashoffset:0}}
+.solo .hero{min-height:100vh;padding-top:clamp(28px,5vw,64px)}
+</style></head><body${company ? '' : ' class="solo"'}><canvas id="field"></canvas><div id="gtip" role="tooltip" hidden></div>
+${company ? `<nav class="tabs"><a href="#mi-nivel" data-tab="me" class="on">Mi nivel</a><a href="#ranking" data-tab="rank">${esc(rankName)}</a></nav>` : ''}
 <div class="wrap">
 <div id="pane-me">
 <header class="hero" id="mi-nivel">
@@ -1048,27 +1326,28 @@ ${talent === null ? '' : `<section class="talent" id="talento">${talentBox(talen
 <section class="buddies" id="buddies" hidden><div class="bd"><h3>¿Quién sería tu compañero ideal?</h3><div id="bd-mate"></div></div><div class="bd"><h3>¿Quién sería tu maestro ideal?</h3><div id="bd-master"></div></div></section>
 <footer>${profile.prompts.toLocaleString('es-MX')} prompts analizados · últimos ${profile.days} días de uso</footer>
 </div>
-<section id="pane-rank" class="rank" hidden>
+${company ? `<section id="pane-rank" class="rank" hidden>
 <div id="rank-main">
 <h2>${esc(rankName)}</h2>
-<p class="sub">Solo cuentas de ${esc(team?.empresa ?? 'tu empresa')}. Ordenado por nivel real, o por la medida que elijas: lo que cada quien ya demostró, no cuánto usó Claude esta semana. Toca una fila para ver el 100 % de sus puntajes.</p>
 <div class="fbar" id="fbar">
-<label class="fb-m"><span>Medir por</span><select id="f-measure" aria-label="Medida"></select><i class="info" id="f-info" tabindex="0">i<em></em></i></label>
-<div class="seg-sw" id="f-seg"><button data-s="all" class="on">Todos</button><button data-s="top">Top</button><button data-s="mid">Mid</button><button data-s="low">Low</button></div>${bubble('Top: personas desde el percentil 80 de la medida elegida. Low: hasta el percentil 20. Mid: todas las demás. Los cortes se recalculan al cambiar la medida.')}
-<span class="f-th" id="f-th"></span>
-<div class="switch"><button data-by="real" class="on">Nivel real</button><button data-by="now">Momento actual</button></div>
+<span class="fx"><select id="f-measure" aria-label="Medir por"></select><i class="info" id="f-info" tabindex="0">i<em></em></i></span>
+<span class="fx"><span class="seg-sw" id="f-seg" role="group" aria-label="Desempeño"><button data-s="all" class="on">Todos</button><button data-s="top">Top</button><button data-s="mid">Mid</button><button data-s="low">Low</button></span>${bubble('Top: personas desde el percentil 80 de la medida elegida. Low: hasta el percentil 20. Mid: todas las demás. Los cortes se recalculan al cambiar la medida.')}</span>
+<span id="f-x" class="fx-host"></span>
+<div class="switch" role="group" aria-label="Nivel"><button data-by="real" class="on">Nivel real</button><button data-by="now">Nivel momentáneo</button></div>
 <div class="fb-r"><div class="cp-wrap"><button class="btn" id="cols-btn">Columnas</button><div class="cols-pop" id="cols-pop" hidden></div></div><button class="btn" id="f-clear">Limpiar filtros</button></div>
 </div>
 <div class="tbl-wrap"><button class="edge l" id="edge-l" hidden aria-label="Desplazar a la izquierda">${chevron('M15 6l-6 6 6 6')}</button><div class="scroller" id="rank-sc"><div id="rank-table"><table><thead id="rank-head"></thead><tbody id="rank-body"></tbody></table></div></div><button class="edge r" id="edge-r" hidden aria-label="Desplazar a la derecha">${chevron('M9 6l6 6-6 6')}</button></div>
 <div class="more" id="rank-more"></div>
-${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>El equipo en un Spiderweb Chart</h3>
-<p class="sub">Toca nombres o figuras para encenderlas y compararlas; doble clic para entrar a la vista de esa persona. La línea punteada blanca es la media de las personas dibujadas. Responde a los filtros de arriba.</p>
-<div class="switch"><button data-ax="cat" class="on">Categorías</button><button data-ax="dim">Las dimensiones</button></div><div class="tw-body"></div></section>
-<section id="gauss" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>La campana del equipo</h3>
-<p class="sub g-t"></p><div class="g-lg"></div><div class="g-body"></div></section>` : ''}
+${team?.admin === true ? `<a class="dcue" href="#team-web" aria-label="Bajar al Spiderweb y la campana del equipo"><svg width="28" height="34" viewBox="0 0 28 34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8l8 8 8-8"/><path d="M6 18l8 8 8-8"/></svg></a>
+<section id="team-web" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>El equipo en un Spiderweb Chart${bubble('Toca nombres o figuras para encenderlas y compararlas; doble clic para entrar a la vista de esa persona. La línea punteada blanca es la media de las personas dibujadas. Responde a los filtros de arriba.')}</h3>
+<div class="tw-sw"><div class="switch" role="group" aria-label="Ejes"><button data-ax="cat" class="on">Categorías</button><button data-ax="dim">Las dimensiones</button></div><div class="switch" role="group" aria-label="Color"><button data-paint="person" class="on">Por persona</button><button data-paint="arch">Por arquetipo</button></div></div><div class="tw-body"></div></section>
+<section id="gauss" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>La campana del equipo${bubble('La distribución de la medida elegida en las personas filtradas. Cada punto es una persona: clic para abrirla. Clic en un tramo para ver quiénes están ahí. Responde a los mismos filtros que la tabla y el Spiderweb.')}</h3>
+<p class="sub g-t"></p>
+<div class="tw-sw"><div class="switch" role="group" aria-label="Vista"><button data-gv="bell" class="on">Campana</button><button data-gv="bars">Barras</button><button data-gv="cats">Por categoría</button></div><div class="switch" role="group" aria-label="Color"><button data-gp="seg" class="on">Por desempeño</button><button data-gp="arch">Por arquetipo</button></div></div>
+<div class="g-lg"></div><div class="g-body"></div><div class="g-list"></div></section>` : ''}
 </div>
-<div id="members">${memberViews(team)}</div>
-</section>
+<div id="members"></div>
+</section>` : ''}
 </div>
 <script type="application/json" id="team">${teamJson}</script>
 <script type="application/json" id="names">${metricNames}</script>
@@ -1076,9 +1355,15 @@ ${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-
 <script type="application/json" id="guide">${guideJson}</script>
 <script type="application/json" id="arch">${archJson}</script>
 <script type="application/json" id="mine">${mineJson}</script>
+<script type="application/json" id="filters">${json(filters)}</script>
+<script type="application/json" id="heads">${json(HEADLINES)}</script>
+<script type="application/json" id="titles">${json(SPIDER_TITLES)}</script>
+${peopleFiles.map(file => `<script src="${file.name}?v=${stamp}" onerror="window.__x100x=1"></script>`).join('')}
 <script>
 ${PORTAL_JS.replace('__ACCENT__', ACCENT)}
 </script></body></html>`
+
+  return [{ name: `${base}.html`, content: page }, ...peopleFiles]
 }
 
 // ── Radiografía de talento ────────────────────────────────────────────────────────────────────────────
@@ -1088,7 +1373,7 @@ const bubbleOf = (text: string) => `<i class="info" tabindex="0">i<em>${esc(text
 export const talentWeb = (talent: TalentProfile, width = 1000) => {
   const w = 1000
   const cx = w / 2
-  const cy = 470
+  const cy = 430
   const r = 270
   const n = ARCHETYPES.length
   const at = (i: number, share: number) => {
@@ -1149,18 +1434,13 @@ ${archetypeIcon(item.id, ICON, Number(f(ix)), Number(f(iy)))}
     ]
     return card(`tal-tip-${i}`, cx - cardW / 2, 120, cardW, `${item.name} · ${item.alias}`, blocks)
   })
-  const h = Math.max(980, 120 + Math.max(...tips.map(tip => tip.h)) + 20)
+  const h = Math.max(880, 120 + Math.max(...tips.map(tip => tip.h)) + 20)
   const hover = ARCHETYPES.map((_, i) => `svg:has(#tal-ax-${i}:hover) #tal-tip-${i}`).join(',')
   const style = `<style>.tip{opacity:0;transform:translateY(6px);transition:opacity .2s ease,transform .25s cubic-bezier(.16,1,.3,1);pointer-events:none}${hover}{opacity:1;transform:none}.ax{cursor:help}.ax:hover .lbl{fill-opacity:1}</style>`
-  const caption = talent.ready
-    ? `Pasa el cursor por cada eje: es tu radiografía en ese arquetipo.`
-    : `Radiografía en formación: faltan ${Math.max(0, Math.ceil(30 - talent.weight))} puntos de co-creación en ${Math.max(0, 5 - talent.days)} días más.`
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${width}" height="${Math.round((width * h) / w)}" role="img">${style}
 <rect width="${w}" height="${h}" fill="${PAPER}"/>
 <rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" fill="none" stroke="${HAIR}"/>
-<text x="24" y="36" font-size="12" fill="${INK_3}" font-family="${SANS}" letter-spacing=".1em">SPIDERWEB CHART · RADIOGRAFÍA DE TALENTO</text>
-<text x="24" y="62" font-size="14" fill="${INK_3}" font-family="${SANS}">${esc(caption)}</text>
 ${grid}${spokes}${shape}${nodes}${axes}${tips.map(tip => tip.svg).join('')}
 </svg>`
 }
@@ -1176,8 +1456,6 @@ export const talentCard = (talent: TalentProfile) => {
   return `${talent.named ? `<p class="adn-line">${esc(talent.pair.line)}</p>` : ''}
 <div class="adn-grid">
 ${talent.named && talent.pair.fiction !== '' ? `<div><b>Referentes ${bubble('Un personaje de ficción y una figura real con la misma combinación de talentos.')}</b><p>${esc(talent.pair.fiction)} · ${esc(talent.pair.real)}</p></div>` : ''}
-<div><b>Tu zona de genio ${bubble(a.talent)}</b><p>${esc(a.genius)}</p></div>
-<div><b>Tu punto ciego ${bubble('Tu kriptonita: el lado de tu fortaleza que más te puede costar.')}</b><p>${esc(a.kryptonite)}</p></div>
 <div><b>Tu complemento ideal ${bubble(`Tus ejes más bajos son ${x.name} y ${y.name}. Alguien fuerte ahí completa tu juego.`)}</b><p>Un ${esc(talent.partner.name.replace(/^(El|La|Los|Las)\s+/i, ''))} (${esc(x.name)} + ${esc(y.name)}): ${esc(x.gives)} y ${esc(y.gives)}.</p></div>
 <div><b>Rutina para tu talento ${bubble('Un micro-hábito con Claude para llevar tu talento natural del 80 al 100 %.')}</b><p>${esc(a.habit)}</p></div>
 <div><b>Roles 2027 donde brillarías ${bubble('Roles emergentes según el Future of Jobs 2025 del WEF y LinkedIn. No te encasillan en tu puesto actual.')}</b><p>${roles.map(esc).join(' · ')}</p></div>
@@ -1185,17 +1463,25 @@ ${talent.named && talent.pair.fiction !== '' ? `<div><b>Referentes ${bubble('Un 
 <p class="adn-foot">Informativo: no suma a tu Claude Score. Se calcula solo en tu computadora y no se envía. ${talent.cocreation} % de tus prompts leídos fueron co-creación.</p>`
 }
 
-// One single box: «Tu ADN de talento», the pair's name as big as the title, the talent Spiderweb Chart and the card content.
+// Side by side, where the chart's title was: the superpower (genius zone) and the kryptonite (blind spot) of the lead archetype.
+const talentDuo = (talent: TalentProfile) => {
+  const [a] = talent.top
+  if (!talent.ready)
+    return `<div class="adn-duo"><div><b>En formación</b><p>Faltan ${Math.max(0, Math.ceil(30 - talent.weight))} puntos de co-creación en ${Math.max(0, 5 - talent.days)} días más para ver tu superpoder y tu kriptonita.</p></div></div>`
+  return `<div class="adn-duo"><div><b>Tu superpoder ${bubbleOf(a.talent)}</b><p>${esc(a.genius)}</p></div><div class="kr"><b>Tu kriptonita ${bubbleOf('El lado de tu fortaleza que más te puede costar.')}</b><p>${esc(a.kryptonite)}</p></div></div>`
+}
+
+// One single box: «Tu ADN de talento» (the main title), the pair's name, superpower and kryptonite, the talent Spiderweb Chart and the card content.
 export const talentBox = (talent: TalentProfile) => {
   const [a, b] = talent.top
   const color = talent.ready ? ARCHETYPE_COLOR[a.id] : INK_3
   const name = !talent.ready ? 'En formación' : talent.named ? talent.pair.name : `${a.alias} + ${b.alias}`
   return `<div class="adn">
 <div class="adn-head">${talent.ready ? `<span class="adn-ic">${archetypeIcon(a.id, 92)}${archetypeIcon(b.id, 64)}</span>` : ''}<div>
-<div class="adn-k">Radiografía de talento ${bubbleOf('Cruzamos tus dos ejes más altos. Solo cuentan los prompts donde pusiste criterio propio; las tareas de formato casi no pesan y lo que haces fuera de horario pesa más.')}</div>
-<h2 class="adn-title">Tu ADN de talento</h2>
+<h2 class="adn-title">Tu ADN de talento ${bubbleOf('Tu radiografía de talento: cruzamos tus dos ejes más altos. Solo cuentan los prompts donde pusiste criterio propio; las tareas de formato casi no pesan y lo que haces fuera de horario pesa más. Pasa el cursor por cada eje para ver tu radiografía en ese arquetipo.')}</h2>
 <h3 class="adn-name" style="color:${color}">${esc(name)}${talent.ready ? `<small>${esc(a.name)} + ${esc(b.name)}</small>` : ''}</h3>
 </div></div>
+${talentDuo(talent)}
 <div class="viz">${talentWeb(talent)}</div>
 ${talentCard(talent)}
 </div>`

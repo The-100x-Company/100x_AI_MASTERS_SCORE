@@ -1,0 +1,108 @@
+// Synthetic, anonymized data for the portal: tests and screenshots only, never loaded by the mod.
+// Names are invented («Persona 001»); no email, no organization id.
+import { ALL_METRICS, CATEGORIES } from './rubric'
+import { ARCHETYPES, PAIRS } from './talent'
+import { talentProfile } from './talent-score'
+import type { TalentStore } from './talent-score'
+import type { Category, MastersProfile, Team, TeamPerson } from '../types'
+
+// A small deterministic generator, so every run draws the same team.
+const rng = (seed: number) => () => {
+  seed = (seed * 1664525 + 1013904223) % 4294967296
+  return seed / 4294967296
+}
+
+const FIRST = ['Ana', 'Luis', 'Marta', 'Jorge', 'Sofía', 'Diego', 'Elena', 'Raúl', 'Paula', 'Iván', 'Carla', 'Hugo', 'Nora', 'Pablo', 'Lucía', 'Omar']
+const LAST = ['Ríos', 'Vega', 'Soto', 'Mora', 'Lara', 'Cruz', 'Peña', 'Gil', 'Rojas', 'Luna', 'Campos', 'Ibarra']
+const TIERS = ['Inicial', 'Básico', 'Competente', 'Avanzado', 'Experto']
+const tierOf = (score: number) => TIERS[Math.min(4, Math.floor(score / 20))] ?? 'Inicial'
+const round1 = (n: number) => Math.round(n * 10) / 10
+
+const person = (k: number, next: () => number, me: boolean): TeamPerson => {
+  const skill = 0.15 + next() * 0.8
+  const metricas: Record<string, [number | null, number | null]> = {}
+  for (const metric of ALL_METRICS) {
+    const now = Math.max(1, Math.min(5, round1(1 + skill * 4 * (0.6 + next() * 0.6))))
+    metricas[metric.id] = [now, Math.min(5, round1(now + next() * 1.2))]
+  }
+  const cat = (c: Category, at: 0 | 1) => {
+    const ids = ALL_METRICS.filter(metric => metric.category === c).map(metric => metricas[metric.id]?.[at] ?? 1)
+    return Math.round(((ids.reduce((t, v) => t + (v ?? 1), 0) / ids.length - 1) / 4) * 100)
+  }
+  const categorias = Object.fromEntries(CATEGORIES.map(c => [c, cat(c, 0)])) as Record<Category, number | null>
+  const reales = Object.fromEntries(CATEGORIES.map(c => [c, cat(c, 1)])) as Record<Category, number | null>
+  const puntaje = Math.round(CATEGORIES.reduce((t, c) => t + (categorias[c] ?? 0), 0) / 4)
+  const real = Math.round(CATEGORIES.reduce((t, c) => t + (reales[c] ?? 0), 0) / 4)
+  const order = [...ARCHETYPES].sort(() => next() - 0.5)
+  const puntajes = Object.fromEntries(ARCHETYPES.map(a => [a.id, Math.round(next() * 70)]))
+  const [a, b] = [order[0]!, order[1]!]
+  puntajes[a.id] = 100
+  puntajes[b.id] = 70 + Math.round(next() * 25)
+  const ids = ARCHETYPES.map(item => item.id)
+  const pairKey = ids.indexOf(a.id) < ids.indexOf(b.id) ? `${a.id}+${b.id}` : `${b.id}+${a.id}`
+  const ready = next() > 0.15
+  return {
+    nombre: me ? 'Persona Tú' : `${FIRST[k % FIRST.length]} ${LAST[(k * 7) % LAST.length]} ${String(k + 1).padStart(3, '0')}`,
+    puntaje,
+    nivel: tierOf(puntaje),
+    categorias,
+    potencial: { puntaje: real, nivel: tierOf(real), categorias: reales, confianza: round1(0.4 + next() * 0.6), crack: real >= 80 },
+    dias: 3 + Math.floor(next() * 40),
+    yo: me,
+    metricas,
+    licencia: next() > 0.7 ? 'premium' : 'standard',
+    recomendaciones: CATEGORIES.map(c => ({ categoria: c, texto: `Recomendación sintética para ${c}: pide a Claude un plan con criterios de terminado antes de ejecutar.` })),
+    resumen: 'Resumen sintético: usa Claude a diario, estructura bien y le falta medir el impacto en negocio.',
+    talento: ready ? { listo: true, par: PAIRS[pairKey]?.name ?? null, top: [a.id, b.id], puntajes } : { listo: false, par: null, top: [], puntajes: {} },
+    consumo: { entrada: Math.round(next() * 900_000), salida: Math.round(next() * 90_000), cache_leida: Math.round(next() * 2_000_000), cache_escrita: Math.round(next() * 200_000), llamadas: Math.round(next() * 300), dias: 30 },
+  }
+}
+
+// A team of `size` people; the person at `me` is the viewer.
+export const syntheticTeam = (size: number, admin: boolean, me = 2): Team => {
+  const next = rng(size * 7919 + (admin ? 1 : 0))
+  const personas = Array.from({ length: size }, (_, k) => person(k, next, k === me))
+  const metricas = Object.fromEntries(
+    ALL_METRICS.map(metric => {
+      const vals = personas.map(p => p.metricas?.[metric.id]?.[0] ?? null).filter((v): v is number => v !== null)
+      const best = personas.reduce((top, p) => ((p.metricas?.[metric.id]?.[1] ?? 0) > (top.metricas?.[metric.id]?.[1] ?? 0) ? p : top), personas[0]!)
+      return [metric.id, { media: vals.length === 0 ? null : round1(vals.reduce((t, v) => t + v, 0) / vals.length), master: best.nombre, master_nivel: best.metricas?.[metric.id]?.[1] ?? null }]
+    }),
+  )
+  const categorias = Object.fromEntries(
+    CATEGORIES.map(c => {
+      const vals = personas.map(p => p.categorias[c] ?? 0)
+      return [c, { media: Math.round(vals.reduce((t, v) => t + v, 0) / vals.length), master: personas[0]!.nombre, master_nivel: 4.6 }]
+    }),
+  ) as Team['categorias']
+  return { empresa: 'Empresa Demo', ranking: 'Ranking Empresa Demo', admin, corte: '2026-11-28', personas, metricas, categorias }
+}
+
+// The viewer's own profile, taken from their row of the team.
+export const syntheticProfile = (team: Team | null): MastersProfile => {
+  const me = team?.personas.find(p => p.yo) ?? person(0, rng(11), true)
+  const next = rng(42)
+  return {
+    email: '',
+    score: me.puntaje,
+    tier: me.nivel,
+    categories: me.categorias,
+    metrics: ALL_METRICS.map(metric => ({ id: metric.id, category: metric.category, level: me.metricas?.[metric.id]?.[0] ?? null, potential: me.metricas?.[metric.id]?.[1] ?? null, evaluator: metric.evaluator, model: '', at: '' })),
+    recommendations: (me.recomendaciones ?? []).map(rec => ({ category: rec.categoria, text: rec.texto, evaluator: 'sonnet' as const, model: '', at: '' })),
+    summary: me.resumen ?? '',
+    prompts: 1240,
+    days: 10,
+    trend: Object.fromEntries(CATEGORIES.map(c => [c, Array.from({ length: 10 }, () => Math.round(30 + next() * 50))])) as MastersProfile['trend'],
+    potential: { score: me.potencial?.puntaje ?? me.puntaje, tier: me.potencial?.nivel ?? me.nivel, categories: me.potencial?.categorias ?? me.categorias, confidence: 0.8, crack: false, recurrent: 12 },
+    realToday: {},
+    updatedAt: '',
+  }
+}
+
+// A talent X-ray with enough points and days to be shown.
+export const syntheticTalent = () => {
+  const store: TalentStore = { days: {}, evidence: { builder: ['Pidió un tablero con criterios de terminado.'] } }
+  for (let d = 0; d < 12; d++)
+    store.days[`2026-11-${String(10 + d).padStart(2, '0')}`] = { w: { builder: 5, strategist: 4, data: 2, planner: 1.5, creative: 1, connector: 0.8 }, total: 14, n: 20, c: 9 }
+  return talentProfile(store)
+}
