@@ -2,7 +2,7 @@
 // Visual first: shapes, motion and headlines on screen; the dense detail lives in the hover cards.
 // Two webs per spider: today (the recent average) and the real level (what the person showed on good days).
 // 100x look: graphite paper, hairlines, one blue accent, warm gold for the real level, slow motion.
-import { ALL_METRICS, CATEGORIES, CATEGORY_ABOUT, CATEGORY_NAMES, TIERS } from './rubric'
+import { ALL_METRICS, CATEGORIES, CATEGORY_ABOUT, CATEGORY_NAMES, LEVELS, levelLabel } from './rubric'
 import { BASELINE } from './baseline'
 import { GUIDE } from './guide'
 import type { Category, MastersProfile, MetricResult, Team, TeamPerson } from '../types'
@@ -45,14 +45,6 @@ export const baselineForPage = () => ({
   cats: Object.fromEntries(CATEGORIES.map(category => [category, categoryRings(category)])),
   segments: { top: BASELINE.segments.top, low: BASELINE.segments.low },
 })
-
-// Submissions made before 0.6 carry the old tier names; they map by position to the new scale.
-const OLD_TIERS = ['Inicial', 'Básico', 'Competente', 'Avanzado', 'Experto']
-export const tierName = (name: string | null | undefined) => {
-  if (name === null || name === undefined) return ''
-  const at = OLD_TIERS.indexOf(name)
-  return at < 0 ? name : TIERS[at] ?? name
-}
 
 export const TITLE = 'Tu Claude Score'
 export const BYLINE = 'by The 100x Co'
@@ -398,8 +390,11 @@ registerPortalFilter(areasPortalFilter)
 
 // What travels with each person to the page. Advice and summary only for owners and admins (the member's view).
 const slim = (person: TeamPerson, admin: boolean) => {
-  const { recomendaciones, resumen, ...base } = person
-  const rest = { ...base, nivel: tierName(base.nivel), ...(base.potencial === null || base.potencial === undefined ? {} : { potencial: { ...base.potencial, ...(base.potencial.nivel === undefined ? {} : { nivel: tierName(base.potencial.nivel) }) } }) }
+  // The level's name is drawn on the page from the number (LEVELS); the stored names (three generations) do not travel.
+  const { recomendaciones, resumen, nivel, ...base } = person
+  const { nivel: realNivel, ...potencial } = base.potencial ?? {}
+  void nivel, realNivel
+  const rest = { ...base, potencial: base.potencial === null || base.potencial === undefined ? null : potencial }
   const fx = Object.fromEntries(PORTAL_FILTERS.map(filter => [filter.id, filter.values(person)]).filter(([, v]) => Object.keys(v as object).length > 0))
   return admin ? { ...rest, recomendaciones, resumen, fx } : { ...rest, fx }
 }
@@ -533,6 +528,10 @@ const PORTAL_JS = String.raw`(() => {
   const dataLost = !!team && (!!window.__x100x || people.length < (team.n || 0))
   const realOf = p => (p.potencial && typeof p.potencial.puntaje === 'number') ? p.potencial.puntaje : null
   const num1 = v => v === null || v === undefined ? '–' : (Math.round(v * 10) / 10).toString()
+  // 0.6.1 display levels, always from the number (never from a stored name): «Nivel 7 · AI Master nivel 1».
+  const LEVELS = J('levels') || []
+  const levelNo = v => Math.max(1, Math.min(10, Math.floor(v / 10) + 1))
+  const levelLabel = v => typeof v !== 'number' || !isFinite(v) ? '–' : 'Nivel ' + levelNo(v) + ' · ' + (LEVELS[levelNo(v) - 1] || '')
   const hasMember = k => !!team && !!team.admin && k >= 0 && k < people.length
 
   // The filter registry (hierarchies: a parent matches when the person has it or any of its children).
@@ -608,7 +607,7 @@ const PORTAL_JS = String.raw`(() => {
   const fmtTok = n => n === null ? '–' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n)
   const adnText = p => { const t = p.talento; if (!t || !t.listo || !t.top || !t.top[0]) return ''; return t.par || t.top.map(id => (ARCH[id] || [id])[0]).join(' + ') }
   const leadArch = p => { const t = p.talento; return t && t.listo && t.top && t.top[0] ? t.top[0] : null }
-  const barCell = (v, cls) => '<td><span class="bar ' + cls + '"><i data-w="' + (v == null ? 0 : v) + '"></i></span><span class="n">' + (v == null ? '–' : v) + '</span></td>'
+  const barCell = (v, cls) => '<td><span class="bar ' + cls + '"><i data-w="' + (v == null ? 0 : v) + '"></i></span><span class="n">' + (v == null ? '–' : v) + '</span>' + (v == null ? '' : '<span class="lvn ' + cls + '">' + esc(levelLabel(v)) + '</span>') + '</td>'
   const numCell = v => '<td class="n">' + (v == null ? '–' : num1(v)) + '</td>'
   const cols = [
     { key: 'pos', label: '#', num: true, fixed: true, get: p => rankOf.get(p) },
@@ -1109,7 +1108,7 @@ const PORTAL_JS = String.raw`(() => {
     const p = people[k], real = realOf(p)
     return '<section class="member" id="m-' + k + '"><a class="back" href="#ranking">← ' + esc(team.ranking || 'Ranking') + '</a>' +
       '<h2>' + (p.licencia === 'premium' ? '<i class="prem" data-tip="Licencia premium" aria-label="Licencia premium"></i>' : '') + esc(p.nombre) + '</h2>' +
-      '<p class="sub">' + (real === null ? '' : 'Nivel real <b style="color:#E9D25B">' + real + '</b> · ') + 'Momento actual <b>' + p.puntaje + '</b> · ' + esc(p.nivel || '') + ' · ' + p.dias + ' días</p>' +
+      '<p class="sub msub">' + (real === null ? '' : '<span>Nivel real <b style="color:#E9D25B">' + real + '</b> <span class="lvs r">' + esc(levelLabel(real)) + '</span></span>') + '<span>Momento actual <b>' + p.puntaje + '</b> <span class="lvs">' + esc(levelLabel(p.puntaje)) + '</span></span><span>' + p.dias + ' días</span></p>' +
       (p.resumen ? '<p class="msum">' + esc(p.resumen) + '</p>' : '') +
       CAT_IDS.map(c => { const tips = climb(p, c); return '<div class="cat in"><div class="viz">' + memberWeb(p, c) + '</div><aside>' + (tips.length ? '<h3>Cómo subir</h3><ul>' + tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') + '</aside></div>' }).join('') + '</section>'
   }
@@ -1190,9 +1189,9 @@ ${tips.length === 0 ? '' : `<h3>Cómo subir</h3><ul>${tips.map(tip => `<li>${esc
   const teamJson = json(teamMeta)
   const flow = `<div class="flow" id="flow" aria-hidden="true"><div class="lane r">${[0, 1, 2, 3, 4].map(k => `<i style="--k:${k}"></i>`).join('')}</div><div class="lane l">${[0, 1, 2, 3, 4].map(k => `<i style="--k:${k + 0.5}"></i>`).join('')}</div></div>`
   const head = real === null
-    ? `<div class="score one"><div class="big now"><small>${NOW_NAME}</small><b class="count" data-to="${profile.score}">0</b><span class="tier">${esc(profile.tier)}</span><p>${esc(NOW_ABOUT)}</p></div></div>`
-    : `<div class="score"><div class="big real"><small>${REAL_NAME}</small><b class="count" data-to="${real.score}">0</b><span class="tier">${esc(real.tier)}</span><p>${esc(real.confidence < 0.5 ? REAL_UNSURE : REAL_ABOUT)}</p></div>${flow}
-<div class="big now"><small>${NOW_NAME}</small><b class="count" data-to="${profile.score}">0</b><span class="tier">${esc(profile.tier)}</span><p>${esc(NOW_ABOUT)}</p></div></div>`
+    ? `<div class="score one"><div class="big now"><small>${NOW_NAME}</small><b class="count" data-to="${profile.score}">0</b><span class="tier">${esc(levelLabel(profile.score))}</span><p>${esc(NOW_ABOUT)}</p></div></div>`
+    : `<div class="score"><div class="big real"><small>${REAL_NAME}</small><b class="count" data-to="${real.score}">0</b><span class="tier">${esc(levelLabel(real.score))}</span><p>${esc(real.confidence < 0.5 ? REAL_UNSURE : REAL_ABOUT)}</p></div>${flow}
+<div class="big now"><small>${NOW_NAME}</small><b class="count" data-to="${profile.score}">0</b><span class="tier">${esc(levelLabel(profile.score))}</span><p>${esc(NOW_ABOUT)}</p></div></div>`
   const chevron = (d: string) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`
   const bubble = (text: string) => `<i class="info" tabindex="0">i<em>${esc(text)}</em></i>`
 
@@ -1354,6 +1353,8 @@ tbody tr{opacity:0;transition:opacity .6s}
 .bar i{display:block;height:100%;width:100%;border-radius:3px;transform:scaleX(0);transform-origin:left;transition:transform 1.2s cubic-bezier(.16,1,.3,1)}
 .bar.real i{background:var(--warm)}.bar.now i{background:var(--accent)}
 .pos{font-family:${MONO};color:var(--ink3)}
+.lvn{display:inline-block;margin-left:10px;font-size:12.5px;color:var(--ink3);vertical-align:middle}.lvn.real{color:rgba(233,210,91,.75)}
+.msub{display:flex;flex-wrap:wrap;gap:6px 26px}.lvs{color:var(--ink2);margin-left:4px}.lvs.r{color:rgba(233,210,91,.85)}
 .adn-c{display:flex;align-items:center;gap:8px;min-width:200px}.adn-c.dash{color:var(--ink3);display:table-cell}.adn-i svg{width:20px;height:20px;display:block}.adn-t{font-size:13.5px;color:var(--ink2)}
 td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:middle;margin-right:8px}td.adn-c .adn-t{vertical-align:middle}
 .tag{font-size:11px;color:var(--warm);margin-left:8px;border:1px solid rgba(233,210,91,.4);border-radius:99px;padding:1px 7px}
@@ -1417,6 +1418,7 @@ ${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-
 <script type="application/json" id="filters">${json(filters)}</script>
 <script type="application/json" id="heads">${json(HEADLINES)}</script>
 <script type="application/json" id="titles">${json(SPIDER_TITLES)}</script>
+<script type="application/json" id="levels">${json(LEVELS)}</script>
 <script type="application/json" id="base">${json(baselineForPage())}</script>
 ${peopleFiles.map(file => `<script src="${file.name}?v=${stamp}" onerror="window.__x100x=1"></script>`).join('')}
 <script>

@@ -30,8 +30,9 @@ const areasOf = (k: number): AreasPayload => {
   }
   const a: Record<string, [number, number]> = {}
   for (const area of AREAS) {
-    const subs = SUBAREAS.filter(sub => sub.area === area.id).map(sub => s[sub.id] ?? [0, 0]).sort((x, y) => y[0] - x[0])
-    const [b, c] = [subs[0] ?? [0, 0], subs[1] ?? [0, 0]]
+    const subs = SUBAREAS.filter(sub => sub.area === area.id).map((sub): [number, number] => s[sub.id] ?? [0, 0]).sort((x, y) => y[0] - x[0])
+    const b: [number, number] = subs[0] ?? [0, 0]
+    const c: [number, number] = subs[1] ?? [0, 0]
     a[area.id] = [Math.round(b[0] + ((100 - b[0]) * c[0]) / 200), Math.round(b[1] + ((100 - b[1]) * c[1]) / 200)]
   }
   const top = Math.max(...Object.values(a).map(v => v[0]))

@@ -1,6 +1,6 @@
 // Pure scoring: daily usage counters → code metrics, text levels → profile. No engine calls here.
-import { ALL_METRICS, CATEGORIES, CODE_METRICS, TEXT_METRICS, TIERS, WEIGHTS, codeLevel, levelOf } from './rubric'
-import { MINIMUMS, levelToPercent, realSeniorityOf, seniorityOf } from './baseline'
+import { ALL_METRICS, CATEGORIES, CODE_METRICS, TEXT_METRICS, WEIGHTS, codeLevel, levelName, levelOf } from './rubric'
+import { MINIMUMS, levelToPercent } from './baseline'
 import type { Category, Evaluator, MastersProfile, MetricResult, Potential, Recommendation } from '../types'
 
 export type Day = {
@@ -158,9 +158,10 @@ export const toPercent = (levels: number[]) => {
   const avg = mean(levels)
   return avg === null ? null : Math.round(levelToPercent(avg))
 }
-// The tier name is the seniority of the score (TIERS = the E1 names).
-export const tierOf = (score: number): string => TIERS[seniorityOf(score).level] ?? 'Sin evidencia'
-export const realTierOf = (score: number): string => TIERS[realSeniorityOf(score).level] ?? 'Sin evidencia'
+// The tier name is the 0.6.1 display level of the score (LEVELS in rubric.ts). Seniority (seniorityOf, TIERS) stays
+// for the rings, the segments and the areas; it no longer names the score.
+export const tierOf = (score: number): string => levelName(score)
+export const realTierOf = (score: number): string => levelName(score)
 
 // The usage a given day saw: its own trailing 30 days.
 const upTo = (usage: Usage, key: string) => {

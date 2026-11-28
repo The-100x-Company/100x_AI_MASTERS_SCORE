@@ -7,7 +7,8 @@ import { BASELINE, SEGMENTS } from './baseline'
 import { SUB_CUTS } from './baseline-table'
 import { ALL_METRICS } from './rubric'
 import { buildProfile } from './score'
-import { portalFiles, spider, tierName } from './visuals'
+import { portalFiles, spider } from './visuals'
+import { LEVELS, levelLabel, levelName, levelNumber } from './rubric'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 
 test('every Spiderweb of the portal carries the Junior and Senior rings at the radius of the baseline', () => {
@@ -30,7 +31,7 @@ test('every Spiderweb of the portal carries the Junior and Senior rings at the r
   }
 })
 
-test('the page lends the rings, the segments and the new tier names to the team and member charts', () => {
+test('the page lends the rings, the segments and the level names to the team and member charts', () => {
   const team = syntheticTeam(17, true)
   const files = portalFiles(syntheticProfile(team), team, syntheticTalent())
   const page = files[0]?.content ?? ''
@@ -40,15 +41,29 @@ test('the page lends the rings, the segments and the new tier names to the team 
   for (const category of ['herramienta', 'estructura', 'sistema', 'valor'] as const) expect(data.cats[category]).toEqual([BASELINE.categories[category].junior.percent, BASELINE.categories[category].senior.percent])
   expect(page).toMatch(/RING_ATTR/)
   expect(page).not.toMatch(/P80|P20/)
-  const all = files.map(file => file.content).join(' ')
-  for (const old of ['Inicial', 'Básico', 'Competente', 'Avanzado', 'Experto']) expect(all.includes(`"nivel":"${old}"`)).toBe(false)
-  expect(all).toMatch(/"nivel":"(Sin evidencia|Junior|Semi-senior|Senior|Referente)"/)
+  // 0.6.1: no stored level name travels (the base holds three generations); the page draws it from the number.
+  for (const file of files.slice(1)) expect(file.content.includes('"nivel":')).toBe(false)
+  expect(JSON.parse(page.match(/<script type="application\/json" id="levels">([\s\S]*?)<\/script>/)?.[1] ?? 'null')).toEqual([...LEVELS])
+  expect(page).not.toMatch(/tierName|OLD_TIERS/)
 })
 
-test('old tier names map by position to the new ones', () => {
-  expect(['Inicial', 'Básico', 'Competente', 'Avanzado', 'Experto'].map(tierName)).toEqual(['Sin evidencia', 'Junior', 'Semi-senior', 'Senior', 'Referente'])
-  expect(tierName('Senior')).toBe('Senior')
-  expect(tierName(undefined)).toBe('')
+test('the ten display levels: level = min(10, floor(score / 10) + 1), named from the number', () => {
+  expect(LEVELS.length).toBe(10)
+  expect([0, 9, 10, 19, 59, 60, 69, 89, 90, 100, 120, -3].map(levelNumber)).toEqual([1, 1, 2, 2, 6, 7, 7, 9, 10, 10, 10, 1])
+  expect(levelName(5)).toBe('John Connor viene por ti')
+  expect(levelName(95)).toBe('Elon Musk viene por ti')
+  expect(levelLabel(64)).toBe('Nivel 7 · AI Master nivel 1')
+  expect(levelLabel(null)).toBe('–')
+  expect(['En prueba', 'Aprendiz', 'Aventurero', 'Talento en acción', 'Avanzado', 'AI Architect', 'Transformador'].map(name => LEVELS.indexOf(name as (typeof LEVELS)[number]) + 1)).toEqual([2, 3, 4, 5, 6, 8, 9])
+})
+
+test('the hero names both scores with the display level, whatever name the profile carries', () => {
+  const team = syntheticTeam(17, true)
+  const profile = { ...syntheticProfile(team), tier: 'Competente' }
+  const page = portalFiles(profile, team, null)[0]?.content ?? ''
+  expect(page.includes(`<span class="tier">${levelLabel(profile.score)}</span>`)).toBe(true)
+  expect(page.includes(`<span class="tier">${levelLabel(profile.potential?.score ?? 0)}</span>`)).toBe(true)
+  expect(page.includes('>Competente<')).toBe(false)
 })
 
 test('the business areas run with the cuts of hilo E, applied by register.tsx', () => {

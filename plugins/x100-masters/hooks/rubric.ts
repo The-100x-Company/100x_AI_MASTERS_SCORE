@@ -30,6 +30,15 @@ export const CATEGORY_ABOUT: Record<Category, string> = {
 // One seniority scale for everything (E1): the overall tier, each metric, the talent DNA and the business areas.
 export const TIERS = ['Sin evidencia', 'Junior', 'Semi-senior', 'Senior', 'Referente'] as const
 
+// 0.6.1: the display scale, ten levels of ten points each. It only names the 0-100 score (hero, ranking, member
+// sheet, what a submission sends as `nivel`). Seniority (TIERS) stays for the rings, the segments and the areas.
+export const LEVELS = ['John Connor viene por ti', 'En prueba', 'Aprendiz', 'Aventurero', 'Talento en acción', 'Avanzado', 'AI Master nivel 1', 'AI Architect', 'Transformador', 'Elon Musk viene por ti'] as const
+// Level = min(10, floor(score / 10) + 1): 0-9 is level 1, 90-100 is level 10.
+export const levelNumber = (score: number) => Math.max(1, Math.min(10, Math.floor(score / 10) + 1))
+export const levelName = (score: number): string => LEVELS[levelNumber(score) - 1] ?? LEVELS[0]
+// «Nivel 7 · AI Master nivel 1»; «–» without a number.
+export const levelLabel = (score: number | null | undefined) => (typeof score !== 'number' || !Number.isFinite(score) ? '–' : `Nivel ${levelNumber(score)} · ${levelName(score)}`)
+
 type Cuts = readonly [number, number, number, number]
 
 // Cuts come from the advisor table of hilo E (baseline-table.ts): one source for the engine, the docs and the tests.
