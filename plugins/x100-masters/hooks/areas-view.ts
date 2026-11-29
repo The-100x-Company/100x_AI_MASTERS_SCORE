@@ -18,18 +18,25 @@ const pct = (n: number) => Math.max(0, Math.min(100, Math.round(n)))
 export const AREAS_TITLE = 'Tus áreas de negocio'
 export const AREAS_TEAM_TITLE = 'Las áreas de negocio del equipo'
 export const AREAS_TEAM_ABOUT = 'Promedio del equipo por área y subárea\nSolo cuenta a quien ya tiene su cálculo listo\n«Fuertes»: quienes tienen esa área entre sus fuertes\nPasa el cursor por el número para ver al master\nResponde a los filtros de arriba'
-export const AREAS_ABOUT = 'Dónde trabajas con Claude, con todo tu historial\nBarra sólida: hace este trabajo (lo ejecutas o diriges)\nMarca ◆ y barra clara: piensa como esta área (usas sus criterios)\nPocas pruebas no inflan el puntaje\nAl modelo solo van frases cortas y anónimas'
-const HACE = 'Hace este trabajo'
-const PIENSA = 'Piensa como esta área'
-// The legend's own hover: what each mark means.
-export const AREAS_LEGEND_TIP = 'Barra sólida: hace este trabajo\n◆ y barra clara: piensa como esta área\nSe puede pensar como un área sin hacer su trabajo\nLos dos van de 0 a 100'
+export const AREAS_ABOUT = 'Dónde trabajas con Claude, con todo tu historial\nPocas pruebas no inflan el puntaje\nAl modelo solo van frases cortas y anónimas'
+// 0.6.2: the two measures are read as «Ocupación» (the solid bar, field `hace`, [0]) and «Expertise» (◆ and light
+// bar, field `apto`, [1]). Only the words changed: fields, payload and math stay as they were.
+export const OCUPACION = 'Ocupación'
+export const EXPERTISE = 'Expertise'
+const HACE = OCUPACION
+const PIENSA = EXPERTISE
+const SCALE = 'Escala: 10 recién egresado · 100 senior doctoral laureado'
+// The legend's own hover: what each measure means. «Mi nivel» in the second person; another person's sheet and the
+// team (the page script, through areasMeta) in the third.
+export const AREAS_LEGEND_TIP = `${OCUPACION}: tu día a día, cuánto de tu trabajo es de esa área (frecuencia)\n${EXPERTISE}: cuánto sabes de verdad: profundidad, lo que dices sin preguntar, anticipas y conectas\n${SCALE}\nPuedes tener expertise en un área que no es tu día a día`
+export const AREAS_LEGEND_TIP_THEM = `${OCUPACION}: su día a día, cuánto de su trabajo es de esa área (frecuencia)\n${EXPERTISE}: cuánto sabe de verdad: profundidad, lo que dice sin preguntar, anticipa y conecta\n${SCALE}\nSe puede tener expertise en un área que no es su día a día`
 const PERFIL_NAME: Record<Perfil, string> = { especialista: 'Especialista', generalista: 'Generalista', 'en formación': 'En formación' }
 
 const chevron = '<svg class="ar-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
 
 // One bar: the light one (apto) behind, the solid one (hace) in front, and a tall ◆ marker where apto ends.
 const bar = (hace: number, apto: number, k: number) =>
-  `<span class="ar-bar" style="--k:${k}" role="img" aria-label="${esc(`${HACE} ${hace}, ${PIENSA.toLowerCase()} ${apto}`)}"><i class="p" style="width:${pct(apto)}%"></i><i class="h" style="width:${pct(hace)}%"></i>${apto > 0 ? `<i class="t" style="left:${pct(apto)}%"></i>` : ''}</span>`
+  `<span class="ar-bar" style="--k:${k}" role="img" aria-label="${esc(`${HACE} ${hace}, ${PIENSA} ${apto}`)}"><i class="p" style="width:${pct(apto)}%"></i><i class="h" style="width:${pct(hace)}%"></i>${apto > 0 ? `<i class="t" style="left:${pct(apto)}%"></i>` : ''}</span>`
 
 const values = (hace: number, apto: number) => `<span class="ar-v"><b data-tip="${HACE}">${pct(hace)}</b><em data-tip="${PIENSA}"><i class="dm"></i>${pct(apto)}</em></span>`
 
@@ -45,8 +52,11 @@ const areaRow = (area: (typeof AREAS)[number], k: number, hace: number, apto: nu
 
 // 0.6.1: every table opens expanded, with «Expandir todo» and «Colapsar todo» (delegated handler in AREAS_JS).
 export const AREAS_TOOLS = '<div class="ar-tools"><button type="button" class="ar-all" data-ar="open">Expandir todo</button><button type="button" class="ar-all" data-ar="close">Colapsar todo</button></div>'
-export const AREAS_LEGEND = `<div class="ar-lg"><span class="lg-h"><i class="h"></i><b>Barra</b> ${HACE.toLowerCase()}</span><span class="lg-p"><i class="p"><i class="t"></i></i><b>◆</b> ${PIENSA.toLowerCase()}</span>${bubble(AREAS_LEGEND_TIP)}</div>`
+const areasLegend = (tip: string) => `<div class="ar-lg"><span class="lg-h"><i class="h"></i>${HACE}</span><span class="lg-p"><i class="p"><i class="t"></i></i><b>◆</b> ${PIENSA}</span>${bubble(tip)}</div>`
+export const AREAS_LEGEND = areasLegend(AREAS_LEGEND_TIP)
+export const AREAS_LEGEND_THEM = areasLegend(AREAS_LEGEND_TIP_THEM)
 const legend = `<div class="ar-ctl">${AREAS_LEGEND}${AREAS_TOOLS}</div>`
+const legendThem = `<div class="ar-ctl">${AREAS_LEGEND_THEM}${AREAS_TOOLS}</div>`
 
 const perfilLine = (perfil: Perfil, fuertes: readonly string[]) => {
   const names = fuertes.map(id => areaOf(id)?.name ?? id)
@@ -127,19 +137,21 @@ export const areasTeamSection = (team: Team | null) => {
   const head = data.people === 0
     ? `<div class="ar-perfil calc"><small>Equipo</small><b>Calculando</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`
     : `<div class="ar-perfil"><small>${data.people} personas</small><b>${data.perfiles.especialista} · ${data.perfiles.generalista}</b><span>especialistas · generalistas</span></div>`
-  return `<section class="areas team${data.people === 0 ? ' calc' : ''}" id="areas-team"><div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>${AREAS_TEAM_TITLE}${bubble(AREAS_TEAM_ABOUT)}</h3>${head}</div>${legend}<div class="ar-list">${rows}</div></section>`
+  return `<section class="areas team${data.people === 0 ? ' calc' : ''}" id="areas-team"><div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>${AREAS_TEAM_TITLE}${bubble(AREAS_TEAM_ABOUT)}</h3>${head}</div>${legendThem}<div class="ar-list">${rows}</div></section>`
 }
 
 // ── The ranking filter, in the shape of hilo A's registry (visuals.ts: registerPortalFilter) ──────────────────────
-// Options: área › subárea (ids «growth» and «growth/demanda»). Values: «hace este trabajo» 0-100 per option, only for
+// Options: área › subárea (ids «growth» and «growth/demanda»). Values: Ocupación (`hace`, 0-100) per option, only for
 // people whose deep calculation is done. Typed structurally so this file does not import visuals.ts (no cycle).
 type FilterOption = { id: string; label: string; color?: string; children?: FilterOption[] }
 export const areasPortalFilter = {
   id: 'area',
   label: 'Áreas de negocio',
   all: 'Todas las áreas',
-  info: 'Área o subárea donde cada persona trabaja con Claude\nComo medida: «hace este trabajo», de 0 a 100\nCon todo su historial',
+  info: `Área o subárea donde cada persona trabaja con Claude\nComo medida: ${OCUPACION}, de 0 a 100\nCon todo su historial`,
   measure: true,
+  // 0.6.2: what «Medir por», the hidden columns and the team's Spiderweb call this filter's value.
+  unit: OCUPACION,
   options: (): FilterOption[] => AREAS.map(area => ({ id: area.id, label: area.name, color: area.color, children: SUBAREAS.filter(sub => sub.area === area.id).map(sub => ({ id: `${area.id}/${sub.id}`, label: sub.name })) })),
   values: (person: { areas?: AreasPayload | null }): Record<string, number> => {
     const x = person.areas
@@ -219,11 +231,11 @@ export const AREAS_JS = String.raw`(() => {
   const A = M.areas || [], S = M.subs || [], ANC = M.anchors || [], BANDS = M.bands || {}, BAND = M.band || []
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
   const pct = n => Math.max(0, Math.min(100, Math.round(n || 0)))
-  const HACE = 'Hace este trabajo', PIENSA = 'Piensa como esta área'
+  const HACE = M.ocup || '', PIENSA = M.expert || ''
   const PERFIL = { especialista: 'Especialista', generalista: 'Generalista', 'en formación': 'En formación' }
   const bubble = t => '<i class="info" tabindex="0">i<em><ul class="tb">' + String(t || '').split('\n').filter(Boolean).map(l => '<li>' + esc(l) + '</li>').join('') + '</ul></em></i>'
   const chev = '<svg class="ar-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
-  const bar = (h, p, k) => '<span class="ar-bar" style="--k:' + k + '" role="img" aria-label="' + esc(HACE + ' ' + h + ', ' + PIENSA.toLowerCase() + ' ' + p) + '"><i class="p" style="width:' + pct(p) + '%"></i><i class="h" style="width:' + pct(h) + '%"></i>' + (p > 0 ? '<i class="t" style="left:' + pct(p) + '%"></i>' : '') + '</span>'
+  const bar = (h, p, k) => '<span class="ar-bar" style="--k:' + k + '" role="img" aria-label="' + esc(HACE + ' ' + h + ', ' + PIENSA + ' ' + p) + '"><i class="p" style="width:' + pct(p) + '%"></i><i class="h" style="width:' + pct(h) + '%"></i>' + (p > 0 ? '<i class="t" style="left:' + pct(p) + '%"></i>' : '') + '</span>'
   const vals = (h, p) => '<span class="ar-v"><b data-tip="' + HACE + '">' + pct(h) + '</b><em data-tip="' + PIENSA + '"><i class="dm"></i>' + pct(p) + '</em></span>'
   const lvl = (score, sub) => { const b = BANDS[sub] || BAND; const at = b.findIndex((x, i) => score >= x[0] && (score < x[1] || i === 4)); return at < 0 ? 0 : at }
   const subRows = rows => rows.map((r, k) => '<div class="ar-sub' + (r.h === 0 && r.p === 0 ? ' z' : '') + '"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '><span class="ar-n">' + esc(r.name) + '</span>' + bar(r.h, r.p, k) + vals(r.h, r.p) + (r.extra || '') + '</div>').join('')
@@ -288,7 +300,9 @@ export const areasMeta = () => ({
   band: cutsFor().bands,
   bands: Object.fromEntries(SUBAREAS.map(sub => [sub.id, cutsFor(sub.id).bands])),
   tools: AREAS_TOOLS,
-  legend: AREAS_LEGEND,
+  legend: AREAS_LEGEND_THEM,
+  ocup: OCUPACION,
+  expert: EXPERTISE,
   teamTitle: AREAS_TEAM_TITLE,
   teamAbout: AREAS_TEAM_ABOUT,
 })

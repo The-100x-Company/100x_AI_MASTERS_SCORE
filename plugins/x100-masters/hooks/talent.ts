@@ -4,6 +4,8 @@
 
 export type ArchetypeId = 'builder' | 'data' | 'investigator' | 'governance' | 'architect' | 'planner' | 'strategist' | 'catalyst' | 'creative' | 'connector' | 'learner'
 
+export type ArchetypeVoice = { talent: string; genius: string; kryptonite: string; xray: string }
+
 export type Archetype = {
   id: ArchetypeId
   name: string
@@ -14,6 +16,8 @@ export type Archetype = {
   xray: string
   genius: string
   kryptonite: string
+  // 0.6.2: the same four texts in the third person, for another person's sheet (the own portal keeps the second).
+  them: ArchetypeVoice
   habit: string
   gives: string
   roles: string[]
@@ -37,6 +41,12 @@ export const ARCHETYPES: Archetype[] = [
     xray: 'Piensas con las manos. Una idea te convence cuando ya la puedes probar.',
     genius: 'Mientras otros siguen discutiendo la idea, tú ya tienes una primera versión que funciona.',
     kryptonite: 'Construyes rápido y a veces resuelves muy bien un problema que nadie tenía.',
+    them: {
+      talent: 'Mentalidad de fabricante: lleva una idea hasta un objeto que funciona.',
+      genius: 'Mientras otros siguen discutiendo la idea, ya tiene una primera versión que funciona.',
+      kryptonite: 'Construye rápido y a veces resuelve muy bien un problema que nadie tenía.',
+      xray: 'Piensa con las manos. Una idea le convence cuando ya la puede probar.',
+    },
     habit: 'Antes de construir, escribe: «Hazme 3 preguntas para confirmar que este es el problema correcto».',
     gives: 'convierten las ideas en herramientas que funcionan',
     roles: ['AI Engineer', 'Software and Applications Developer', 'Forward Deployed Engineer'],
@@ -51,6 +61,12 @@ export const ARCHETYPES: Archetype[] = [
     xray: 'No te basta una opinión: quieres ver el número. Mides antes de decidir.',
     genius: 'Mientras otros discuten quién tiene razón, tú ya traes la cifra que cierra la discusión.',
     kryptonite: 'Esperas el dato perfecto y la decisión se pasa de fecha.',
+    them: {
+      talent: 'Pensamiento cuantitativo: lógica, medición y rigor con los números.',
+      genius: 'Mientras otros discuten quién tiene razón, ya trae la cifra que cierra la discusión.',
+      kryptonite: 'Espera el dato perfecto y la decisión se pasa de fecha.',
+      xray: 'No le basta una opinión: quiere ver el número. Mide antes de decidir.',
+    },
     habit: 'Escribe: «Con estos datos, dime qué decisión tomarías hoy y qué dato faltante la cambiaría».',
     gives: 'aseguran que cada decisión tenga un número detrás',
     roles: ['Big Data Specialist', 'Data Analyst and Scientist', 'Quantitative Researcher'],
@@ -65,6 +81,12 @@ export const ARCHETYPES: Archetype[] = [
     xray: 'La primera respuesta nunca te alcanza. Sigues preguntando hasta llegar a la causa de fondo.',
     genius: 'Mientras otros se quedan con el titular, tú ya encontraste la causa que nadie había visto.',
     kryptonite: 'Sigues investigando cuando ya tienes suficiente para actuar.',
+    them: {
+      talent: 'Curiosidad radical: va a la raíz y conecta puntos que parecen sueltos.',
+      genius: 'Mientras otros se quedan con el titular, ya encontró la causa que nadie había visto.',
+      kryptonite: 'Sigue investigando cuando ya tiene suficiente para actuar.',
+      xray: 'La primera respuesta nunca le alcanza. Sigue preguntando hasta llegar a la causa de fondo.',
+    },
     habit: 'Al abrir un tema, escribe: «Mi pregunta es X. Avísame cuando ya tenga suficiente para decidir».',
     gives: 'encuentran la causa de fondo antes de que el equipo actúe',
     roles: ['AI Researcher', 'UX Researcher', 'Competitive Intelligence Analyst'],
@@ -79,6 +101,12 @@ export const ARCHETYPES: Archetype[] = [
     xray: 'Ves el riesgo antes que los demás. Revisas lo que todos dan por bueno y preguntas qué puede salir mal.',
     genius: 'Mientras otros celebran que ya quedó, tú ya encontraste el error que iba a costar caro.',
     kryptonite: 'Señalas tantos riesgos que el equipo deja de escuchar el que sí importa.',
+    them: {
+      talent: 'Criterio crítico: ve riesgos, dilemas éticos y puntos ciegos.',
+      genius: 'Mientras otros celebran que ya quedó, ya encontró el error que iba a costar caro.',
+      kryptonite: 'Señala tantos riesgos que el equipo deja de escuchar el que sí importa.',
+      xray: 'Ve el riesgo antes que los demás. Revisa lo que todos dan por bueno y pregunta qué puede salir mal.',
+    },
     habit: 'Escribe: «De estos riesgos, dime cuáles 2 importan de verdad y cómo resolver cada uno».',
     gives: 'evitan que un error llegue al cliente',
     roles: ['AI Governance Lead', 'Security Management Specialist', 'AI Risk and Compliance Manager'],
@@ -93,6 +121,12 @@ export const ARCHETYPES: Archetype[] = [
     xray: 'Donde hay desorden, ves piezas que encajan. Entiendes el sistema antes de mover una parte.',
     genius: 'Mientras otros apagan el mismo incendio cada semana, tú diseñas el proceso para que no se repita.',
     kryptonite: 'Diseñas un sistema perfecto para un problema que pedía una solución simple.',
+    them: {
+      talent: 'Orden mental: ve los engranajes y diseña procesos limpios.',
+      genius: 'Mientras otros apagan el mismo incendio cada semana, diseña el proceso para que no se repita.',
+      kryptonite: 'Diseña un sistema perfecto para un problema que pedía una solución simple.',
+      xray: 'Donde hay desorden, ve piezas que encajan. Entiende el sistema antes de mover una parte.',
+    },
     habit: 'Escribe: «Dame la versión más simple de este proceso que funcione mañana, en máximo 5 pasos».',
     gives: 'dejan procesos claros que cualquiera puede seguir',
     roles: ['AI Solutions Architect', 'Platform Engineer', 'AI Workflow Designer'],
@@ -107,6 +141,12 @@ export const ARCHETYPES: Archetype[] = [
     xray: 'Tienes los pies en la tierra. Sabes cuánto tarda cada cosa y qué va primero.',
     genius: 'Mientras otros prometen fechas imposibles, tú ya sabes qué día se entrega y qué puede retrasarlo.',
     kryptonite: 'Te aferras al plan cuando la realidad ya cambió.',
+    them: {
+      talent: 'Sentido de realidad y de tiempo: sabe qué cabe en una semana.',
+      genius: 'Mientras otros prometen fechas imposibles, ya sabe qué día se entrega y qué puede retrasarlo.',
+      kryptonite: 'Se aferra al plan cuando la realidad ya cambió.',
+      xray: 'Tiene los pies en la tierra. Sabe cuánto tarda cada cosa y qué va primero.',
+    },
     habit: 'Cada lunes, escribe: «Este es mi plan. Dime qué supuesto ya no es cierto y qué debo mover».',
     gives: 'aseguran que el proyecto llegue a tiempo',
     roles: ['Project Manager', 'General and Operations Manager', 'AI Operations Manager'],
@@ -121,6 +161,12 @@ export const ARCHETYPES: Archetype[] = [
     xray: 'Miras lejos. Antes de decidir piensas en lo que pasará dentro de un año y en quién más se va a mover.',
     genius: 'Mientras otros resuelven la urgencia de hoy, tú ya viste la jugada que importa el próximo año.',
     kryptonite: 'Te quedas en la visión y el primer paso nunca llega.',
+    them: {
+      talent: 'Visión panorámica: piensa a largo plazo y en todo el entorno.',
+      genius: 'Mientras otros resuelven la urgencia de hoy, ya vio la jugada que importa el próximo año.',
+      kryptonite: 'Se queda en la visión y el primer paso nunca llega.',
+      xray: 'Mira lejos. Antes de decidir piensa en lo que pasará dentro de un año y en quién más se va a mover.',
+    },
     habit: 'Cierra cada análisis con: «Tradúcelo a 3 acciones para esta semana, con responsable y fecha».',
     gives: 'mantienen al equipo enfocado en lo que importa a largo plazo',
     roles: ['AI Consultant and Strategist', 'Strategic Advisor', 'Chief AI Officer'],
@@ -135,6 +181,12 @@ export const ARCHETYPES: Archetype[] = [
     xray: 'Sabes qué mueve a cada persona. Piensas en cómo lograr que una idea se vuelva acción.',
     genius: 'Mientras otros tienen la razón y nadie les hace caso, tú logras que la gente se mueva.',
     kryptonite: 'Convences tan bien que a veces vendes una idea que todavía no está lista.',
+    them: {
+      talent: 'Instinto de tracción: sabe mover a otros a la acción.',
+      genius: 'Mientras otros tienen la razón y nadie les hace caso, logra que la gente se mueva.',
+      kryptonite: 'Convence tan bien que a veces vende una idea que todavía no está lista.',
+      xray: 'Sabe qué mueve a cada persona. Piensa en cómo lograr que una idea se vuelva acción.',
+    },
     habit: 'Antes de presentar, escribe: «Actúa como el más escéptico de la sala y dime dónde falla mi propuesta».',
     gives: 'logran que una buena idea se convierta en acción',
     roles: ['Sales Executive', 'Founder', 'AI Adoption Lead'],
@@ -149,6 +201,12 @@ export const ARCHETYPES: Archetype[] = [
     xray: 'Tu cabeza no acepta una sola respuesta. Buscas el ángulo que nadie ha probado.',
     genius: 'Mientras otros se paralizan frente a una hoja en blanco, tú ya tienes diez ideas y tres son buenas.',
     kryptonite: 'Te enamoras de la idea nueva y dejas la anterior a medias.',
+    them: {
+      talent: 'Imaginación sin moldes: genera muchas ideas distintas.',
+      genius: 'Mientras otros se paralizan frente a una hoja en blanco, ya tiene diez ideas y tres son buenas.',
+      kryptonite: 'Se enamora de la idea nueva y deja la anterior a medias.',
+      xray: 'Su cabeza no acepta una sola respuesta. Busca el ángulo que nadie ha probado.',
+    },
     habit: 'Después de la lluvia de ideas, escribe: «Elige conmigo una sola y dame el primer paso para probarla hoy».',
     gives: 'abren opciones que nadie más había considerado',
     roles: ['UI and UX Designer', 'Creative Technologist', 'AI Content Strategist'],
@@ -163,6 +221,12 @@ export const ARCHETYPES: Archetype[] = [
     xray: 'Lees a las personas. Antes de hablar piensas en quién escucha y en cómo lo va a recibir.',
     genius: 'Mientras otros mandan el mismo mensaje a todos, tú encuentras las palabras justas para cada persona.',
     kryptonite: 'Cuidas tanto la forma que el mensaje difícil llega suavizado y no se entiende.',
+    them: {
+      talent: 'Inteligencia relacional: cuida el tono y la claridad con cada persona.',
+      genius: 'Mientras otros mandan el mismo mensaje a todos, encuentra las palabras justas para cada persona.',
+      kryptonite: 'Cuida tanto la forma que el mensaje difícil llega suavizado y no se entiende.',
+      xray: 'Lee a las personas. Antes de hablar piensa en quién escucha y en cómo lo va a recibir.',
+    },
     habit: 'Escribe: «Revisa mi mensaje: ¿queda claro lo que pido o lo suavicé demasiado?».',
     gives: 'logran que el equipo se entienda y trabaje junto',
     roles: ['Change Management Specialist', 'Customer Success Manager', 'Public Affairs Specialist'],
@@ -177,6 +241,12 @@ export const ARCHETYPES: Archetype[] = [
     xray: 'No saber algo no te da pena; te da curiosidad. Prefieres entender a que te lo resuelvan.',
     genius: 'Mientras otros defienden lo que ya saben, tú ya aprendiste lo que sigue.',
     kryptonite: 'Aprendes mucho y aplicas poco; el curso siguiente siempre parece más urgente.',
+    them: {
+      talent: 'Curiosidad por aprender y valor para cuestionar lo que ya cree saber.',
+      genius: 'Mientras otros defienden lo que ya saben, ya aprendió lo que sigue.',
+      kryptonite: 'Aprende mucho y aplica poco; el curso siguiente siempre parece más urgente.',
+      xray: 'No saber algo no le da pena; le da curiosidad. Prefiere entender a que se lo resuelvan.',
+    },
     habit: 'Al terminar de aprender algo, escribe: «Hazme 5 preguntas para comprobar que lo entendí y dime dónde fallo».',
     gives: 'mantienen al equipo aprendiendo y al día',
     roles: ['Learning and Development Specialist', 'AI Enablement Lead', 'Higher Education Teacher'],

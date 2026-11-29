@@ -245,7 +245,7 @@ test('every 50 prompts the queue is classified, only after the deep calculation'
   expect(levelOf(areasPayload(store).a.ingenieria?.[0] ?? 0)).toBe(2) // 50 phrases that execute: Semi-senior
 })
 
-test('0.6.1: both bars draw without waiting for an observer, and «piensa como esta área» has a ◆ marker, a value and a legend', () => {
+test('0.6.1: both bars draw without waiting for an observer, and «Expertise» (0.6.2, before «piensa como esta área») has a ◆ marker, a value and a legend', () => {
   const css = areasAssets().css
   expect(css).not.toMatch(/animation-play-state:paused/)
   expect(css).toMatch(/\.ar-bar i\.t::before/)
@@ -254,8 +254,11 @@ test('0.6.1: both bars draw without waiting for an observer, and «piensa como e
   expect(mains.length).toBe(8)
   expect(mains.some(width => width > 0)).toBe(true)
   expect(html).toMatch(/<i class="t" style="left:\d/)
-  expect(html).toMatch(/<em data-tip="Piensa como esta área"><i class="dm"><\/i>\d+<\/em>/)
-  expect(html).toMatch(/class="ar-lg"[\s\S]*◆[\s\S]*class="info"/)
+  expect(html).toMatch(/<em data-tip="Expertise"><i class="dm"><\/i>\d+<\/em>/)
+  expect(html).toMatch(/<b data-tip="Ocupación">\d+<\/b>/)
+  expect(html).toMatch(/class="ar-lg"><span class="lg-h"><i class="h"><\/i>Ocupación<\/span><span class="lg-p">[\s\S]*◆<\/b> Expertise[\s\S]*class="info"/)
+  expect(html).toMatch(/aria-label="Ocupación \d+, Expertise \d+"/)
+  expect(html).toMatch(/data-tip="Ocupación: [^"]+ \(\d+\)\nExpertise: [^"]+ \(\d+\)/)
   const team = areasTeamSection(synthetic())
   expect(team).toMatch(/<i class="h" style="width:[1-9]/)
   expect(team).toMatch(/class="dm"/)
