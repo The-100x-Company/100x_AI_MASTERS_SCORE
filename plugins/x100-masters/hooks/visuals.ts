@@ -688,7 +688,7 @@ const PORTAL_JS = String.raw`(() => {
   // Every top-level option of a measurable filter is also a hidden column (Áreas de negocio, arquetipos).
   FILTERS.filter(F => F.measure).forEach(F => F.options.forEach(o => {
     const key = 'fx:' + F.id + ':' + o.id
-    cols.push({ key, label: o.label.split(' · ')[0], num: true, group: F.label, info: F.label + ' › ' + o.label + NL + (F.unit || 'Intensidad') + ' de 0 a 100', get: p => fxMeasureOf(p, F.id, o), cell: p => numCell(fxMeasureOf(p, F.id, o)) })
+    cols.push({ key, label: o.label.split(' · ')[0], num: true, group: F.label + (F.unit ? ' · ' + F.unit : ''), info: F.label + ' › ' + o.label + NL + (F.unit || 'Intensidad') + ' de 0 a 100', get: p => fxMeasureOf(p, F.id, o), cell: p => numCell(fxMeasureOf(p, F.id, o)) })
   }))
   const colBy = Object.fromEntries(cols.map(c => [c.key, c]))
   let order = cols.map(c => c.key)
