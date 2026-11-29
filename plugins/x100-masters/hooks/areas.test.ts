@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
-import { AREAS, AREAS_EVERY, AREA_BASELINE, SUBAREAS, addReadings, applyAreaBaseline, areaScores, areasPayload, emptyAreas, levelOf, parseAnswer, parseReadings, perfilOf, phraseOf, sampleEven, scoreOf, uniquePhrases } from './areas'
-import type { AreasStore, Reading, Tally } from './areas'
-import { AREAS_PREFIX, AREAS_RUBRIC, SUB_INDEX, areasPrompt } from './areas-rubric'
+import { AREAS, AREAS_EVERY, AREA_BASELINE, DEEP_CAP, DEEP_RECENT, OCC_MIN, SUBAREAS, addReadings, applyAreaBaseline, areaScores, areasPayload, cutsFor, deepPick, emptyAreas, expertiseOf, levelOf, occupationOf, parseAnswer, parseReadings, pendingOf, perfilOf, phraseOf, sampleEven, uniquePhrases } from './areas'
+import type { AreasStore, Depth, Hist, Reading, Seen } from './areas'
+import { AREAS_PREFIX, AREAS_RUBRIC, AREAS_RUBRIC_VERSION, EXPERTISE_VALUES, SUB_INDEX, areasPrompt } from './areas-rubric'
+import { dayKey } from './score'
 import { AREAS_GOLDEN, GOLDEN_THRESHOLD, goldenDeviation } from './areas-golden'
 import { areasAssets, areasPortalFilter, areasSection, areasTeamSection } from './areas-view'
 import { portalFiles } from './visuals'
@@ -44,70 +45,151 @@ test('the prompt opens with a stable, cached prefix without dates and ends with 
   expect(a[1]?.text).toMatch(/1\. uno largo de prueba\n2\. dos/)
 })
 
-test('the reference set is ~40 synthetic phrases on known subareas, and the deviation rule is the D4 one', () => {
-  expect(AREAS_GOLDEN.length >= 36 && AREAS_GOLDEN.length <= 44).toBe(true)
-  expect(AREAS_GOLDEN.some(item => Object.values(item.expected).some(([h]) => h === 4))).toBe(true)
+test('r3 prompt: o and e anchors with the exact texts of §2.1, no r2 anchors, output [id, o, e, evidencia]', () => {
+  expect(AREAS_RUBRIC_VERSION).toBe('r3')
+  expect([...EXPERTISE_VALUES]).toEqual([0, 10, 25, 45, 70, 90, 100])
+  for (const text of [
+    'e mide lo que la persona demuestra saber, no lo que pide. Pedir una estrategia, un taller o un manual sin aportar criterio es 1 o 2.',
+    'Una pregunta puede ser 4 o 5 si revela conocimiento: "¿el lift se sostiene si controlo estacionalidad y efecto novedad?".',
+    'Vocabulario sin uso correcto es 1. Una frase larga no sube. El tipo de entregable no sube.',
+    'El 6 es excepcional: menos de 1 frase entre 1 000.',
+    'o (Ocupación): 1 si la frase ES trabajo de esa subárea, a cualquier nivel; 0 si no. o y e son independientes: e puede ser > 0 con o = 0.',
+    'Construir software es "software" solo si la frase trata del código mismo. Si el qué es de otra área, o = 1 va en esa área.',
+    'Pone los criterios del área: qué comparar, contra qué medir, qué excluir. O corrige un error de fondo',
+    'Lo de 5, más un método o modelo propio contrastado con el estado del arte, y cómo se probaría que está mal',
+  ]) expect(AREAS_PREFIX.replace(/\n\s*/g, ' ').toLowerCase().includes(text.toLowerCase().replace(/^o \(ocupación\): /, ''))).toBe(true)
+  expect(AREAS_PREFIX).not.toMatch(/Anclas de «hace»|casi siempre van juntas|p = h|Ejemplos ancla \d/)
+  expect(AREAS_PREFIX).toMatch(/\[id de subárea, o, e, evidencia\]/)
+  expect(AREAS_PREFIX).toMatch(/No es de esta subárea: «/)
+})
+
+test('the r3 reference set: [o, e] per subarea, deep items over 220 characters, and the deviation rule', () => {
+  expect(AREAS_GOLDEN.length >= 44 && AREAS_GOLDEN.length <= 60).toBe(true)
   const ids = new Set(SUBAREAS.map(sub => sub.id))
   for (const item of AREAS_GOLDEN) {
-    for (const id of Object.keys(item.expected)) expect(ids.has(id)).toBe(true)
-    expect(PERSONAL.test(item.text)).toBe(false)
+    for (const [id, [o, e]] of Object.entries(item.expected)) {
+      expect(ids.has(id)).toBe(true)
+      expect((o === 0 || o === 1) && e >= 0 && e <= 6).toBe(true)
+    }
+    // What reaches the model is the anonymized phrase.
+    expect(PERSONAL.test(phraseOf(item.text, 600) ?? '')).toBe(false)
   }
-  const perfect: Reading[][] = AREAS_GOLDEN.map(item => Object.entries(item.expected).map(([s, [h, p]]) => ({ s, h, p })))
-  expect(goldenDeviation(perfect).rate).toBe(0)
-  // One anchor off everywhere still passes; two anchors off fails.
-  const near: Reading[][] = AREAS_GOLDEN.map(item => Object.entries(item.expected).map(([s, [h, p]]) => ({ s, h: (h >= 3 ? h - 1 : h + 1) as 0 | 1 | 2 | 3 | 4, p })))
+  // Items at 4, 5 and 6, some over 220 characters; and at least one o = 0 with e > 0.
+  const all = AREAS_GOLDEN.flatMap(item => Object.values(item.expected))
+  for (const e of [4, 5, 6]) expect(all.some(([, got]) => got === e)).toBe(true)
+  expect(AREAS_GOLDEN.filter(item => item.text.length > 220).length >= 4).toBe(true)
+  expect(all.some(([o, e]) => o === 0 && e > 0)).toBe(true)
+  const perfect: Reading[][] = AREAS_GOLDEN.map(item => Object.entries(item.expected).map(([s, [o, e]]) => ({ s, o, e })))
+  const ok = goldenDeviation(perfect)
+  expect(ok.rate).toBe(0)
+  expect(ok.deep.units >= 7).toBe(true)
+  // e one step off everywhere still passes; o flipped is a deviation; nothing read fails.
+  const near: Reading[][] = AREAS_GOLDEN.map(item => Object.entries(item.expected).map(([s, [o, e]]) => ({ s, o, e: (e >= 4 ? e - 1 : e + 1) as Depth })))
   expect(goldenDeviation(near).passed).toBe(true)
-  const empty: Reading[][] = AREAS_GOLDEN.map(() => [])
-  const missed = goldenDeviation(empty)
+  const flipped: Reading[][] = AREAS_GOLDEN.map(item => Object.entries(item.expected).map(([s, [o, e]]) => ({ s, o: o === 1 ? 0 : 1, e })))
+  expect(goldenDeviation(flipped).o.rate).toBe(1)
+  const missed = goldenDeviation(AREAS_GOLDEN.map(() => []))
   expect(missed.passed).toBe(false)
   expect(missed.rate > GOLDEN_THRESHOLD).toBe(true)
 })
 
-test('scores sit in the seniority bands: few phrases do not inflate, many do not explode', () => {
-  const t = (one: number, two: number, three: number, four = 0): Tally => [one, two, three, four]
-  expect(scoreOf(t(0, 0, 1))).toBe(0) // one phrase is not a pattern
-  expect(levelOf(scoreOf(t(5, 0, 0)))).toBe(1) // Junior
-  expect(levelOf(scoreOf(t(0, 20, 0)))).toBe(2) // Semi-senior
-  expect(levelOf(scoreOf(t(0, 0, 3)))).toBe(3) // Senior
-  expect(levelOf(scoreOf(t(0, 0, 0, 3)))).toBe(4) // Referente
-  expect(scoreOf(t(5_000, 0, 0))).toBe(35) // touching forever stays at the top of Junior
-  expect(scoreOf(t(0, 0, 0, 1_000))).toBe(100)
-  // A typical person of each level lands near its anchor (Junior 25, Semi-senior 45, Senior 70, Referente 90).
-  const near = (score: number, anchor: number) => Math.abs(score - anchor) <= 8
-  expect(near(scoreOf(t(30, 0, 0)), 25)).toBe(true)
-  expect(near(scoreOf(t(10, 20, 0)), 45)).toBe(true)
-  expect(near(scoreOf(t(10, 20, 6)), 70)).toBe(true)
-  expect(near(scoreOf(t(10, 20, 10, 6)), 90)).toBe(true)
+const NOW = Date.UTC(2026, 10, 28, 18)
+const DAY = 86_400_000
+const h = (...n: number[]): Hist => [0, 1, 2, 3, 4, 5].map(i => n[i] ?? 0) as Hist
+
+test('Expertise: the average of the best decile, at least 3 phrases, raw counts', () => {
+  expect(expertiseOf(undefined)).toBe(0)
+  expect(expertiseOf(h())).toBe(0)
+  expect(expertiseOf(h(0, 0, 0, 0, 0, 1))).toBe(33) // one doctoral phrase alone
+  expect(expertiseOf(h(0, 0, 0, 0, 2))).toBe(45) // two Referente: capped
+  expect(expertiseOf(h(0, 0, 0, 0, 3))).toBe(90) // three Referente
+  expect(expertiseOf(h(0, 3))).toBe(25) // three «arma el taller de…»
+  expect(expertiseOf(h(0, 490, 0, 10))).toBe(34) // 500 basic with 2 % false readings at 70
+  // Volume does not climb: touching forever stays at the bottom.
+  expect(expertiseOf(h(50_000))).toBe(10)
   let last = -1
-  for (const n of [2, 4, 8, 16, 32, 64]) {
-    const s = scoreOf(t(0, n, 0))
-    expect(s >= last).toBe(true)
-    last = s
+  for (const n of [3, 10, 30, 100, 300]) {
+    const score = expertiseOf(h(0, n, 0, 3))
+    expect(score <= Math.max(last, 70)).toBe(true)
+    last = score
   }
 })
 
-test('the cuts are one replaceable object, globally or per subarea', () => {
-  const saved = { ...AREA_BASELINE, subareas: { ...AREA_BASELINE.subareas } }
-  const tally: Tally = [0, 20, 0, 0]
-  const before = scoreOf(tally, 'fpa')
-  applyAreaBaseline({ subareas: { fpa: { repeat: [2, 50, 3, 3] } } })
-  expect(levelOf(scoreOf(tally, 'fpa'))).toBe(1)
-  expect(scoreOf(tally, 'software')).toBe(before)
-  applyAreaBaseline({ id: 'b9', saturation: 60 })
-  expect(scoreOf(tally, 'software') > before).toBe(true)
-  expect(areasPayload({ ...emptyAreas(), deep: true }).v).toBe('r2.b9')
-  applyAreaBaseline(saved)
-  expect(scoreOf(tally, 'fpa')).toBe(before)
+test('§4 edge case: 6 000 phrases with one deep reading sampled stay at 45 or less (counts are never weighted)', () => {
+  const seen: Seen[] = Array.from({ length: 6_000 }, (_, i) => ({ at: NOW - (6_000 - i) * 3_600_000, text: `frase ${i}` }))
+  const picked = deepPick(seen, NOW)
+  expect(picked.length).toBe(DEEP_CAP)
+  // The last 90 days come complete (up to 1 000), weight 1; the rest is an even sample with its weight.
+  const from = dayKey(NOW - 89 * DAY)
+  const recent = seen.filter(item => dayKey(item.at) >= from)
+  expect(picked.filter(item => item.w === 1).length).toBe(Math.min(DEEP_RECENT, recent.length))
+  expect(picked.some(item => item.w > 1)).toBe(true)
+  let store = emptyAreas()
+  for (let at = 0; at < picked.length; at += 30) {
+    const batch = picked.slice(at, at + 30)
+    const readings: Reading[][] = batch.map((_, i) => [{ s: 'estrategia', o: 1, e: at === 0 && i === 0 ? 5 : 2 }])
+    store = addReadings(store, readings, batch.map(item => item.at), NOW, batch.map(item => item.w))
+  }
+  expect(store.x.estrategia?.reduce((a, b) => a + b, 0)).toBe(DEEP_CAP)
+  expect(store.phrases).toBe(DEEP_CAP)
+  expect(expertiseOf(store.x.estrategia) <= 45).toBe(true)
 })
 
-test('specialist when strong in one or two areas, generalist from three', () => {
-  const sub = (h: number) => ({ h: [0, h, 0, 0] as Tally, p: [0, 0, 0, 0] as Tally })
-  const spec = perfilOf(areaScores({ software: sub(60), cloud_devops: sub(20) }))
-  expect(spec.perfil).toBe('especialista')
-  expect(spec.fuertes).toEqual(['ingenieria'])
-  const gen = perfilOf(areaScores({ software: sub(60), fpa: sub(60), cierre: sub(60), bizops: sub(60) }))
-  expect(gen.perfil).toBe('generalista')
-  expect(perfilOf(areaScores({})).perfil).toBe('en formación')
+test('Ocupación: share of the last 90 days, 1/k per phrase, hygiene out, «–» under 30', () => {
+  const day = (ms: number) => dayKey(ms)
+  const store: Pick<AreasStore, 'occ'> = { occ: { [day(NOW)]: { software: 20, bi: 10 }, [day(NOW - 30 * DAY)]: { fpa: 10 }, [day(NOW - 120 * DAY)]: { cierre: 500 } } }
+  const occ = occupationOf(store, NOW)
+  expect(occ.ready).toBe(true)
+  expect(occ.total).toBe(40)
+  expect(occ.subs.software).toBe(50)
+  expect(occ.subs.cierre).toBe(0) // older than 90 days: out even if it was not pruned
+  expect(occ.areas.ingenieria).toBe(75)
+  expect(occ.areas.finanzas).toBe(25)
+  // Under 30 phrases: no Ocupación at all.
+  const thin = occupationOf({ occ: { [day(NOW)]: { software: OCC_MIN - 1 } } }, NOW)
+  expect(thin.ready).toBe(false)
+  expect(Object.values(thin.subs).every(v => v === 0)).toBe(true)
+  // addReadings: k = subareas with o = 1; the phrase with only e > 0 adds Expertise, not Ocupación.
+  const readings: Reading[][] = [[{ s: 'software', o: 1, e: 2 }, { s: 'growth_exp', o: 1, e: 3 }], [{ s: 'legal', o: 0, e: 3, ev: 'riesgo de penalización' }], []]
+  const next = addReadings(emptyAreas(), readings, [NOW, NOW, NOW], NOW)
+  expect(next.occ[day(NOW)]).toEqual({ software: 0.5, growth_exp: 0.5 })
+  expect(next.x.legal).toEqual(h(0, 0, 1))
+  expect(next.evidence.legal).toEqual(['riesgo de penalización'])
+  expect(next.phrases).toBe(3)
+  // Days older than the window are dropped on write.
+  const old = addReadings({ ...emptyAreas(), occ: { [day(NOW - 200 * DAY)]: { fpa: 3 } } }, [[{ s: 'fpa', o: 1, e: 1 }]], [NOW - 100 * DAY], NOW)
+  expect(old.occ).toEqual({})
+  expect(old.x.fpa).toEqual(h(1))
+})
+
+test('the cuts are one replaceable object (b3 bands, Doctoral at 95), globally or per subarea', () => {
+  expect(AREA_BASELINE.id).toBe('b3')
+  expect(cutsFor().bands).toEqual([[0, 5], [5, 35], [35, 57.5], [57.5, 80], [80, 100]])
+  expect(levelOf(10)).toBe(1) // a recent graduate reads Junior, not «Sin evidencia»
+  expect(levelOf(45)).toBe(2)
+  expect(levelOf(70)).toBe(3)
+  expect(levelOf(90)).toBe(4)
+  const saved = { ...AREA_BASELINE, subareas: { ...AREA_BASELINE.subareas } }
+  applyAreaBaseline({ subareas: { fpa: { bands: [[0, 50], [50, 60], [60, 70], [70, 80], [80, 100]] } } })
+  expect(levelOf(45, 'fpa')).toBe(0)
+  expect(levelOf(45, 'software')).toBe(2)
+  applyAreaBaseline({ id: 'b9' })
+  expect(areasPayload({ ...emptyAreas(), deep: true }, NOW).v).toBe('r3.b9')
+  applyAreaBaseline(saved)
+  expect(levelOf(45, 'fpa')).toBe(2)
+})
+
+test('the area: Expertise of its best subarea without blending, Ocupación the sum; profile by Ocupación', () => {
+  const store = { x: { software: h(0, 0, 0, 30), cloud_devops: h(0, 0, 0, 30) }, occ: { [dayKey(NOW)]: { software: 20, cloud_devops: 20 } } }
+  const scores = areaScores(store, NOW)
+  expect(scores.areas.ingenieria).toEqual([100, 70]) // two Senior subareas stay Senior (r2 said Referente)
+  expect(perfilOf(scores)).toEqual({ perfil: 'especialista', fuertes: ['ingenieria'] })
+  const occ = (subs: Record<string, number>) => areaScores({ x: {}, occ: { [dayKey(NOW)]: subs } }, NOW)
+  expect(perfilOf(occ({ software: 25, fpa: 25, cierre: 25, bizops: 25 })).perfil).toBe('generalista')
+  expect(perfilOf(occ({ software: 10 })).perfil).toBe('en formación') // under 30 phrases
+  expect(perfilOf(areaScores({ x: {}, occ: {} }, NOW)).perfil).toBe('en formación')
+  // Lots of Expertise without Ocupación still reads «en formación»: the profile is the day to day.
+  expect(perfilOf(areaScores({ x: { estrategia: h(0, 0, 0, 0, 10) }, occ: {} }, NOW)).perfil).toBe('en formación')
 })
 
 test('phrases reach the model short and anonymized', () => {
@@ -118,23 +200,31 @@ test('phrases reach the model short and anonymized', () => {
   expect(phraseOf('<command-name>/masters</command-name>')).toBeNull()
   expect(phraseOf('ok')).toBeNull()
   expect((phraseOf('x '.repeat(400) + 'arma el flujo de caja de trece semanas') ?? '').length <= 220).toBe(true)
-  expect(uniquePhrases([{ at: 2, text: 'b b b' }, { at: 1, text: 'A a a' }, { at: 3, text: 'a A a' }])).toEqual(['A a a', 'b b b'])
+  expect(uniquePhrases([{ at: 2, text: 'b b b' }, { at: 1, text: 'A a a' }, { at: 3, text: 'a A a' }])).toEqual([{ at: 1, text: 'A a a' }, { at: 2, text: 'b b b' }])
+  // PHRASE_MAX stays 220; a run can ask for a longer phrase without changing it.
+  const long = 'Diseña el pronóstico de cobranza por cohorte de facturación '.repeat(12)
+  expect((phraseOf(long) ?? '').length).toBe(220)
+  expect((phraseOf(long, 600) ?? '').length).toBe(600)
 })
 
-test('the model answer is parsed strictly and the code keeps the tallies', () => {
-  const got = parseReadings({ r: [{ i: 1, x: [['software', 2, 1, 'corrige error'], ['inventado', 3, 3, 'x'], ['bi', 0, 0, 'nada'], ['fpa', 9, '2', 'flujo'], ['cierre', 4, 4, 'enseña a cerrar']] }, { i: 7, x: [['software', 3, 3]] }] }, 2)
+test('the model answer is parsed strictly: o is 0 or 1, e is 0 to 6', () => {
+  const got = parseReadings({ r: [{ i: 1, x: [['software', 1, 2, 'corrige error'], ['inventado', 1, 3, 'x'], ['bi', 0, 0, 'nada'], ['fpa', 0, '3', 'flujo'], ['cierre', 2, 9, 'r2 habit'], ['software', 1, 5, 'repetida']] }, { i: 7, x: [['software', 1, 3]] }] }, 2)
   expect(got[0]?.map(r => r.s)).toEqual(['software', 'fpa', 'cierre'])
-  expect(got[0]?.[2]?.h).toBe(4)
-  expect(got[0]?.[1]).toEqual({ s: 'fpa', h: 0, p: 2, e: 'flujo' })
+  expect(got[0]?.[1]).toEqual({ s: 'fpa', o: 0, e: 3, ev: 'flujo' })
+  expect(got[0]?.[2]).toEqual({ s: 'cierre', o: 1, e: 0, ev: 'r2 habit' })
   expect(got[1]).toEqual([])
-  const store = addReadings(emptyAreas(), got, 2, 0)
-  expect(store.tallies.software).toEqual({ h: [0, 2, 0, 0], p: [2, 0, 0, 0] })
-  expect(store.evidence.software).toEqual(['corrige error'])
-  expect(store.tallies.cierre).toEqual({ h: [0, 0, 0, 2], p: [0, 0, 0, 2] })
-  expect(store.phrases).toBe(4)
+  const store = addReadings(emptyAreas(), got, [NOW, NOW], NOW)
+  expect(store.x.software).toEqual(h(0, 1))
+  expect(store.x.fpa).toEqual(h(0, 0, 1))
+  // Evidence only from e ≥ 3.
+  expect(store.evidence.software).toBeUndefined()
+  expect(store.evidence.fpa).toEqual(['flujo'])
+  expect(store.occ[dayKey(NOW)]).toEqual({ software: 0.5, cierre: 0.5 })
   const { picked, weight } = sampleEven(Array.from({ length: 3_000 }, (_, i) => i), 1_500)
   expect(picked.length).toBe(1_500)
   expect(weight).toBe(2)
+  // An r2 queue (bare strings) survives the upgrade with a time.
+  expect(pendingOf(['frase vieja', { t: 'nueva', at: 5 }, 3, ''], 9)).toEqual([{ t: 'frase vieja', at: 9 }, { t: 'nueva', at: 5 }])
 })
 
 test('a cut answer keeps its complete rows', () => {
@@ -146,20 +236,21 @@ test('a cut answer keeps its complete rows', () => {
   expect(parseAnswer('sin json', 2)).toBeUndefined()
 })
 
-test('only scores leave the machine', () => {
-  const store: AreasStore = { ...emptyAreas(), deep: true, tallies: { software: { h: [0, 4, 2, 0], p: [1, 3, 0, 0] } }, evidence: { software: ['texto local'] }, pending: ['frase local'], phrases: 12 }
-  const sent = areasPayload(store)
+test('only scores leave the machine: [Ocupación, Expertise], v r3.b3', () => {
+  const store: AreasStore = { ...emptyAreas(), deep: true, x: { software: h(0, 4, 2) }, occ: { [dayKey(NOW)]: { software: 40 } }, evidence: { software: ['texto local'] }, pending: [{ t: 'frase local', at: NOW }], phrases: 12 }
+  const sent = areasPayload(store, NOW)
   const text = JSON.stringify(sent)
   expect(text).not.toMatch(/texto local|frase local/)
   expect(Object.keys(sent).sort()).toEqual(['a', 'frases', 'fuertes', 'listo', 'perfil', 's', 'v'])
-  expect(sent.v).toBe(`r2.${AREA_BASELINE.id}`)
-  expect((sent.a.ingenieria?.[0] ?? 0) > 0).toBe(true)
-  expect(Object.keys(sent.s)).toEqual(['software'])
+  expect(sent.v).toBe('r3.b3')
+  expect(sent.a.ingenieria).toEqual([100, 38])
+  expect(sent.s).toEqual({ software: [100, 38] })
+  expect(sent.frases).toBe(12)
 })
 
 const synthetic = (): Team => {
   const person = (nombre: string, subs: Record<string, [number, number]>) => {
-    const store: AreasStore = { ...emptyAreas(), deep: true, tallies: Object.fromEntries(Object.entries(subs).map(([id, [h, p]]) => [id, { h: [0, h, h / 4, 0], p: [0, p, 0, 0] }])) }
+    const store: AreasStore = { ...emptyAreas(), deep: true, x: Object.fromEntries(Object.entries(subs).map(([id, [o, e]]) => [id, h(0, o, Math.round(e / 2))])), occ: { [dayKey(Date.now())]: Object.fromEntries(Object.entries(subs).map(([id, [o]]) => [id, o])) } }
     return { nombre, puntaje: 50, nivel: 'Competente', categorias: { herramienta: 50, estructura: 50, sistema: 50, valor: 50 }, potencial: null, dias: 5, yo: false, areas: areasPayload(store) }
   }
   return {
@@ -225,7 +316,7 @@ test('every 50 prompts the queue is classified, only after the deep calculation'
     if (!e.prompt.includes('## Frases a clasificar')) return { value: { isAnswered: true, text: '{}', usage } } as never
     calls += 1
     const count = (e.prompt.match(/^\d+\. /gm) ?? []).length
-    const r = Array.from({ length: count }, (_, i) => ({ i: i + 1, x: [['software', 2, 2, 'código']] }))
+    const r = Array.from({ length: count }, (_, i) => ({ i: i + 1, x: [['software', 1, 2, 'código']] }))
     return { value: { isAnswered: true, text: JSON.stringify({ r }), usage } } as never
   })
   const submit = (text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } } as never)
@@ -236,13 +327,16 @@ test('every 50 prompts the queue is classified, only after the deep calculation'
   await settle(() => ((mem.get('areas') as AreasStore).pending ?? []).length >= AREAS_EVERY - 1)
   expect(calls).toBe(0)
   expect((mem.get('areas') as AreasStore).pending.length).toBe(AREAS_EVERY - 1)
+  expect((mem.get('areas') as AreasStore).pending.every(item => typeof item.t === 'string' && item.at > 0)).toBe(true)
   await submit('corrige el último error del formulario de registro')
-  await settle(() => calls >= 2 && ((mem.get('areas') as AreasStore).tallies.software?.h[1] ?? 0) >= AREAS_EVERY)
+  await settle(() => calls >= 2 && ((mem.get('areas') as AreasStore).x.software?.[1] ?? 0) >= AREAS_EVERY)
   expect(calls).toBe(2)
   const store = mem.get('areas') as AreasStore
   expect(store.pending.length).toBe(0)
-  expect(store.tallies.software?.h[1]).toBe(AREAS_EVERY)
-  expect(levelOf(areasPayload(store).a.ingenieria?.[0] ?? 0)).toBe(2) // 50 phrases that execute: Semi-senior
+  expect(store.x.software?.[1]).toBe(AREAS_EVERY)
+  const sent = areasPayload(store)
+  expect(sent.a.ingenieria).toEqual([100, 25]) // 50 standard requests: all of the work, Junior in Expertise
+  expect(levelOf(sent.a.ingenieria?.[1] ?? 0)).toBe(1)
 })
 
 test('0.6.1: both bars draw without waiting for an observer, and «piensa como esta área» has a ◆ marker, a value and a legend', () => {

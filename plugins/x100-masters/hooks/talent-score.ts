@@ -15,8 +15,9 @@ export type TalentStore = { days: Record<string, TalentDay>; evidence: Record<st
 export const TALENT = {
   // Hygiene weighs almost nothing; blind delegation little; co-creation (own criterion, iteration) in full.
   weights: { h: 0.05, d: 0.25, c: 1 },
-  // Outside working hours (Mon-Fri 08:00-19:00 is work) the vocation shows without the job's filter; only d and c.
-  offHours: 1.5,
+  // Outside working hours (Mon-Fri 08:00-19:00 is work). 1 since 0.6.2 (M10, docs/0B_REVISION_CRITERIOS_X100_MASTERS.md):
+  // the hour of the day is not talent, so it no longer multiplies.
+  offHours: 1,
   second: 0.5, // the second archetype of a prompt
   dayCap: 6, // points per day and axis: one marathon day cannot draw the profile
   keepDays: 90,
