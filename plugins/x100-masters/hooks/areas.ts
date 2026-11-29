@@ -127,7 +127,7 @@ export const levelOf = (score: number, sub?: string): Anchor => {
   return (at < 0 ? 0 : at) as Anchor
 }
 
-export const DOCTORAL_FROM = 95
+// Doctoral is a mark over Referente, not a band: the view asks isDoctoral.
 export const isDoctoral = (expertise: number) => expertise >= AREA_BASELINE.doctoral
 
 // Expertise (§2.3): the average of the K best readings, K = max(3, ceil(10 % of n)), n = phrases with e ≥ 1 over the
