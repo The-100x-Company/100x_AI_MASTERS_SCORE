@@ -12,6 +12,7 @@ import type { TalentProfile } from './talent-score'
 // areas: business-area bars and the team's consolidated view (hooks/areas-view.ts); the filter registers from register.tsx.
 import { areasAssets, areasPortalFilter, areasSection, areasTeamSection, clip, tipList } from './areas-view'
 import type { AreasPayload } from './areas'
+import { AREAS_RUBRIC_VERSION } from './areas-rubric'
 
 const PAPER = '#0D0E11'
 const CARD = '#15171A'
@@ -1348,6 +1349,9 @@ export type PortalFile = { name: string; content: string }
 export const PORTAL_NAME = 'tu-claude-score'
 
 export const portalFiles = (profile: MastersProfile, team: Team | null = null, talent: TalentProfile | null = null, base = PORTAL_NAME, stamp = Date.now(), areas: { view: AreasPayload | null; evidence: Record<string, string[]> } | null = null): PortalFile[] => {
+  // 0.6.2: business areas sent before rubric r3 meant something else (Ocupación and Expertise were one formula);
+  // they do not travel, so the team views only mix r3 readings. Each person reappears with their next send.
+  team = team === null ? null : { ...team, personas: team.personas.map(person => (person.areas !== null && person.areas !== undefined && !String(person.areas.v ?? '').startsWith(`${AREAS_RUBRIC_VERSION}.`) ? { ...person, areas: null } : person)) }
   const real = profile.potential
   const company = team !== null
   const rankName = team?.ranking ?? 'Ranking'

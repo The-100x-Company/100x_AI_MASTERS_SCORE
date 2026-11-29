@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { AREAS, AREAS_EVERY, AREA_BASELINE, DEEP_CAP, DEEP_RECENT, OCC_MIN, SUBAREAS, addReadings, applyAreaBaseline, areaScores, areasPayload, cutsFor, deepPick, emptyAreas, expertiseOf, levelOf, occupationOf, parseAnswer, parseReadings, pendingOf, perfilOf, phraseOf, sampleEven, uniquePhrases } from './areas'
+import { AREAS, AREAS_EVERY, AREA_BASELINE, DEEP_CAP, DEEP_RECENT, OCC_MIN, PHRASE_MAX, SUBAREAS, addReadings, applyAreaBaseline, areaScores, areasPayload, cutsFor, deepPick, emptyAreas, expertiseOf, levelOf, occupationOf, parseAnswer, parseReadings, pendingOf, perfilOf, phraseOf, sampleEven, uniquePhrases } from './areas'
 import type { AreasStore, Depth, Hist, Reading, Seen } from './areas'
 import { AREAS_PREFIX, AREAS_RUBRIC, AREAS_RUBRIC_VERSION, EXPERTISE_VALUES, SUB_INDEX, areasPrompt } from './areas-rubric'
 import { dayKey } from './score'
@@ -197,14 +197,14 @@ test('phrases reach the model short and anonymized', () => {
   const p = phraseOf('Hola, revisa el contrato que me mandó marta.ruiz@empresa.com en C:\\Users\\ana\\Docs\\contrato.pdf y llama al 55 1234 5678; habla con Juan Pérez sobre https://x.com/a?b=1 y el folio 123456') ?? ''
   expect(p).not.toMatch(/marta|empresa\.com|Users|5678|Juan|Pérez|x\.com|123456/)
   expect(p).toMatch(/\[correo\]/)
-  expect(p.length <= 220).toBe(true)
+  expect(p.length <= PHRASE_MAX).toBe(true)
   expect(phraseOf('<command-name>/masters</command-name>')).toBeNull()
   expect(phraseOf('ok')).toBeNull()
-  expect((phraseOf('x '.repeat(400) + 'arma el flujo de caja de trece semanas') ?? '').length <= 220).toBe(true)
+  expect((phraseOf('x '.repeat(400) + 'arma el flujo de caja de trece semanas') ?? '').length <= PHRASE_MAX).toBe(true)
   expect(uniquePhrases([{ at: 2, text: 'b b b' }, { at: 1, text: 'A a a' }, { at: 3, text: 'a A a' }])).toEqual([{ at: 1, text: 'A a a' }, { at: 2, text: 'b b b' }])
-  // PHRASE_MAX stays 220; a run can ask for a longer phrase without changing it.
+  // PHRASE_MAX is 600 since 0.6.2 (golden r3: 4,7 % at 600 vs 8,5–9,9 % at 220); a run can ask for another length.
   const long = 'Diseña el pronóstico de cobranza por cohorte de facturación '.repeat(12)
-  expect((phraseOf(long) ?? '').length).toBe(220)
+  expect((phraseOf(long) ?? '').length).toBe(PHRASE_MAX)
   expect((phraseOf(long, 600) ?? '').length).toBe(600)
 })
 

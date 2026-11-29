@@ -221,7 +221,7 @@ export const perfilOf = (scores: AreaScores): { perfil: Perfil; fuertes: AreaId[
 
 // ── Anonymized phrases ─────────────────────────────────────────────────────────────────────────────────
 // What reaches the model: one short line per prompt, without code, paths, links, emails, numbers or names.
-export const PHRASE_MAX = 220
+export const PHRASE_MAX = 600
 
 export const phraseOf = (text: string, max = PHRASE_MAX): string | null => {
   if (text.includes('<command-name>') || text.includes('<system-reminder>') || text.includes('<local-command')) return null

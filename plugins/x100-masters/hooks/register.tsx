@@ -26,7 +26,7 @@ applyAreaBaseline(AREA_BASELINE_E)
 // and tool, Haiku reads each 10-prompt window and Sonnet does the full evaluation once a day.
 
 const PANE = 'x100-masters'
-const VERSION = '0.6.1'
+const VERSION = '0.6.2'
 // The band speaks in first person; the portal keeps «Tu Claude Score».
 const BAND_TITLE = 'Mi Claude Score'
 const SWEEP = 'v3'

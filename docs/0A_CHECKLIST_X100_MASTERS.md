@@ -104,3 +104,11 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
 - [x] Hoja de otra persona en 3.ª persona: ADN (superpoder, kriptonita, radiografía), titulares y títulos de los Spiderweb, «qué mide» de cada dimensión. «Mi nivel» sigue en 2.ª.
 - [x] Áreas: «Hace este trabajo» → **Ocupación** y «Piensa como esta área» → **Expertise** en leyendas, hovers, ⓘ, «Medir por», columnas, filtro y Spiderweb del equipo. Escala en el ⓘ: 10 recién egresado · 100 senior doctoral laureado. Campos del paquete sin cambio (`a`, `s`, `[hace, apto]`).
 - [ ] Decisión de Tomás: los pasos de «Cómo subir» (`GUIDE.how`) siguen en imperativo con «tu/te» también en la hoja de otra persona.
+
+## 0.6.2 (2026-11-28)
+
+- [x] Áreas r3 · b3: Ocupación (proporción de 90 días) y Expertise (mejores frases, 10 recién egresado · 100 doctoral) independientes. Golden r3: 4,7 % con `PHRASE_MAX` 600 (8,5–9,9 % con 220): queda 600.
+- [x] Renombre a «Ocupación» y «Expertise»; ADN en 3.ª persona en la hoja de otra persona; áreas del equipo con toda la población (barras superpuestas y marcas por persona).
+- [x] Las áreas r2 no viajan al portal: el equipo solo mezcla lecturas r3. Cada persona reaparece tras su recálculo (≈ USD 0,1–0,2 por instalación, una vez).
+- [x] M10 (`offHours: 1`). 64 pruebas, tsc y validate en verde.
+- [ ] 0.6.3: M1–M2 (métricas de tiempo/volumen y pesos, decisión de Tomás), M12 → M3–M7, M8, M9, M11.
