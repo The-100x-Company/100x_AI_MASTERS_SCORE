@@ -841,8 +841,10 @@ const PORTAL_JS = String.raw`(() => {
     const el = document.getElementById('areas-team')
     if (!el || !window.X100_AREAS || !team || !people.length) return
     const closed = new Set(Array.from(el.querySelectorAll('details.ar-row:not([open])')).map(d => d.dataset.area))
-    const r = window.X100_AREAS.team(people.filter(inScope))
+    const r = window.X100_AREAS.team(people.filter(inScope), p => people.indexOf(p))
     el.innerHTML = r.html
+    // 0.6.2: a person's Expertise mark opens their sheet (and does not fold the area it sits in).
+    el.onclick = e => { const t = e.target && e.target.closest ? e.target.closest('[data-pk]') : null; if (!t) return; e.preventDefault(); if (hasMember(+t.dataset.pk)) location.hash = '#ranking/m-' + t.dataset.pk }
     el.classList.toggle('calc', r.calc); el.classList.add('in')
     el.querySelectorAll('details.ar-row').forEach(d => { if (closed.has(d.dataset.area)) d.open = false })
   }

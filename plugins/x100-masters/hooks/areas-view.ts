@@ -17,7 +17,7 @@ const pct = (n: number) => Math.max(0, Math.min(100, Math.round(n)))
 
 export const AREAS_TITLE = 'Tus áreas de negocio'
 export const AREAS_TEAM_TITLE = 'Las áreas de negocio del equipo'
-export const AREAS_TEAM_ABOUT = 'Promedio del equipo por área y subárea\nSolo cuenta a quien ya tiene su cálculo listo\n«Fuertes»: quienes tienen esa área entre sus fuertes\nPasa el cursor por el número para ver al master\nResponde a los filtros de arriba'
+export const AREAS_TEAM_ABOUT = 'Todo el equipo por área y subárea: cada persona y el promedio\nSolo cuenta a quien ya tiene su cálculo listo\n«Fuertes»: quienes tienen esa área entre sus fuertes\nPasa el cursor por el número para ver al master\nResponde a los filtros de arriba'
 export const AREAS_ABOUT = 'Dónde trabajas con Claude, con todo tu historial\nPocas pruebas no inflan el puntaje\nAl modelo solo van frases cortas y anónimas'
 // 0.6.2: the two measures are read as «Ocupación» (the solid bar, field `hace`, [0]) and «Expertise» (◆ and light
 // bar, field `apto`, [1]). Only the words changed: fields, payload and math stay as they were.
@@ -56,7 +56,11 @@ const areasLegend = (tip: string) => `<div class="ar-lg"><span class="lg-h"><i c
 export const AREAS_LEGEND = areasLegend(AREAS_LEGEND_TIP)
 export const AREAS_LEGEND_THEM = areasLegend(AREAS_LEGEND_TIP_THEM)
 const legend = `<div class="ar-ctl">${AREAS_LEGEND}${AREAS_TOOLS}</div>`
-const legendThem = `<div class="ar-ctl">${AREAS_LEGEND_THEM}${AREAS_TOOLS}</div>`
+// 0.6.2: the team's rows show the whole population (AREAS_JS `dist`), so its legend reads the distribution.
+export const AREAS_DIST_NOTE = 'Más intenso = más personas llegan hasta ahí'
+export const AREAS_LEGEND_TIP_TEAM = `${OCUPACION}: una barra por persona, superpuestas\n${AREAS_DIST_NOTE}\n${EXPERTISE}: una marca por persona en su valor; cursor: quién es; clic: su hoja\nLíneas finas: promedio del equipo\n${AREAS_LEGEND_TIP_THEM}`
+export const AREAS_LEGEND_TEAM = `<div class="ar-lg"><span class="lg-d"><i class="d"></i>${HACE}<small>${AREAS_DIST_NOTE}</small></span><span class="lg-k"><i class="k"><i></i><i></i><i></i></i>${PIENSA}</span><span class="lg-m"><i class="m"></i>Promedio</span>${bubble(AREAS_LEGEND_TIP_TEAM)}</div>`
+const legendTeam = `<div class="ar-ctl">${AREAS_LEGEND_TEAM}${AREAS_TOOLS}</div>`
 
 const perfilLine = (perfil: Perfil, fuertes: readonly string[]) => {
   const names = fuertes.map(id => areaOf(id)?.name ?? id)
@@ -136,8 +140,8 @@ export const areasTeamSection = (team: Team | null) => {
     .join('')
   const head = data.people === 0
     ? `<div class="ar-perfil calc"><small>Equipo</small><b>Calculando</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`
-    : `<div class="ar-perfil"><small>${data.people} personas</small><b>${data.perfiles.especialista} · ${data.perfiles.generalista}</b><span>especialistas · generalistas</span></div>`
-  return `<section class="areas team${data.people === 0 ? ' calc' : ''}" id="areas-team"><div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>${AREAS_TEAM_TITLE}${bubble(AREAS_TEAM_ABOUT)}</h3>${head}</div>${legendThem}<div class="ar-list">${rows}</div></section>`
+    : `<div class="ar-perfil"><small>${data.people} ${data.people === 1 ? 'persona' : 'personas'}</small><b>${data.perfiles.especialista} · ${data.perfiles.generalista}</b><span>especialistas · generalistas</span></div>`
+  return `<section class="areas team${data.people === 0 ? ' calc' : ''}" id="areas-team"><div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>${AREAS_TEAM_TITLE}${bubble(AREAS_TEAM_ABOUT)}</h3>${head}</div>${legendTeam}<div class="ar-list">${rows}</div></section>`
 }
 
 // ── The ranking filter, in the shape of hilo A's registry (visuals.ts: registerPortalFilter) ──────────────────────
@@ -210,18 +214,76 @@ export const AREAS_CSS = `
 .ar-sub.z .ar-n,.ar-sub.z .ar-v{color:var(--ink3);opacity:.6}
 .areas.team .ar-row summary{grid-template-columns:minmax(0,260px) minmax(0,1fr) 104px 92px 16px}
 .areas.team .ar-sub{grid-template-columns:minmax(0,242px) minmax(0,1fr) 104px 92px 16px}
+.ar-dist{display:block;width:100%;overflow:visible;animation:ar-fade 480ms cubic-bezier(.16,1,.30,1) both}
+.ar-dist .tr{fill:var(--hair)}
+.ar-dist .ar-pk{stroke:var(--ink);stroke-width:2;cursor:pointer}
+.ar-dist .ar-pk:hover{stroke-opacity:1;stroke-width:3.5}
+.ar-dist .ar-mean{stroke:var(--ink);stroke-width:1.4;opacity:.9;pointer-events:none}
+.ar-dist .ar-mean.e{stroke-dasharray:2 2;opacity:.7}
+.ar-lg i.d{display:inline-block;width:26px;height:8px;border-radius:4px;background:linear-gradient(90deg,rgba(169,173,177,.95),rgba(169,173,177,.1))}
+.ar-lg .lg-d small{color:var(--ink3);font-size:11.5px}
+.ar-lg i.k{position:relative;display:inline-block;width:20px;height:12px}
+.ar-lg i.k i{position:absolute;width:2px;height:7px;background:var(--ink)}
+.ar-lg i.k i:nth-child(1){left:2px;top:0}.ar-lg i.k i:nth-child(2){left:9px;top:4px}.ar-lg i.k i:nth-child(3){left:15px;top:1px;opacity:.5}
+.ar-lg i.m{display:inline-block;width:2px;height:14px;background:var(--ink)}
 .areas.calc .ar-bar{animation:ar-wait 1.8s cubic-bezier(.45,0,.25,1) infinite;animation-delay:calc(var(--k,0)*120ms)}
 @keyframes ar-grow{from{width:0}}
 @keyframes ar-fade{from{opacity:0}}
 @keyframes ar-blink{0%,100%{opacity:.25}50%{opacity:1}}
 @keyframes ar-wait{0%,100%{opacity:.55}50%{opacity:1}}
-@media (max-width:720px){.ar-row summary{grid-template-columns:minmax(0,1fr) 92px 16px;row-gap:8px}.ar-row summary .ar-bar{grid-column:1/-1;grid-row:2}.ar-sub{grid-template-columns:minmax(0,1fr) 92px 16px;row-gap:6px}.ar-sub .ar-bar{grid-column:1/-1;grid-row:2}.areas.team .ar-row summary{grid-template-columns:minmax(0,1fr) 92px 56px 16px}.areas.team .ar-sub{grid-template-columns:minmax(0,1fr) 92px 56px 16px}.ar-who small{display:none}}
-@media (prefers-reduced-motion:reduce){.ar-bar i,.ar-dots i,.areas.calc .ar-bar{animation:none!important}.ar-chev{transition:none}}
+@media (max-width:720px){.ar-row summary{grid-template-columns:minmax(0,1fr) 92px 16px;row-gap:8px}.ar-row summary .ar-bar{grid-column:1/-1;grid-row:2}.ar-sub{grid-template-columns:minmax(0,1fr) 92px 16px;row-gap:6px}.ar-sub .ar-bar{grid-column:1/-1;grid-row:2}.ar-row summary .ar-dist,.ar-sub .ar-dist{grid-column:1/-1;grid-row:2}.areas.team .ar-row summary{grid-template-columns:minmax(0,1fr) 92px 56px 16px}.areas.team .ar-sub{grid-template-columns:minmax(0,1fr) 92px 56px 16px}.ar-who small{display:none}}
+@media (prefers-reduced-motion:reduce){.ar-bar i,.ar-dots i,.areas.calc .ar-bar,.ar-dist{animation:none!important}.ar-chev{transition:none}}
 `
+
+// ── 0.6.2: the whole population in one team row ─────────────────────────────────────────────────────────
+//   Ocupación: one bar per person, all from 0, each with a low alpha a (see below). Where c people
+//   reach, n overlapping bars read 1-(1-a)^c, so the row is drawn as at most 101 steps instead of n rectangles: more
+//   intense = more people get there.
+//   Expertise: one tick per person at their value (0 is left out); ticks on the same value stack in up to 5 levels,
+//   then shift slightly right. Hover: name and value; click: their sheet (data-pk, handled by the portal script).
+//   Thin lines: the means (Ocupación solid, Expertise dashed), over everyone in the scope.
+// Self-contained on purpose: AREAS_JS copies its source with toString(), so it reads no outer name and has no named
+// inner function (a bundler could wrap those in a helper the page does not have).
+export type DistPerson = { h: number; p: number; name: string; k: number }
+export function areasDist(list: readonly DistPerson[], color: string, big: boolean, ocup: string, expert: string): string {
+  const n = list.length
+  const bh = big ? 10 : 6, tk = big ? 7 : 6, y0 = bh + 4
+  // Alpha per bar so that the whole scope stacked reaches 0.92 (ceiling 0.6 for one person, floor 0.004). 1/√n
+  // saturates once about 2√n people overlap (37 of 300) and the gradient is lost; this keeps it proportional.
+  const a = Math.max(0.004, Math.min(0.6, 1 - Math.pow(0.08, 1 / Math.max(1, n))))
+  const ta = Math.max(0.35, Math.min(0.95, 2.5 / Math.sqrt(Math.max(1, n)))).toFixed(2)
+  const hs = list.map(x => Math.max(0, Math.min(100, Math.round(x.h || 0)))).sort((x, y) => x - y)
+  let occ = '', prev = 0, sumH = 0, sumP = 0
+  hs.forEach((v, i) => {
+    sumH += v
+    if (v > prev) { occ += '<rect x="' + prev + '%" y="0" width="' + (v - prev) + '%" height="' + bh + '" fill="' + color + '" fill-opacity="' + (1 - Math.pow(1 - a, n - i)).toFixed(3) + '"/>'; prev = v }
+  })
+  const marks = list.map(x => ({ x, b: Math.max(0, Math.min(100, Math.round(x.p || 0))) })).sort((m, o) => m.b - o.b)
+  marks.forEach(m => { sumP += m.b })
+  const shown = marks.filter(m => m.b > 0)
+  const count = new Map<number, number>()
+  shown.forEach(m => { count.set(m.b, (count.get(m.b) ?? 0) + 1) })
+  let levels = 1
+  count.forEach(c => { levels = Math.max(levels, Math.min(5, c)) })
+  const h = y0 + (levels - 1) * 3 + tk + 2
+  const seen = new Map<number, number>()
+  let ticks = ''
+  shown.forEach(m => {
+    const j = seen.get(m.b) ?? 0
+    seen.set(m.b, j + 1)
+    const xp = Math.min(100, m.b + Math.floor(j / levels) * 0.45).toFixed(2), y = y0 + (j % levels) * 3
+    const tip = (m.x.name + '\n' + expert + ' ' + m.b + ' · ' + ocup + ' ' + Math.max(0, Math.min(100, Math.round(m.x.h || 0)))).replace(/[&<>"]/g, c => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;'))
+    ticks += '<line class="ar-pk" data-pk="' + m.x.k + '" data-tip="' + tip + '" x1="' + xp + '%" x2="' + xp + '%" y1="' + y + '" y2="' + (y + tk) + '" stroke-opacity="' + ta + '"/>'
+  })
+  const mh = n ? sumH / n : 0, mp = n ? sumP / n : 0
+  const means = n === 0 ? '' : '<line class="ar-mean" x1="' + mh.toFixed(1) + '%" x2="' + mh.toFixed(1) + '%" y1="-3" y2="' + (bh + 3) + '"/>' + (shown.length ? '<line class="ar-mean e" x1="' + mp.toFixed(1) + '%" x2="' + mp.toFixed(1) + '%" y1="' + (y0 - 1) + '" y2="' + (h - 1) + '"/>' : '')
+  return '<svg class="ar-dist" height="' + h + '" role="img" aria-label="' + n + ' personas · ' + ocup + ' promedio ' + Math.round(mh) + ' · ' + expert + ' promedio ' + Math.round(mp) + '"><rect class="tr" x="0" y="0" width="100%" height="' + bh + '"/>' + occ + means + ticks + '</svg>'
+}
 
 // Browser side, loaded BEFORE the portal script (0.6.1). It defines window.X100_AREAS:
 //   person(view, title, about) → the same section as areasSection, without evidence (another person's sheet);
-//   team(people)               → the inside of areasTeamSection, over the people of the filtered scope.
+//   team(people, keyOf)        → the inside of areasTeamSection, over the people of the filtered scope; 0.6.2: every
+//                                row shows the whole population (areasDist) and keyOf(person) gives the click target.
 // It also handles «Expandir / Colapsar todo» for every table, also the ones injected later with innerHTML (one
 // delegated listener on document). 0.6.1: the bars no longer wait for an observer (0.6.0 paused the area bars until
 // a class that nobody set: only the subarea bars were drawn).
@@ -238,9 +300,10 @@ export const AREAS_JS = String.raw`(() => {
   const bar = (h, p, k) => '<span class="ar-bar" style="--k:' + k + '" role="img" aria-label="' + esc(HACE + ' ' + h + ', ' + PIENSA + ' ' + p) + '"><i class="p" style="width:' + pct(p) + '%"></i><i class="h" style="width:' + pct(h) + '%"></i>' + (p > 0 ? '<i class="t" style="left:' + pct(p) + '%"></i>' : '') + '</span>'
   const vals = (h, p) => '<span class="ar-v"><b data-tip="' + HACE + '">' + pct(h) + '</b><em data-tip="' + PIENSA + '"><i class="dm"></i>' + pct(p) + '</em></span>'
   const lvl = (score, sub) => { const b = BANDS[sub] || BAND; const at = b.findIndex((x, i) => score >= x[0] && (score < x[1] || i === 4)); return at < 0 ? 0 : at }
-  const subRows = rows => rows.map((r, k) => '<div class="ar-sub' + (r.h === 0 && r.p === 0 ? ' z' : '') + '"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '><span class="ar-n">' + esc(r.name) + '</span>' + bar(r.h, r.p, k) + vals(r.h, r.p) + (r.extra || '') + '</div>').join('')
-  const row = (a, k, h, p, subs, extra) => '<details class="ar-row" open style="--c:' + a.color + '" data-area="' + a.id + '"><summary><span class="ar-n">' + esc(a.name) + '</span>' + bar(h, p, k) + vals(h, p) + (extra || '') + chev + '</summary><div class="ar-subs">' + subRows(subs) + '</div></details>'
+  const subRows = rows => rows.map((r, k) => '<div class="ar-sub' + (r.h === 0 && r.p === 0 ? ' z' : '') + '"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '><span class="ar-n">' + esc(r.name) + '</span>' + (r.viz || bar(r.h, r.p, k)) + vals(r.h, r.p) + (r.extra || '') + '</div>').join('')
+  const row = (a, k, h, p, subs, extra, viz) => '<details class="ar-row" open style="--c:' + a.color + '" data-area="' + a.id + '"><summary><span class="ar-n">' + esc(a.name) + '</span>' + (viz || bar(h, p, k)) + vals(h, p) + (extra || '') + chev + '</summary><div class="ar-subs">' + subRows(subs) + '</div></details>'
   const ctl = '<div class="ar-ctl">' + (M.legend || '') + (M.tools || '') + '</div>'
+  const ctlTeam = '<div class="ar-ctl">' + (M.legendTeam || '') + (M.tools || '') + '</div>'
   const calc = small => '<div class="ar-perfil calc"><small>' + small + '</small><b>Calculando</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>'
   const byPair = (x, y) => y.h - x.h || y.p - x.p
   const two = (o, id) => (o && o[id]) || [0, 0]
@@ -263,21 +326,27 @@ export const AREAS_JS = String.raw`(() => {
     }
     return '<section class="areas in' + (ready ? '' : ' calc') + '"><div class="ar-head"><h3>' + esc(title) + bubble(about) + '</h3>' + head + '</div>' + ctl + '<div class="ar-list">' + rows + '</div></section>'
   }
+  // 0.6.2: the whole population in every team row (areasDist, copied from hooks/areas-view.ts), drawn once per redraw.
+  const areasDist = ${areasDist.toString()}
+  const dist = (list, color, big) => areasDist(list, color, big, HACE, PIENSA)
   // Same math as teamAreas (hooks/areas-view.ts): the people whose calculation is ready, rounded means, strong and master.
-  const team = all => {
+  // keyOf(person) → its index in the portal (for the click); without it, no click.
+  const team = (all, keyOf) => {
     const people = all.filter(p => p.areas && p.areas.listo)
+    const keys = people.map(p => keyOf ? keyOf(p) : -1)
+    const pop = get => people.map((p, i) => { const v = get(p.areas) || [0, 0]; return { h: v[0], p: v[1], name: p.nombre || '', k: keys[i] } })
     const mean = get => { if (!people.length) return [0, 0]; const t = people.reduce((acc, p) => { const v = get(p.areas) || [0, 0]; return [acc[0] + v[0], acc[1] + v[1]] }, [0, 0]); return [Math.round(t[0] / people.length), Math.round(t[1] / people.length)] }
     const master = get => { const best = people.slice().sort((x, y) => get(y.areas) - get(x.areas))[0]; return !best || get(best.areas) === 0 ? null : best.nombre }
     const items = A.map(area => ({ area, mean: mean(x => (x.a || {})[area.id]), strong: people.filter(p => (p.areas.fuertes || []).indexOf(area.id) >= 0).length, master: master(x => two(x.a, area.id)[0]),
       subs: S.filter(sub => sub.area === area.id).map(sub => ({ sub, mean: mean(x => (x.s || {})[sub.id]), master: master(x => two(x.s, sub.id)[0]) })) }))
     const rows = items.slice().sort((x, y) => y.mean[0] - x.mean[0] || y.strong - x.strong).map((it, k) => {
-      const subs = it.subs.map(x => ({ name: x.sub.name, h: x.mean[0], p: x.mean[1], tip: x.master === null ? '' : 'Master: ' + x.master })).sort(byPair)
+      const subs = it.subs.map(x => ({ name: x.sub.name, h: x.mean[0], p: x.mean[1], viz: people.length ? dist(pop(y => (y.s || {})[x.sub.id]), it.area.color, false) : '', tip: x.master === null ? '' : 'Master: ' + x.master })).sort(byPair)
       const extra = '<span class="ar-who" data-tip="' + esc(it.master === null ? 'Aún sin master' : 'Master: ' + it.master) + '">' + it.strong + '<small> fuertes</small></span>'
-      return row(it.area, k, it.mean[0], it.mean[1], subs, extra)
+      return row(it.area, k, it.mean[0], it.mean[1], subs, extra, people.length ? dist(pop(y => (y.a || {})[it.area.id]), it.area.color, true) : '')
     }).join('')
     const esp = people.filter(p => p.areas.perfil === 'especialista').length, gen = people.filter(p => p.areas.perfil === 'generalista').length
-    const head = people.length === 0 ? calc('Equipo') : '<div class="ar-perfil"><small>' + people.length + ' personas</small><b>' + esp + ' · ' + gen + '</b><span>especialistas · generalistas</span></div>'
-    return { calc: people.length === 0, html: '<div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>' + esc(M.teamTitle || '') + bubble(M.teamAbout || '') + '</h3>' + head + '</div>' + ctl + '<div class="ar-list">' + rows + '</div>' }
+    const head = people.length === 0 ? calc('Equipo') : '<div class="ar-perfil"><small>' + people.length + (people.length === 1 ? ' persona' : ' personas') + '</small><b>' + esp + ' · ' + gen + '</b><span>especialistas · generalistas</span></div>'
+    return { calc: people.length === 0, html: '<div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>' + esc(M.teamTitle || '') + bubble(M.teamAbout || '') + '</h3>' + head + '</div>' + ctlTeam + '<div class="ar-list">' + rows + '</div>' }
   }
   window.X100_AREAS = { person, team }
   // «Expandir todo» / «Colapsar todo»: one listener for every table, present or injected later.
@@ -301,6 +370,7 @@ export const areasMeta = () => ({
   bands: Object.fromEntries(SUBAREAS.map(sub => [sub.id, cutsFor(sub.id).bands])),
   tools: AREAS_TOOLS,
   legend: AREAS_LEGEND_THEM,
+  legendTeam: AREAS_LEGEND_TEAM,
   ocup: OCUPACION,
   expert: EXPERTISE,
   teamTitle: AREAS_TEAM_TITLE,

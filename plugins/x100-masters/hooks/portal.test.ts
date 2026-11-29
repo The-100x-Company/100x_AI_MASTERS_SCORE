@@ -132,7 +132,7 @@ test('every family is a scope, a measure and a color: categories, dimensions, ar
   for (const ax of ['cat', 'dim', 'arch', 'area']) expect(page.includes(`data-ax="${ax}"`)).toBe(true)
   expect(page).toMatch(/class="tw-ax" data-axk=/)
   // The team's business areas follow the scope.
-  expect(page.includes('window.X100_AREAS.team(people.filter(inScope))')).toBe(true)
+  expect(page.includes('window.X100_AREAS.team(people.filter(inScope), p => people.indexOf(p))')).toBe(true)
 })
 
 test('«Fuerte en» keeps only the real level at or above the Senior ring', () => {

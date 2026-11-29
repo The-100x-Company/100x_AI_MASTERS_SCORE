@@ -42,7 +42,7 @@ Sin cambio: campos del paquete (`a`, `s`, `[hace, apto]`), cálculos, rúbrica d
 
 | Prueba | Resultado |
 |---|---|
-| `claude plugin test .` | 56 pasan, 0 fallan (54 antes; nuevas: 3.ª persona en la hoja y renombre de áreas; actualizada `areas.test.ts:248`) |
+| `claude plugin test .` | 59 pasan, 0 fallan (54 antes; nuevas: 3.ª persona en la hoja, renombre de áreas y 3 de la población del equipo; actualizada `areas.test.ts:248`) |
 | `npx -y -p typescript@5.6.3 tsc -p . --noEmit` | 0 errores (el `tsconfig.json` está en `.gitignore`: se copió de la carpeta principal al worktree) |
 | `claude plugin validate .` | Pasa (aviso previo del README sin línea de instalación) |
 | Prueba nueva 3.ª persona | Los 4 textos `them` de cada arquetipo ≤ 110 caracteres y sin «tú/tu/tus/te/ti/contigo/usted»; `MEASURE_THEM` cubre las 41 dimensiones; `arch`, `heads`, `titles` y `guide` de la página sin 2.ª persona; todas las cadenas fijas del bloque de la hoja (`talentHtml` … `memberAreas`) sin 2.ª persona; «Mi nivel» conserva «Tu superpoder» (`hooks/portal.test.ts:190-221`) |
@@ -70,6 +70,34 @@ Tomadas en el navegador integrado con viewport emulado de 820 px (el panel recor
 | Admin: «Medir por» Ingeniería con su ⓘ «… · Ocupación» | `062_admin_medir_por_ocupacion.png` |
 | Admin: áreas del equipo con «Ocupación / Expertise» | `062_admin_areas_equipo_ocupacion_expertise.jpg` |
 | Hoja a 375 px | `062_375_hoja_areas.jpg` |
+
+## Tercera parte: áreas del equipo con toda la población (pedido de Tomás vía la sesión integradora)
+
+| Qué | Dónde |
+|---|---|
+| `areasDist(list, color, big, ocup, expert)`: una sola función, autocontenida, que dibuja una fila (SVG con x y anchos en %, sin `viewBox`) | `hooks/areas-view.ts:247-284` |
+| Ocupación: una barra por persona desde 0, superpuestas, en el color del área. Se dibuja como ≤ 101 tramos con la opacidad exacta de n barras superpuestas, 1-(1-a)^c (c = personas que llegan ahí) | `hooks/areas-view.ts:253-260` |
+| Expertise: una marca por persona en su valor (las de 0 no se dibujan). Las que caen juntas se apilan hasta 5 niveles y luego se corren 0,45 %. Hover: nombre, Expertise y Ocupación. Clic: su hoja | `hooks/areas-view.ts:262-276` |
+| Promedio: línea fina sólida (Ocupación) y punteada (Expertise); funciona con 1 persona | `hooks/areas-view.ts:277-279` |
+| El script de la página copia `areasDist` con `toString()` (una sola fuente; la prueba verifica que va idéntica y sin ayudantes del empaquetador). `team(all, keyOf)`: `keyOf` da el índice para el clic | `hooks/areas-view.ts:330-336` |
+| Leyenda del equipo: degradado «Ocupación» + «Más intenso = más personas llegan hasta ahí» · marcas «Expertise» · «Promedio» · ⓘ con lectura y definiciones. «1 persona» en singular | `hooks/areas-view.ts:60-63`, `:143`, `:306`, `:373` |
+| Estilos (`.ar-dist`, marcas, líneas, leyenda) y móvil (la fila baja a su propia línea) | `hooks/areas-view.ts:217-228` |
+| Portal: `team(people.filter(inScope), p => people.indexOf(p))`; clic en una marca abre la hoja y no pliega el área | `hooks/visuals.ts:844`, `:847` |
+| Pruebas: una marca por persona lista con Expertise > 0, un tramo por valor distinto, tramos de mayor a menor intensidad, promedio; alfa con 1, 3 y 300; fila vacía; el script lleva `areasDist` idéntica | `hooks/areas.test.ts:275`, `:298`, `:311` |
+
+**Desviación del pedido: opacidad.** Con a = 1/√n la barra satura cuando se superponen ~2√n personas (37 de 300) y el degradado desaparece (verificado en el navegador). Se usa a = 1 − 0,08^(1/n): todo el equipo superpuesto llega a 0,92 y la intensidad queda proporcional a la parte del equipo que llega ahí. Techo 0,6 (1 persona) y piso 0,004. Con 3 personas: 0,57 por barra.
+
+**Rendimiento, 300 personas (263 listas) en el navegador integrado:** 49 filas, 12 751 marcas, 3 328 tramos. Armar el HTML tarda 31 ms, pintar 92 ms y redibujar todo al cambiar la medida 91 ms. Se dibuja solo al cambiar filtros o medida, nunca al hacer scroll. Los archivos no crecen porque el dibujo se arma en el navegador: la prueba de 300 personas sigue por debajo de 3,5 MB (página 0,51 MB, datos 1,32 MB).
+
+**El render del servidor** (`areasTeamSection`) sigue con las barras de promedio y la leyenda nueva como respaldo: el script lo reemplaza al abrir el ranking. Dibujar la población en el servidor sumaría ~2 MB a la página con 300 personas.
+
+| Captura | Archivo |
+|---|---|
+| Equipo de 18: barras superpuestas, marcas y promedios | `062_equipo18_areas_distribucion.jpg` |
+| Hover de una marca: «Iván Mora 010 · Expertise 25 · Ocupación 8» (clic → `#ranking/m-9`, el área no se pliega) | `062_equipo18_areas_hover_marca.png` |
+| Filtro que deja 1 persona | `062_equipo_filtro_1_persona.jpg` |
+| Equipo de 300 | `062_equipo300_areas_distribucion.jpg`, `062_equipo300_areas_detalle.png` |
+| Equipo de 18 a 375 px (`scrollWidth = 375`) | `062_375_equipo18_areas.jpg` |
 
 ## Pendiente
 
