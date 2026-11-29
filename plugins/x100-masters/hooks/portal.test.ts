@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import { PORTAL_FILTERS, STRONG_FILTER, categoryRings, dimensionRings, portalFiles, registerPortalFilter, utf8Bytes } from './visuals'
 import { ALL_METRICS, CATEGORIES, CATEGORY_ABOUT } from './rubric'
-import { GUIDE } from './guide'
+import { GUIDE, MEASURE_THEM } from './guide'
+import { AREAS_ABOUT, AREAS_LEGEND_TIP, AREAS_LEGEND_TIP_THEM } from './areas-view'
 import { ARCHETYPES } from './talent'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 
@@ -131,7 +132,7 @@ test('every family is a scope, a measure and a color: categories, dimensions, ar
   for (const ax of ['cat', 'dim', 'arch', 'area']) expect(page.includes(`data-ax="${ax}"`)).toBe(true)
   expect(page).toMatch(/class="tw-ax" data-axk=/)
   // The team's business areas follow the scope.
-  expect(page.includes('window.X100_AREAS.team(people.filter(inScope))')).toBe(true)
+  expect(page.includes('window.X100_AREAS.team(people.filter(inScope), p => people.indexOf(p))')).toBe(true)
 })
 
 test('«Fuerte en» keeps only the real level at or above the Senior ring', () => {
@@ -175,9 +176,62 @@ test('every hover is a list of short bullets: no line over 110 characters, every
   }
   for (const metric of ALL_METRICS) lines.push(`${metric.name}: ${GUIDE[metric.id]?.how[0] ?? ''}`)
   for (const guide of Object.values(GUIDE)) lines.push(guide.measure, ...guide.how, ...guide.examples.map(example => `«${example}»`))
-  for (const item of ARCHETYPES) lines.push(item.xray, item.talent, item.signal, item.genius, item.kryptonite)
+  for (const item of ARCHETYPES) lines.push(item.xray, item.talent, item.signal, item.genius, item.kryptonite, item.them.xray, item.them.talent, item.them.genius, item.them.kryptonite)
+  lines.push(...Object.values(MEASURE_THEM), ...AREAS_LEGEND_TIP.split('\n'), ...AREAS_LEGEND_TIP_THEM.split('\n'), ...AREAS_ABOUT.split('\n'))
   for (const about of Object.values(CATEGORY_ABOUT)) lines.push(...about.split('\n'))
   for (const filter of PORTAL_FILTERS) lines.push(...(filter.info ?? '').split('\n'))
   const long = lines.filter(line => line.length > TIP_MAX)
   expect(long).toEqual([])
+})
+
+// 0.6.2: another person's sheet never says «tú / tu / te» about that person. The page script only draws other
+// people's sheets, so every fixed text it carries (arch, heads, titles, the guide's «measure») is in the third person.
+// `how` and `examples` are advice to the reader and stay as they are.
+const SECOND = /(^|[^\p{L}])(tú|tu|tus|te|ti|contigo|usted)(?=$|[^\p{L}])/iu
+test('0.6.2: the archetypes, headlines, titles and dimension texts of another person are in the third person', () => {
+  for (const item of ARCHETYPES) {
+    for (const text of [item.them.talent, item.them.genius, item.them.kryptonite, item.them.xray]) {
+      expect(text.length > 20 && text.length <= TIP_MAX).toBe(true)
+      expect(SECOND.test(text)).toBe(false)
+    }
+    // A real variant, not the second person copied over.
+    expect(item.them.genius === item.genius || item.them.xray === item.xray).toBe(false)
+  }
+  for (const metric of ALL_METRICS) {
+    const text = MEASURE_THEM[metric.id] ?? ''
+    expect(text.length > 10).toBe(true)
+    expect(SECOND.test(text)).toBe(false)
+  }
+  const team = syntheticTeam(18, false)
+  const page = portalFiles(syntheticProfile(team), team, syntheticTalent())[0]?.content ?? ''
+  const tag = (id: string) => JSON.parse(page.match(new RegExp(`<script type="application/json" id="${id}">([\\s\\S]*?)</script>`))?.[1] ?? 'null')
+  const arch = tag('arch') as Record<string, unknown[]>
+  for (const item of ARCHETYPES) {
+    const a = arch[item.id] ?? []
+    expect([a[4], a[5], a[6], a[9]]).toEqual([item.them.talent, item.them.genius, item.them.kryptonite, item.them.xray])
+  }
+  for (const text of [...Object.values(tag('heads') as Record<string, string[]>).flat(), ...Object.values(tag('titles') as Record<string, string>)]) expect(SECOND.test(text)).toBe(false)
+  for (const [id, g] of Object.entries(tag('guide') as Record<string, [string]>)) expect([id, SECOND.test(g[0])]).toEqual([id, false])
+  // The sheet's own fixed texts: ADN, partners and areas.
+  const sheet = page.slice(page.indexOf('const talentHtml = p =>'), page.indexOf('const show = () =>'))
+  expect(sheet.length).toBeGreaterThan(1000)
+  for (const m of sheet.matchAll(/'((?:[^'\\]|\\.)*)'/g)) expect([m[1], SECOND.test(m[1] ?? '')]).toEqual([m[1], false])
+  // «Mi nivel» keeps the second person.
+  expect(page).toMatch(/Tu superpoder/)
+})
+
+test('0.6.2: the two area measures read «Ocupación» and «Expertise» everywhere, with their definitions and scale', () => {
+  for (const admin of [true, false]) {
+    const team = syntheticTeam(18, admin)
+    const all = portalFiles(syntheticProfile(team), team, syntheticTalent()).map(file => file.content).join('\n')
+    expect(/hace este trabajo|piensa como esta área|piensa como alguien/i.test(all)).toBe(false)
+    expect(all.includes('Ocupación') && all.includes('Expertise')).toBe(true)
+    expect(all.includes('Escala: 10 recién egresado · 100 senior doctoral laureado')).toBe(true)
+  }
+  expect(AREAS_LEGEND_TIP).toMatch(/^Ocupación: tu día a día, cuánto de tu trabajo es de esa área \(frecuencia\)\nExpertise: cuánto sabes de verdad: profundidad, lo que dices sin preguntar, anticipas y conectas\n/)
+  expect(AREAS_LEGEND_TIP_THEM).toMatch(/^Ocupación: su día a día, cuánto de su trabajo es de esa área \(frecuencia\)\nExpertise: cuánto sabe de verdad: profundidad, lo que dice sin preguntar, anticipa y conecta\n/)
+  expect(SECOND.test(AREAS_LEGEND_TIP_THEM)).toBe(false)
+  const area = PORTAL_FILTERS.find(filter => filter.id === 'area')
+  expect(area?.unit).toBe('Ocupación')
+  expect(area?.info).toMatch(/Como medida: Ocupación, de 0 a 100/)
 })

@@ -230,7 +230,7 @@ En código: `MINIMUMS` y `SEGMENTS` (`baseline.ts`), `AREA_PROFILE` (`baseline-a
 | Pesos por categoría 30 / 30 / 20 / 20 | Adopción, Datos | Sin línea base. Pendiente. |
 | Día ligero (< 8 prompts o < 50 mil tokens) y la regla de recurrencia (4 veces en 45 días, 2 a < 10 días) | Adopción, Datos | Sin línea base. Pendiente. |
 | Tendencia del nivel real (progreso en 30 días) | Enablement | Sin línea base; es la métrica de efecto de una capacitación. |
-| Puntaje «apto» (piensa como el área) por subárea | Operaciones | Se calcula y se envía; sin cortes propios. Usar los de «hace» hasta tener datos. |
+| Puntaje «apto» (piensa como el área; en pantalla desde 0.6.2: Expertise) por subárea | Operaciones | Se calcula y se envía; sin cortes propios. Usar los de «hace» hasta tener datos. |
 | Frases mínimas antes de publicar áreas | Operaciones | Sin línea base. |
 | Mínimos de eje (3) y de par (5) del ADN | Datos | Sin línea base; el par ya tiene cortes propios (sección 4.2). |
 | Estabilidad del par (margen entre el 2.º y el 3.er eje) | Psicología, Datos | Sin línea base; hoy el 2.º eje vale 84 % del pico y el par cambia fácil. |

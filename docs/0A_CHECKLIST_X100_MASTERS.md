@@ -59,7 +59,7 @@ Hilo D · Áreas de negocio (dueño de archivos nuevos `hooks/areas*.ts` y `depl
 - D2. Barras horizontales por área y subárea que crecen. Visible al final de Mi nivel, en el Ranking (columna y filtro), como filtro jerárquico en Spiderweb y campana del equipo, y vista consolidada del equipo (mismas barras) para admins.
 - D3. Áreas: Growth & Marketing (Growth Hacking & Experimentación, Generación de Demanda, Brand & Comms, Content & Community, Performance Marketing) · Ventas y Revenue (RevOps, Prospección, Closing / Cierre de Ventas, Desarrollo de Negocios y Alianzas, Customer Success, CX Experiencia del Cliente) · Producto y Diseño (Gestión de Producto, Product Ops, UX/UI Design) · Ingeniería, Tecnología y Data (Desarrollo de Software, Infra Cloud & DevOps, Infra Física y Redes, Cyber & InfoSec, Ciencia de Datos e IA, Business Intelligence & Analytics) · Operaciones y Logística (BizOps, Suministro y Logística, Fulfillment, Compras y Abastecimiento) · Talento y Cultura (People Ops, Adquisición de Talento, Branding y Endomarketing, Aprendizaje y Desarrollo, Experiencia del Empleado) · Finanzas, Legal y Estrategia (FP&A, Contabilidad e Impuestos, Estrategia Corporativa, Legal Riesgo y Cumplimiento, Relación con Inversionistas) · R&D (UXR Consumidor y Usuario, Mercado y Competencia, Tecnológica y Prototipado, IA y Ciencia Aplicada, Producto e Innovación, Nuevos Modelos de Negocio, Nuevas Fuentes de Ingresos).
 - D4. Línea base de cálculo (para que el puntaje sea comparable entre personas y en el tiempo):
-  - Rúbrica anclada por subárea en `hooks/areas-rubric.ts`: qué cuenta como «hace este trabajo» y qué cuenta como «piensa como alguien de esta área», con las 5 anclas de la escala E1 (0 Sin evidencia · 1 Junior: toca el tema · 2 Semi-senior: lo ejecuta · 3 Senior: lo dirige o lo diseña · 4 Referente: lo enseña o lo transforma) y 2 ejemplos de prompt anonimizados por ancla.
+  - Rúbrica anclada por subárea en `hooks/areas-rubric.ts`: qué cuenta como «hace este trabajo» (en pantalla desde 0.6.2: **Ocupación**) y qué cuenta como «piensa como alguien de esta área» (en pantalla: **Expertise**), con las 5 anclas de la escala E1 (0 Sin evidencia · 1 Junior: toca el tema · 2 Semi-senior: lo ejecuta · 3 Senior: lo dirige o lo diseña · 4 Referente: lo enseña o lo transforma) y 2 ejemplos de prompt anonimizados por ancla.
   - Set de referencia fijo (`hooks/areas-golden.ts`, ~40 prompts sintéticos con su puntaje esperado): la prueba falla si el modelo se desvía más de 1 ancla en más del 10 %.
   - El modelo solo clasifica contra las anclas (salida JSON con ancla y evidencia corta por subárea); el puntaje lo calcula el código: acumulado con todo el historial, saturación logarítmica (pocas pruebas no inflan, muchas no explotan) y escala 0–100.
   - Versión de rúbrica en cada envío (`areas.v`): si cambia la rúbrica, el siguiente cálculo vuelve a ser profundo.
@@ -91,9 +91,16 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
 ## 0.6.1 (2026-11-28)
 
 - [x] Escala de 10 niveles para mostrar (Junior/Senior sigue como línea base). Hoja completa de cada persona visible para todos (sin resumen ni recomendaciones, que siguen para admins).
-- [x] Áreas: barra principal y subbarras siempre dibujadas, marcador ◆ «piensa como», tablas expandidas con Expandir/Colapsar todo.
+- [x] Áreas: barra principal y subbarras siempre dibujadas, marcador ◆ «piensa como» (desde 0.6.2: Expertise), tablas expandidas con Expandir/Colapsar todo.
 - [x] Admins: 106 medidas (total, 4 categorías, 41 dimensiones, 11 arquetipos, 8 áreas, 41 subáreas) como filtro, medida y color; ejes clicables.
 - [x] Ranking de 10 en 10 con Mostrar más / todo / menos; sin el enlace que mandaba a «Mi nivel». Hovers en viñetas (prueba de 110 caracteres).
 - [x] Publicada en `release` (eec4d4f). 54 pruebas, tsc y validate en verde. Portal real ISMO verificado en el navegador integrado.
 - [ ] Managed settings ISMO → JSON sin versión. Bloqueado: sesión de claude.ai cerrada.
-- [ ] Textos del ADN en 3.ª persona para la hoja de otra persona. `tablero/index.html` agrupa por `nivel` guardado (mezcla 3 generaciones de nombres).
+- [x] Textos del ADN en 3.ª persona para la hoja de otra persona (0.6.2, rama `x100-masters-062-ui`).
+- [ ] `tablero/index.html` agrupa por `nivel` guardado (mezcla 3 generaciones de nombres).
+
+## 0.6.2 · interfaz (2026-11-28, rama `x100-masters-062-ui`)
+
+- [x] Hoja de otra persona en 3.ª persona: ADN (superpoder, kriptonita, radiografía), titulares y títulos de los Spiderweb, «qué mide» de cada dimensión. «Mi nivel» sigue en 2.ª.
+- [x] Áreas: «Hace este trabajo» → **Ocupación** y «Piensa como esta área» → **Expertise** en leyendas, hovers, ⓘ, «Medir por», columnas, filtro y Spiderweb del equipo. Escala en el ⓘ: 10 recién egresado · 100 senior doctoral laureado. Campos del paquete sin cambio (`a`, `s`, `[hace, apto]`).
+- [ ] Decisión de Tomás: los pasos de «Cómo subir» (`GUIDE.how`) siguen en imperativo con «tu/te» también en la hoja de otra persona.

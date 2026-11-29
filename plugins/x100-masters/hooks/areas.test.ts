@@ -4,7 +4,8 @@ import type { AreasStore, Depth, Hist, Reading, Seen } from './areas'
 import { AREAS_PREFIX, AREAS_RUBRIC, AREAS_RUBRIC_VERSION, EXPERTISE_VALUES, SUB_INDEX, areasPrompt } from './areas-rubric'
 import { dayKey } from './score'
 import { AREAS_GOLDEN, GOLDEN_THRESHOLD, goldenDeviation } from './areas-golden'
-import { areasAssets, areasPortalFilter, areasSection, areasTeamSection } from './areas-view'
+import { AREAS_JS, areasAssets, areasDist, areasMeta, areasPortalFilter, areasSection, areasTeamSection } from './areas-view'
+import { syntheticProfile, syntheticTeam } from './portal.fixture'
 import { portalFiles } from './visuals'
 import { buildProfile } from './score'
 import type { Team } from '../types'
@@ -339,7 +340,7 @@ test('every 50 prompts the queue is classified, only after the deep calculation'
   expect(levelOf(sent.a.ingenieria?.[1] ?? 0)).toBe(1)
 })
 
-test('0.6.1: both bars draw without waiting for an observer, and «piensa como esta área» has a ◆ marker, a value and a legend', () => {
+test('0.6.1: both bars draw without waiting for an observer, and «Expertise» (0.6.2, before «piensa como esta área») has a ◆ marker, a value and a legend', () => {
   const css = areasAssets().css
   expect(css).not.toMatch(/animation-play-state:paused/)
   expect(css).toMatch(/\.ar-bar i\.t::before/)
@@ -348,9 +349,67 @@ test('0.6.1: both bars draw without waiting for an observer, and «piensa como e
   expect(mains.length).toBe(8)
   expect(mains.some(width => width > 0)).toBe(true)
   expect(html).toMatch(/<i class="t" style="left:\d/)
-  expect(html).toMatch(/<em data-tip="Piensa como esta área"><i class="dm"><\/i>\d+<\/em>/)
-  expect(html).toMatch(/class="ar-lg"[\s\S]*◆[\s\S]*class="info"/)
+  expect(html).toMatch(/<em data-tip="Expertise"><i class="dm"><\/i>\d+<\/em>/)
+  expect(html).toMatch(/<b data-tip="Ocupación">\d+<\/b>/)
+  expect(html).toMatch(/class="ar-lg"><span class="lg-h"><i class="h"><\/i>Ocupación<\/span><span class="lg-p">[\s\S]*◆<\/b> Expertise[\s\S]*class="info"/)
+  expect(html).toMatch(/aria-label="Ocupación \d+, Expertise \d+"/)
+  expect(html).toMatch(/data-tip="Ocupación: [^"]+ \(\d+\)\nExpertise: [^"]+ \(\d+\)/)
   const team = areasTeamSection(synthetic())
   expect(team).toMatch(/<i class="h" style="width:[1-9]/)
   expect(team).toMatch(/class="dm"/)
+})
+
+// 0.6.2: the team's rows show the whole population. areasDist is the one renderer: the page script copies its source.
+type Ready = { nombre: string; areas: { listo: boolean; a: Record<string, [number, number]>; s: Record<string, [number, number]> } }
+const readyOf = (size: number) => (syntheticTeam(size, true).personas as unknown as Ready[]).filter(p => p.areas?.listo === true)
+const rowOf = (people: Ready[], get: (p: Ready) => [number, number] | undefined, big: boolean) =>
+  areasDist(people.map((p, k) => { const v = get(p) ?? [0, 0]; return { h: v[0], p: v[1], name: p.nombre, k } }), '#7E9ED6', big, 'Ocupación', 'Expertise')
+const fills = (svg: string) => Array.from(svg.matchAll(/fill-opacity="([\d.]+)"/g)).map(m => Number(m[1]))
+
+test('0.6.2: every team row draws one Ocupación bar and one Expertise mark per person, plus the means', () => {
+  for (const size of [18, 300]) {
+    const people = readyOf(size)
+    expect(people.length).toBeGreaterThan(size / 2)
+    const t0 = Date.now()
+    const rows = [...AREAS.map(area => rowOf(people, p => p.areas.a[area.id], true)), ...SUBAREAS.map(sub => rowOf(people, p => p.areas.s[sub.id], false))]
+    expect(Date.now() - t0).toBeLessThan(1500)
+    AREAS.forEach((area, i) => {
+      const svg = rows[i] ?? ''
+      // One mark per person with Expertise above 0, at its value; the hover names the person.
+      const expected = people.filter(p => Math.round(p.areas.a[area.id]?.[1] ?? 0) > 0).length
+      expect([area.id, (svg.match(/class="ar-pk"/g) ?? []).length]).toEqual([area.id, expected])
+      // Ocupación: as many steps as distinct values; the first step (everyone) is the most intense.
+      const distinct = new Set(people.map(p => Math.round(p.areas.a[area.id]?.[0] ?? 0)).filter(v => v > 0)).size
+      expect(fills(svg).length).toBe(distinct)
+      const f = fills(svg)
+      for (let j = 1; j < f.length; j++) expect((f[j] ?? 0) <= (f[j - 1] ?? 0)).toBe(true)
+      expect(svg.match(/class="ar-mean"/g)?.length).toBe(1)
+    })
+    expect(rows.join('')).toMatch(/class="ar-pk" data-pk="\d+" data-tip="[^"]+\nExpertise \d+ · Ocupación \d+"/)
+  }
+})
+
+test('0.6.2: the alpha is proportional with 3 and with 300 people, one person still draws, and nobody draws an empty row', () => {
+  const people = readyOf(18)
+  const top = (n: number) => fills(rowOf(people.slice(0, n).map(p => ({ ...p, areas: { ...p.areas, a: { x: [80, 60] } } })), p => p.areas.a.x, true))[0] ?? 0
+  expect(top(1)).toBe(0.6)
+  expect(top(3)).toBeGreaterThan(0.85)
+  const many = Array.from({ length: 300 }, (_, k) => ({ h: k % 100, p: 50, name: `P${k}`, k }))
+  const f = fills(areasDist(many, '#7E9ED6', true, 'Ocupación', 'Expertise'))
+  // Proportional: everyone stacked reads ~0.92, the last 3 of 300 read ~0.03.
+  expect((f[0] ?? 0) > 0.9 && (f.at(-1) ?? 1) < 0.05).toBe(true)
+  const empty = areasDist([], '#7E9ED6', true, 'Ocupación', 'Expertise')
+  expect(empty.includes('ar-pk') || empty.includes('ar-mean')).toBe(false)
+})
+
+test('0.6.2: the page script carries areasDist as is, with the team legend and the click target', () => {
+  expect(AREAS_JS.includes(`const areasDist = ${areasDist.toString()}`)).toBe(true)
+  expect(AREAS_JS).not.toMatch(/__name|__defProp/)
+  expect(AREAS_JS).toMatch(/const team = \(all, keyOf\) =>/)
+  expect(areasMeta().legendTeam.includes('Más intenso = más personas llegan hasta ahí')).toBe(true)
+  const team = syntheticTeam(18, true)
+  const page = portalFiles(syntheticProfile(team), team, null)[0]?.content ?? ''
+  expect(page.includes('window.X100_AREAS.team(people.filter(inScope), p => people.indexOf(p))')).toBe(true)
+  expect(page).toMatch(/closest\('\[data-pk\]'\)/)
+  expect(areasTeamSection(team)).toMatch(/Más intenso = más personas llegan hasta ahí/)
 })

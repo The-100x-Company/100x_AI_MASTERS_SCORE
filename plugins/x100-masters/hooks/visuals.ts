@@ -4,7 +4,7 @@
 // 100x look: graphite paper, hairlines, one blue accent, warm gold for the real level, slow motion.
 import { ALL_METRICS, CATEGORIES, CATEGORY_ABOUT, CATEGORY_NAMES, LEVELS, levelLabel } from './rubric'
 import { BASELINE } from './baseline'
-import { GUIDE } from './guide'
+import { GUIDE, MEASURE_THEM } from './guide'
 import type { Category, MastersProfile, MetricResult, Team, TeamPerson } from '../types'
 import { ARCHETYPES } from './talent'
 import { ARCHETYPE_COLOR, archetypeIcon } from './icons'
@@ -66,6 +66,14 @@ const HEADLINES: Record<Category, readonly [string, string, string, string, stri
   estructura: ['Le das órdenes sueltas', 'Pides tareas; falta el para qué', 'Planteas bien lo básico', 'Planteas como profesional', 'Planteas como un ingeniero de campo'],
   sistema: ['Cada vez empiezas de cero', 'Empiezas a repetir lo que sirve', 'Ya reutilizas tu trabajo', 'Conviertes tu trabajo en sistema', 'Tu trabajo corre solo'],
   valor: ['Falta conectar con el negocio', 'Intuyes el impacto', 'Hablas de resultados', 'Trabajas sobre tus KPIs', 'Mides, comparas y decides por impacto'],
+}
+
+// 0.6.2: the same headlines said of another person (their sheet, drawn by the page script). «Mi nivel» keeps HEADLINES.
+const HEADLINES_THEM: Record<Category, readonly [string, string, string, string, string]> = {
+  herramienta: ['Apenas empieza con Claude', 'Claude aparece de vez en cuando', 'Claude ya es parte de su día', 'Claude es su herramienta de trabajo', 'Trabaja con Claude a fondo'],
+  estructura: ['Le da órdenes sueltas', 'Pide tareas; falta el para qué', 'Plantea bien lo básico', 'Plantea como profesional', 'Plantea como un ingeniero de campo'],
+  sistema: ['Cada vez empieza de cero', 'Empieza a repetir lo que sirve', 'Ya reutiliza su trabajo', 'Convierte su trabajo en sistema', 'Su trabajo corre solo'],
+  valor: ['Falta conectar con el negocio', 'Intuye el impacto', 'Habla de resultados', 'Trabaja sobre sus KPIs', 'Mide, compara y decide por impacto'],
 }
 
 export const headline = (category: Category, percent: number | null) => (percent === null ? 'Aún sin datos' : (HEADLINES[category][Math.min(4, Math.floor(percent / 20))] ?? ''))
@@ -180,6 +188,12 @@ export const SPIDER_TITLES: Record<Category, string> = {
   estructura: 'CÓMO ESTRUCTURAS Y ELABORAS',
   sistema: 'SISTEMATIZACIÓN, AUTOMATIZACIÓN Y RECURSIVIDAD',
   valor: '¿SABES ENCONTRAR VALOR DE NEGOCIO?',
+}
+const SPIDER_TITLES_THEM: Record<Category, string> = {
+  herramienta: 'CUÁNTO Y CÓMO USA CLAUDE',
+  estructura: 'CÓMO ESTRUCTURA Y ELABORA',
+  sistema: 'SISTEMATIZACIÓN, AUTOMATIZACIÓN Y RECURSIVIDAD',
+  valor: '¿SABE ENCONTRAR VALOR DE NEGOCIO?',
 }
 
 export const spider = (profile: MastersProfile, category: Category, width = 600, team: Team | null = null) => {
@@ -364,6 +378,8 @@ export type PortalFilter = {
   all: string
   info?: string
   measure?: boolean
+  // 0.6.2: the name of the measured value («Ocupación» for areas). Without it: «Intensidad».
+  unit?: string
   options: (team: Team) => FilterOption[]
   values: (person: TeamPerson) => Record<string, number>
   // Optional: what «Medir por» reads when membership and measure differ (an archetype belongs to its top two, but
@@ -605,10 +621,11 @@ const PORTAL_JS = String.raw`(() => {
   const fxMeasure = p => { const [fid, oid] = fxParts(measure); return fxMeasureOf(p, fid, optBy[fid] && optBy[fid][oid]) }
   const mval = p => measure === 'total' ? totalVal(p) : isCat() ? catVal(p, measure.slice(4)) : isFx() ? fxMeasure(p) : metricVal(p, measure.slice(4))
   const measureHi = () => isDim() ? 5 : 100
+  const fxUnit = () => { const F = FILTERS.find(x => x.id === fxParts(measure)[0]); return (F && F.unit) || '' }
   const measureName = () => {
     if (measure === 'total') return 'Puntaje total'
     if (isCat()) return (CATS[measure.slice(4)] || [measure])[0]
-    if (isFx()) { const [fid, oid] = fxParts(measure), F = FILTERS.find(x => x.id === fid), o = optBy[fid] && optBy[fid][oid]; return (F ? F.label + ' › ' : '') + (o ? o.label : oid) }
+    if (isFx()) { const [fid, oid] = fxParts(measure), F = FILTERS.find(x => x.id === fid), o = optBy[fid] && optBy[fid][oid]; return (F ? F.label + ' › ' : '') + (o ? o.label : oid) + (F && F.unit ? ' · ' + F.unit : '') }
     return (NAMES[measure.slice(4)] || [measure])[0]
   }
 
@@ -671,7 +688,7 @@ const PORTAL_JS = String.raw`(() => {
   // Every top-level option of a measurable filter is also a hidden column (Áreas de negocio, arquetipos).
   FILTERS.filter(F => F.measure).forEach(F => F.options.forEach(o => {
     const key = 'fx:' + F.id + ':' + o.id
-    cols.push({ key, label: o.label.split(' · ')[0], num: true, group: F.label, info: F.label + ' › ' + o.label + NL + 'De 0 a 100', get: p => fxMeasureOf(p, F.id, o), cell: p => numCell(fxMeasureOf(p, F.id, o)) })
+    cols.push({ key, label: o.label.split(' · ')[0], num: true, group: F.label + (F.unit ? ' · ' + F.unit : ''), info: F.label + ' › ' + o.label + NL + (F.unit || 'Intensidad') + ' de 0 a 100', get: p => fxMeasureOf(p, F.id, o), cell: p => numCell(fxMeasureOf(p, F.id, o)) })
   }))
   const colBy = Object.fromEntries(cols.map(c => [c.key, c]))
   let order = cols.map(c => c.key)
@@ -798,7 +815,7 @@ const PORTAL_JS = String.raw`(() => {
     let h = '<option value="total">Puntaje total</option><optgroup label="Categoría › dimensión">'
     CAT_IDS.forEach(c => { h += '<option value="cat:' + c + '">' + esc((CATS[c] || [c])[0]) + '</option>' + DIMS.filter(id => NAMES[id][1] === c).map(id => '<option value="dim:' + id + '">' + indent(1) + esc(NAMES[id][0]) + '</option>').join('') })
     h += '</optgroup>'
-    FILTERS.filter(F => F.measure).forEach(F => { h += '<optgroup label="' + esc(F.label) + '">' + flat(F).map(o => '<option value="' + esc('fx:' + F.id + ':' + o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</optgroup>' })
+    FILTERS.filter(F => F.measure).forEach(F => { h += '<optgroup label="' + esc(F.label + (F.unit ? ' · ' + F.unit : '')) + '">' + flat(F).map(o => '<option value="' + esc('fx:' + F.id + ':' + o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</optgroup>' })
     sel.innerHTML = h
   }
   const buildFilters = () => {
@@ -810,7 +827,7 @@ const PORTAL_JS = String.raw`(() => {
   const measureInfo = () => {
     const el = $('#f-info em'); if (!el) return
     const ul = t => '<ul class="tb">' + t.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>'
-    el.innerHTML = measure === 'total' ? ul(['Puntaje total', 'Promedio ponderado de las 4 categorías']) : isCat() ? catInfo(measure.slice(4)) : isFx() ? ul([measureName(), 'Intensidad de 0 a 100']) : guideInfo(measure.slice(4))
+    el.innerHTML = measure === 'total' ? ul(['Puntaje total', 'Promedio ponderado de las 4 categorías']) : isCat() ? catInfo(measure.slice(4)) : isFx() ? ul([measureName(), fxUnit() ? 'De 0 a 100' : 'Intensidad de 0 a 100']) : guideInfo(measure.slice(4))
   }
   const syncBar = () => {
     sel.value = measure
@@ -824,8 +841,10 @@ const PORTAL_JS = String.raw`(() => {
     const el = document.getElementById('areas-team')
     if (!el || !window.X100_AREAS || !team || !people.length) return
     const closed = new Set(Array.from(el.querySelectorAll('details.ar-row:not([open])')).map(d => d.dataset.area))
-    const r = window.X100_AREAS.team(people.filter(inScope))
+    const r = window.X100_AREAS.team(people.filter(inScope), p => people.indexOf(p))
     el.innerHTML = r.html
+    // 0.6.2: a person's Expertise mark opens their sheet (and does not fold the area it sits in).
+    el.onclick = e => { const t = e.target && e.target.closest ? e.target.closest('[data-pk]') : null; if (!t) return; e.preventDefault(); if (hasMember(+t.dataset.pk)) location.hash = '#ranking/m-' + t.dataset.pk }
     el.classList.toggle('calc', r.calc); el.classList.add('in')
     el.querySelectorAll('details.ar-row').forEach(d => { if (closed.has(d.dataset.area)) d.open = false })
   }
@@ -928,7 +947,7 @@ const PORTAL_JS = String.raw`(() => {
       const [x, y] = pt(i, 1); const [lx, ly] = pt(i, mode === 'cat' ? 1.12 : mode === 'dim' ? 1.06 : 1.1); const anchor = lx < cx - 8 ? 'end' : lx > cx + 8 ? 'start' : 'middle'
       const fs = mode === 'cat' ? 17 : mode === 'dim' ? 10.5 : 14
       svg += '<line x1="' + cx + '" y1="' + cy + '" x2="' + x.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + (hl === a ? '#6D92D6' : '#24272A') + '" stroke-width="' + (hl === a ? 1.6 : 1) + '"/>' +
-        '<text class="tw-ax" data-axk="' + esc(axisKey(mode, a)) + '" data-tip="' + esc(label(a) + NL + (hl === a ? 'Clic para volver al puntaje total' : 'Clic para medir por este eje')) + '" x="' + lx.toFixed(1) + '" y="' + (ly + 4).toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + fs + '" fill="' + (hl === a ? '#E6E8EA' : on ? '#A9ADB1' : '#4B4F55') + '"' + (hl === a ? ' font-weight="600"' : '') + '>' + esc(label(a)) + '</text>'
+        '<text class="tw-ax" data-axk="' + esc(axisKey(mode, a)) + '" data-tip="' + esc(label(a) + (mode === 'area' ? NL + 'Ocupación de 0 a 100' : '') + NL + (hl === a ? 'Clic para volver al puntaje total' : 'Clic para medir por este eje')) + '" x="' + lx.toFixed(1) + '" y="' + (ly + 4).toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + fs + '" fill="' + (hl === a ? '#E6E8EA' : on ? '#A9ADB1' : '#4B4F55') + '"' + (hl === a ? ' font-weight="600"' : '') + '>' + esc(label(a)) + '</text>'
     })
     const shown = idx.map(k => people[k])
     const withData = shown.filter(p => axes.some(a => val(p, a) > 0))
@@ -1154,7 +1173,8 @@ const PORTAL_JS = String.raw`(() => {
   }
 
   // A person's talent DNA, drawn from what the team sends ({ listo, par, top, puntajes }) and the archetypes' fixed
-  // texts. Nothing local travels: no evidence, no phrases. ARCH[id] = [name, alias, color, icon, talent, genius, kryptonite, gives, roles, xray].
+  // texts. Nothing local travels: no evidence, no phrases. ARCH[id] = [name, alias, color, icon, talent, genius, kryptonite, gives, roles, xray]; 0.6.2: the four
+  // texts come in the third person (talent.ts «them»): the page script only draws other people's sheets.
   const talentWebOf = t => {
     const ids = Object.keys(ARCH), n = ids.length, w = 860, cx = 430, cy = 360, r = 230
     const lead = t.top[0], tone = ARCH[lead] ? ARCH[lead][2] : '#84888E'
@@ -1183,7 +1203,7 @@ const PORTAL_JS = String.raw`(() => {
     const roles = Array.from(new Set((a[8] || []).concat(b ? b[8] || [] : []))).slice(0, 4)
     return '<section class="talent"><div class="adn"><div class="adn-head"><span class="adn-ic">' + a[3] + (b ? b[3] : '') + '</span><div>' + head +
       '<h3 class="adn-name" style="color:' + a[2] + '">' + esc(name) + '<small>' + esc(a[0] + (b ? ' + ' + b[0] : '')) + '</small></h3></div></div>' +
-      '<div class="adn-duo"><div><b>Su superpoder' + infoT(a[4] || '') + '</b><p>' + esc(a[5] || '') + '</p></div><div class="kr"><b>Su kriptonita' + infoT('El lado de su fortaleza que más le puede costar\nVigílalo cuando vaya con prisa') + '</b><p>' + esc(a[6] || '') + '</p></div></div>' +
+      '<div class="adn-duo"><div><b>Su superpoder' + infoT(a[4] || '') + '</b><p>' + esc(a[5] || '') + '</p></div><div class="kr"><b>Su kriptonita' + infoT('El lado de su fortaleza que más le puede costar\nSe nota más cuando va con prisa') + '</b><p>' + esc(a[6] || '') + '</p></div></div>' +
       '<div class="viz">' + talentWebOf(t) + '</div>' +
       '<div class="adn-grid">' + (low.length === 2 ? '<div><b>Su complemento ideal' + infoT('Sus ejes más bajos: ' + low[0][0] + ' y ' + low[1][0] + NL + 'Alguien fuerte ahí completa su juego') + '</b><p>Personas que ' + esc(low[0][7] || '') + ' y que ' + esc(low[1][7] || '') + '.</p></div>' : '') +
       (roles.length ? '<div><b>Roles 2027 donde brillaría' + infoT('Roles emergentes: Future of Jobs 2025 (WEF) y LinkedIn' + NL + 'No la encasillan en su puesto actual') + '</b><p>' + roles.map(esc).join(' · ') + '</p></div>' : '') + '</div></div></section>'
@@ -1275,7 +1295,7 @@ const PORTAL_JS = String.raw`(() => {
     const first = esc(String(p.nombre || '').split(' ')[0])
     return '<section class="buddies"><div class="bd"><h3>¿Quién sería el compañero ideal de ' + first + '?</h3><div>' + b.mate + '</div></div><div class="bd"><h3>¿Quién sería el maestro ideal de ' + first + '?</h3><div>' + b.master + '</div></div></section>'
   }
-  const memberAreas = p => window.X100_AREAS ? window.X100_AREAS.person(p.areas || null, 'Áreas de negocio de ' + (p.nombre || ''), 'Dónde trabaja con Claude, con todo su historial\nBarra sólida: hace este trabajo\nMarca ◆ y barra clara: piensa como esta área\nSolo viajan puntajes, nunca sus frases') : ''
+  const memberAreas = p => window.X100_AREAS ? window.X100_AREAS.person(p.areas || null, 'Áreas de negocio de ' + (p.nombre || ''), 'Dónde trabaja con Claude, con todo su historial\nSolo viajan puntajes, nunca sus frases') : ''
   const show = () => {
     hideTip()
     const paneRank = document.getElementById('pane-rank')
@@ -1334,13 +1354,13 @@ export const portalFiles = (profile: MastersProfile, team: Team | null = null, t
   const people = team?.personas ?? []
   const room = FILE_BUDGET - 200
   const peopleFiles = pack(people.map(person => JSON.stringify(slim(person, team?.admin === true))), room).map((group, i) => ({ name: `${base}.e${i}.js`, content: `window.__x100e=(window.__x100e||[]).concat([${group.join(',')}])\n` }))
-  const filters = team === null ? [] : PORTAL_FILTERS.map(filter => ({ id: filter.id, label: filter.label, all: filter.all, info: filter.info ?? '', measure: filter.measure === true, options: filter.options(team) }))
+  const filters = team === null ? [] : PORTAL_FILTERS.map(filter => ({ id: filter.id, label: filter.label, all: filter.all, info: filter.info ?? '', measure: filter.measure === true, unit: filter.unit ?? '', options: filter.options(team) }))
   const teamMeta = team === null ? null : { ...team, personas: [], n: people.length }
   const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   const metricNames = json(Object.fromEntries(ALL_METRICS.map(metric => [metric.id, [metric.name, metric.category]])))
   const catNames = json(Object.fromEntries(CATEGORIES.map(category => [category, [CATEGORY_NAMES[category], CATEGORY_ABOUT[category]]])))
-  const guideJson = json(Object.fromEntries(ALL_METRICS.map(metric => { const g = guideOf(metric.id); return [metric.id, [g.measure, g.how, g.examples]] })))
-  const archJson = json(Object.fromEntries(ARCHETYPES.map(item => [item.id, [item.name, item.alias, ARCHETYPE_COLOR[item.id], archetypeIcon(item.id, 18), item.talent, item.genius, item.kryptonite, item.gives, item.roles, item.xray]])))
+  const guideJson = json(Object.fromEntries(ALL_METRICS.map(metric => { const g = guideOf(metric.id); return [metric.id, [MEASURE_THEM[metric.id] ?? g.measure, g.how, g.examples]] })))
+  const archJson = json(Object.fromEntries(ARCHETYPES.map(item => [item.id, [item.name, item.alias, ARCHETYPE_COLOR[item.id], archetypeIcon(item.id, 18), item.them.talent, item.them.genius, item.them.kryptonite, item.gives, item.roles, item.them.xray]])))
   const mineJson = json({ metricas: Object.fromEntries(profile.metrics.map(metric => [metric.id, [metric.level, metric.potential ?? metric.level]])), talento: talent !== null && talent.ready ? talent.scores : null })
   const sections = CATEGORIES.map(category => {
     const tips = improvements(profile, category)
@@ -1580,8 +1600,8 @@ ${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-
 <script type="application/json" id="arch">${archJson}</script>
 <script type="application/json" id="mine">${mineJson}</script>
 <script type="application/json" id="filters">${json(filters)}</script>
-<script type="application/json" id="heads">${json(HEADLINES)}</script>
-<script type="application/json" id="titles">${json(SPIDER_TITLES)}</script>
+<script type="application/json" id="heads">${json(HEADLINES_THEM)}</script>
+<script type="application/json" id="titles">${json(SPIDER_TITLES_THEM)}</script>
 ${areasKit.head /* areas: the page renderer (X100_AREAS), before PORTAL_JS */}
 <script type="application/json" id="levels">${json(LEVELS)}</script>
 <script type="application/json" id="base">${json(baselineForPage())}</script>
