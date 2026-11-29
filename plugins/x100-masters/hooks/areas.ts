@@ -1,10 +1,11 @@
-// Áreas de negocio (hilo D): in which business areas a person works with Claude, and in which they think like
-// someone of that area. Pure experience: the first calculation reads the whole local history once; after that,
-// every 50 prompts. The model only classifies short anonymized phrases against fixed anchors (areas-rubric.ts);
-// this file turns the anchors into 0-100 scores. The evidence stays on the machine; only the scores leave it.
+// Áreas de negocio (hilo D; r3: docs/0B_REVISION_CRITERIOS_X100_MASTERS.md §2): two independent bars per subarea.
+// Ocupación = the person's day to day, a share of their last 90 days of work. Expertise = what they show they know,
+// the average of their best readings over the whole history. The first calculation reads the local history once;
+// after that, every 50 prompts. The model only reads short anonymized phrases (areas-rubric.ts); this file turns the
+// readings into 0-100 scores. The evidence stays on the machine; only the scores leave it.
 import type { EngineInterface } from 'claude-code'
 import type { AreaPerfil, AreasPayload } from '../types'
-import { AREAS_RUBRIC_VERSION, areasPrompt } from './areas-rubric'
+import { AREAS_RUBRIC_VERSION, EXPERTISE_VALUES, areasPrompt } from './areas-rubric'
 import { dayKey } from './score'
 
 export type AreaId = 'growth' | 'ventas' | 'producto' | 'ingenieria' | 'operaciones' | 'talento' | 'finanzas' | 'rd'
@@ -72,45 +73,43 @@ export const SUB_IDS = new Set(SUBAREAS.map(sub => sub.id))
 export const areaOf = (id: string) => AREAS.find(area => area.id === id)
 export const subOf = (id: string) => SUBAREAS.find(sub => sub.id === id)
 
-// ── Scoring: the model gives anchors, the code gives scores ─────────────────────────────────────────────
-// The single seniority scale (checklist E1): 0 Sin evidencia · 1 Junior · 2 Semi-senior · 3 Senior · 4 Referente.
+// ── Scoring: the model gives readings, the code gives scores ────────────────────────────────────────────
+// Expertise reading of one phrase in one subarea: 0 Sin evidencia · 1 Recién egresado · 2 Junior · 3 Semi-senior ·
+// 4 Senior · 5 Referente · 6 Doctoral (EXPERTISE_VALUES gives the 0-100 value of each).
+export type Depth = 0 | 1 | 2 | 3 | 4 | 5 | 6
+// The seniority band of a 0-100 Expertise: 0 Sin evidencia · 1 Junior · 2 Semi-senior · 3 Senior · 4 Referente.
 export type Anchor = 0 | 1 | 2 | 3 | 4
-// Per subarea and reading, how many phrases landed on anchors 1 to 4 (anchor 0 is not kept). Fractional: a sampled
-// deep calculation weighs each phrase by how many it stands for.
-export type Tally = [number, number, number, number]
-export type SubTally = { h: Tally; p: Tally }
+// Per subarea, how many phrases read e = 1..6. Raw counts: one phrase is one, never weighted by the sampling.
+export type Hist = [number, number, number, number, number, number]
 
-// The cuts that turn anchors into 0-100. One exported, replaceable object: hilo E (docs/0B_LINEA_BASE_X100_MASTERS.md,
-// hooks/baseline-areas-fixtures.ts) owns the final numbers and the integration plugs them in with applyAreaBaseline,
-// globally or per subarea, without touching the calculation. Changing them needs no new reading by the model: the
-// next send recomputes from the local tallies, and `id` travels in the package (areas.v = «rubric.baseline»).
+// The cuts. One exported, replaceable object (hilo E plugs its numbers in with applyAreaBaseline, globally or per
+// subarea). Changing them needs no new reading by the model: the next send recomputes from the local store, and `id`
+// travels in the package (areas.v = «rubric.baseline»).
 export type AreaCuts = {
-  // Evidence points per phrase on anchors 1 to 4.
-  points: readonly [number, number, number, number]
-  // Phrases (weighted) on an anchor or above before that level counts as reached: a few phrases do not inflate.
-  repeat: readonly [number, number, number, number]
-  // Points where the volume reaches 1: volume = log(1 + E) / log(1 + saturation).
-  saturation: number
-  // 0-100 band of each level, 0 to 4; the score moves inside the band of the level reached with the volume.
+  // 0-100 Expertise band of each seniority level, 0 to 4.
   bands: readonly [readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number]]
 }
 export type AreaBaseline = AreaCuts & {
   id: string
-  // Strong area: at least this score (the start of Semi-senior) and half of the person's top area.
+  // Strong area: at least `strong` % of the Ocupación and `relative` of the person's top area; `generalistFrom` strong
+  // areas or more make a generalist.
   strong: number
+  relative: number
+  generalistFrom: number
+  // Doctoral mark: Expertise from this value (a mark, not a band).
+  doctoral: number
   // Per-subarea overrides of the cuts (by subarea id).
   subareas: Record<string, Partial<AreaCuts>>
 }
 
-// Bands of hilo E's scale (baseline.ts SENIORITY): the middle of each is its anchor, Junior ≈ 25, Semi-senior ≈ 45,
-// Senior ≈ 70, Referente ≈ 90.
+// b3 (§2.4): uniform 5 · 35 · 57,5 · 80, so the 10 of a recent graduate already reads Junior.
 export const AREA_BASELINE: AreaBaseline = {
-  id: 'b1',
-  points: [1, 3, 6, 10],
-  repeat: [2, 2, 3, 3],
-  saturation: 600,
-  bands: [[0, 12.5], [12.5, 35], [35, 57.5], [57.5, 80], [80, 100]],
-  strong: 35,
+  id: 'b3',
+  bands: [[0, 5], [5, 35], [35, 57.5], [57.5, 80], [80, 100]],
+  strong: 20,
+  relative: 0.5,
+  generalistFrom: 3,
+  doctoral: 95,
   subareas: {},
 }
 
@@ -120,75 +119,111 @@ export const applyAreaBaseline = (next: Partial<AreaBaseline>): AreaBaseline => 
   return AREA_BASELINE
 }
 
-export const cutsFor = (sub?: string): AreaCuts => ({ ...AREA_BASELINE, ...(sub === undefined ? {} : AREA_BASELINE.subareas[sub] ?? {}) })
+export const cutsFor = (sub?: string): AreaCuts => ({ bands: (sub === undefined ? undefined : AREA_BASELINE.subareas[sub]?.bands) ?? AREA_BASELINE.bands })
 
-const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n))
-
-// The highest level reached with enough repetition; a phrase on a higher anchor also counts for the lower ones.
-export const reachedAnchor = (tally: Tally, cuts: AreaCuts = cutsFor()): Anchor => {
-  let above = 0
-  for (let level = 4; level >= 1; level--) {
-    above += tally[level - 1] ?? 0
-    if (above >= (cuts.repeat[level - 1] ?? Infinity)) return level as Anchor
-  }
-  return 0
-}
-
-export const evidencePoints = (tally: Tally, cuts: AreaCuts = cutsFor()) => tally.reduce((sum, n, i) => sum + n * (cuts.points[i] ?? 0), 0)
-
-// 0-100: inside the band of the level reached, as far as the logarithmic volume of all the evidence goes.
-export const scoreOf = (tally: Tally, sub?: string) => {
-  const cuts = cutsFor(sub)
-  const level = reachedAnchor(tally, cuts)
-  if (level === 0) return 0
-  const [lo, hi] = cuts.bands[level]
-  const volume = clamp(Math.log1p(evidencePoints(tally, cuts)) / Math.log1p(cuts.saturation), 0, 1)
-  return Math.round(lo + (hi - lo) * volume)
-}
-
-// The seniority name of a 0-100 score, by the bands in force (the subarea's own when it has them).
+// The seniority name of a 0-100 Expertise, by the bands in force (the subarea's own when it has them).
 export const levelOf = (score: number, sub?: string): Anchor => {
   const at = cutsFor(sub).bands.findIndex(([lo, hi], i) => score >= lo && (score < hi || i === 4))
   return (at < 0 ? 0 : at) as Anchor
 }
 
-// [hace, apto] per subarea and per area; the area is its best subarea plus half of the second's share of the headroom (breadth inside it never passes 100).
-export type AreaScores = { subs: Record<string, [number, number]>; areas: Record<AreaId, [number, number]> }
-export type Perfil = AreaPerfil
+// Doctoral is a mark over Referente, not a band: the view asks isDoctoral.
+export const isDoctoral = (expertise: number) => expertise >= AREA_BASELINE.doctoral
 
-export const areaScores = (tallies: Record<string, SubTally>): AreaScores => {
-  const subs: Record<string, [number, number]> = {}
-  for (const sub of SUBAREAS) {
-    const tally = tallies[sub.id]
-    subs[sub.id] = tally === undefined ? [0, 0] : [scoreOf(tally.h, sub.id), scoreOf(tally.p, sub.id)]
+// Expertise (§2.3): the average of the K best readings, K = max(3, ceil(10 % of n)), n = phrases with e ≥ 1 over the
+// whole history (raw count). Under 3 phrases the missing ones count 0 and the result stops at 45: one doctoral phrase
+// gives 33, two Referente give 45, three give 90. Volume does not lift the top decile: 500 basic phrases with 2 % false
+// readings at 70 give 34.
+export const EXPERTISE_FLOOR = 3
+export const EXPERTISE_SHARE = 0.1
+export const EXPERTISE_THIN_CAP = 45
+
+export const expertiseOf = (hist: readonly number[] | undefined): number => {
+  if (hist === undefined) return 0
+  const counts = [0, 1, 2, 3, 4, 5].map(i => Math.max(0, Math.floor(hist[i] ?? 0)))
+  const n = counts.reduce((sum, c) => sum + c, 0)
+  if (n === 0) return 0
+  const k = Math.max(EXPERTISE_FLOOR, Math.ceil(EXPERTISE_SHARE * n))
+  let left = k
+  let total = 0
+  for (let e = 6; e >= 1 && left > 0; e--) {
+    const take = Math.min(left, counts[e - 1] ?? 0)
+    total += take * (EXPERTISE_VALUES[e] ?? 0)
+    left -= take
   }
-  const areas = {} as Record<AreaId, [number, number]>
-  for (const area of AREAS) {
-    const own = SUBAREAS.filter(sub => sub.area === area.id)
-    const blend = (k: 0 | 1) => {
-      const sorted = own.map(sub => subs[sub.id]?.[k] ?? 0).sort((a, b) => b - a)
-      const [first = 0, second = 0] = sorted
-      return Math.round(first + ((100 - first) * second) / 200)
-    }
-    areas[area.id] = [blend(0), blend(1)]
-  }
-  return { subs, areas }
+  const avg = total / k
+  return Math.round(n < EXPERTISE_FLOOR ? Math.min(avg, EXPERTISE_THIN_CAP) : avg)
 }
 
-// Strong in one or two areas: specialist; in three or more: generalist. «Hace» decides, «apto» breaks no tie.
+// Ocupación (§2.2): 100 × Σ share(sub) / Σ share(all) over the last 90 days. Each phrase with at least one subarea at
+// o = 1 hands out 1 among its k subareas (1/k each); hygiene stays out of the denominator. Under 30 such phrases in the
+// window there is no Ocupación yet: every value is 0 and `ready` is false (the view shows «–»). A share, not a level.
+export const OCC_DAYS = 90
+export const OCC_MIN = 30
+const DAY = 86_400_000
+// The first day (dayKey) inside the 90-day window that ends on the day of `now`.
+export const occCutoff = (now: number) => dayKey(now - (OCC_DAYS - 1) * DAY)
+
+export type Occupation = { subs: Record<string, number>; areas: Record<AreaId, number>; total: number; ready: boolean }
+
+export const occupationOf = (store: Pick<AreasStore, 'occ'>, now: number): Occupation => {
+  const from = occCutoff(now)
+  const raw: Record<string, number> = {}
+  let total = 0
+  for (const [day, subs] of Object.entries(store.occ ?? {})) {
+    if (day < from) continue
+    for (const [id, share] of Object.entries(subs)) {
+      if (!SUB_IDS.has(id) || !(share > 0)) continue
+      raw[id] = (raw[id] ?? 0) + share
+      total += share
+    }
+  }
+  const ready = total >= OCC_MIN
+  const subs: Record<string, number> = {}
+  const areas = {} as Record<AreaId, number>
+  for (const area of AREAS) areas[area.id] = 0
+  for (const sub of SUBAREAS) {
+    const pct = ready ? (100 * (raw[sub.id] ?? 0)) / total : 0
+    subs[sub.id] = Math.round(pct)
+    areas[sub.area] += pct
+  }
+  // The area is rounded after adding its subareas.
+  for (const area of AREAS) areas[area.id] = Math.round(areas[area.id])
+  return { subs, areas, total: Math.round(total * 10) / 10, ready }
+}
+
+// [Ocupación, Expertise] per subarea and per area. The area's Ocupación is the sum of its subareas; its Expertise is
+// its best subarea, without blending (breadth is not depth).
+export type AreaScores = { subs: Record<string, [number, number]>; areas: Record<AreaId, [number, number]>; ready: boolean }
+export type Perfil = AreaPerfil
+
+export const areaScores = (store: Pick<AreasStore, 'x' | 'occ'>, now: number): AreaScores => {
+  const occ = occupationOf(store, now)
+  const subs: Record<string, [number, number]> = {}
+  for (const sub of SUBAREAS) subs[sub.id] = [occ.subs[sub.id] ?? 0, expertiseOf(store.x?.[sub.id])]
+  const areas = {} as Record<AreaId, [number, number]>
+  for (const area of AREAS) {
+    const best = Math.max(0, ...SUBAREAS.filter(sub => sub.area === area.id).map(sub => subs[sub.id]?.[1] ?? 0))
+    areas[area.id] = [occ.areas[area.id] ?? 0, best]
+  }
+  return { subs, areas, ready: occ.ready }
+}
+
+// By Ocupación: a strong area takes at least 20 % of the work and half of the top one. One or two: specialist; three
+// or more: generalist. Without Ocupación yet (under 30 phrases): «en formación», which the view reads «Sin evidencia».
 export const perfilOf = (scores: AreaScores): { perfil: Perfil; fuertes: AreaId[] } => {
   const ranked = AREAS.map(area => ({ id: area.id, v: scores.areas[area.id][0] })).sort((a, b) => b.v - a.v)
   const top = ranked[0]?.v ?? 0
-  if (top < AREA_BASELINE.strong) return { perfil: 'en formación', fuertes: [] }
-  const fuertes = ranked.filter(item => item.v >= AREA_BASELINE.strong && item.v >= top / 2).map(item => item.id)
-  return { perfil: fuertes.length <= 2 ? 'especialista' : 'generalista', fuertes }
+  if (!scores.ready || top < AREA_BASELINE.strong) return { perfil: 'en formación', fuertes: [] }
+  const fuertes = ranked.filter(item => item.v >= AREA_BASELINE.strong && item.v >= top * AREA_BASELINE.relative).map(item => item.id)
+  return { perfil: fuertes.length >= AREA_BASELINE.generalistFrom ? 'generalista' : 'especialista', fuertes }
 }
 
 // ── Anonymized phrases ─────────────────────────────────────────────────────────────────────────────────
 // What reaches the model: one short line per prompt, without code, paths, links, emails, numbers or names.
 export const PHRASE_MAX = 220
 
-export const phraseOf = (text: string): string | null => {
+export const phraseOf = (text: string, max = PHRASE_MAX): string | null => {
   if (text.includes('<command-name>') || text.includes('<system-reminder>') || text.includes('<local-command')) return null
   let s = text
     .replace(/```[\s\S]*?```/g, ' ')
@@ -206,41 +241,54 @@ export const phraseOf = (text: string): string | null => {
   // Two capitalized words in a row, not starting a sentence, read as a person's name.
   s = s.replace(/([^.!?¿¡:\s]\s)([A-ZÁÉÍÓÚÑ][a-záéíóúñü]+)\s([A-ZÁÉÍÓÚÑ][a-záéíóúñü]+)\b/g, '$1[persona]')
   if (s.replace(/\[[a-zó]+\]/g, '').replace(/[^\p{L}]/gu, '').length < 12) return null
-  return s.length > PHRASE_MAX ? `${s.slice(0, PHRASE_MAX - 1)}…` : s
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s
 }
 
 // ── Local store ────────────────────────────────────────────────────────────────────────────────────────
+// A phrase waiting for its reading, with when it was typed (the Ocupación needs the day).
+export type Pending = { t: string; at: number }
+
 export type AreasStore = {
-  // Rubric version the tallies were built with: a new one starts a new deep calculation.
+  // Rubric version the store was built with: a new one starts a new deep calculation.
   v: string
-  // The deep calculation is done for `v`; `cursor` is how many of its batches are already in (it resumes).
+  // The deep calculation is done for `v`; `cursor` is how many of its batches are already in (it resumes), and `ref`
+  // the time its 90-day window was cut at, so a run resumed on another day reads the same list.
   deep: boolean
   cursor: number
-  tallies: Record<string, SubTally>
-  // Up to three short evidence lines per subarea. Local only: never sent.
+  ref: number
+  // Expertise: per subarea, raw counts of phrases at e = 1..6 over the whole history read.
+  x: Record<string, Hist>
+  // Ocupación: per day (dayKey) and subarea, the share of phrases with o = 1. Only the last 90 days are kept.
+  occ: Record<string, Record<string, number>>
+  // Up to three short evidence lines per subarea (readings with e ≥ 3). Local only: never sent.
   evidence: Record<string, string[]>
   // Phrases waiting for the next update (every 50 prompts).
-  pending: string[]
-  // Phrases classified so far (weighted) and when.
+  pending: Pending[]
+  // Phrases read so far (raw count, never weighted) and when.
   phrases: number
   at: string
 }
 
-export const emptyAreas = (): AreasStore => ({ v: AREAS_RUBRIC_VERSION, deep: false, cursor: 0, tallies: {}, evidence: {}, pending: [], phrases: 0, at: '' })
+export const emptyAreas = (): AreasStore => ({ v: AREAS_RUBRIC_VERSION, deep: false, cursor: 0, ref: 0, x: {}, occ: {}, evidence: {}, pending: [], phrases: 0, at: '' })
 
 export const AREAS_EVERY = 50
 export const DEEP_CAP = 1_500
+// The deep calculation reads the last 90 days complete, up to this many phrases (the newest); the rest of DEEP_CAP is
+// an even sample of everything else.
+export const DEEP_RECENT = 1_000
 export const BATCH = 30
+export const EVIDENCE_FROM = 3
 
-// One classified phrase: per subarea, the anchor for «hace» and for «piensa», and a short evidence.
-export type Reading = { s: string; h: Anchor; p: Anchor; e?: string }
+// One reading of a phrase in a subarea: o (it is work of that subarea), e (Expertise 0-6) and a short evidence.
+export type Reading = { s: string; o: 0 | 1; e: Depth; ev?: string }
 
-const anchorOf = (x: unknown): Anchor => {
+const depthOf = (x: unknown): Depth => {
   const n = Math.round(Number(x))
-  return n === 1 || n === 2 || n === 3 || n === 4 ? n : 0
+  return Number.isInteger(n) && n >= 1 && n <= 6 ? (n as Depth) : 0
 }
 
-// Accepts {"r":[{"i":1,"x":[["software",2,1,"…"], …]}, …]}; anything malformed is dropped.
+// Accepts {"r":[{"i":1,"x":[["software",1,2,"…"], …]}, …]}; anything malformed is dropped. A model used to r2 may still
+// answer o = 2: any o ≥ 1 is 1. A subarea repeated in the same phrase counts once.
 export const parseReadings = (raw: unknown, count: number): Reading[][] => {
   const out: Reading[][] = Array.from({ length: count }, () => [])
   const rows = Array.isArray((raw as { r?: unknown } | null)?.r) ? ((raw as { r: unknown[] }).r) : []
@@ -252,49 +300,79 @@ export const parseReadings = (raw: unknown, count: number): Reading[][] => {
       if (!Array.isArray(item)) continue
       const s = String(item[0] ?? '')
       if (!SUB_IDS.has(s)) continue
-      const h = anchorOf(item[1])
-      const p = anchorOf(item[2])
-      if (h === 0 && p === 0) continue
-      const e = typeof item[3] === 'string' && item[3].trim() !== '' ? item[3].trim().slice(0, 90) : undefined
-      out[i]?.push(e === undefined ? { s, h, p } : { s, h, p, e })
+      const o: 0 | 1 = Number(item[1]) >= 1 ? 1 : 0
+      const e = depthOf(item[2])
+      if (o === 0 && e === 0) continue
+      if (out[i]?.some(seen => seen.s === s)) continue
+      const ev = typeof item[3] === 'string' && item[3].trim() !== '' ? item[3].trim().slice(0, 90) : undefined
+      out[i]?.push(ev === undefined ? { s, o, e } : { s, o, e, ev })
     }
   }
   return out
 }
 
-export const addReadings = (store: AreasStore, readings: readonly Reading[][], weight: number, now: number): AreasStore => {
-  const next: AreasStore = { ...store, tallies: { ...store.tallies }, evidence: { ...store.evidence } }
-  for (const phrase of readings) {
-    for (const reading of phrase) {
-      const old = next.tallies[reading.s] ?? { h: [0, 0, 0, 0], p: [0, 0, 0, 0] }
-      const tally: SubTally = { h: [old.h[0] ?? 0, old.h[1] ?? 0, old.h[2] ?? 0, old.h[3] ?? 0], p: [old.p[0] ?? 0, old.p[1] ?? 0, old.p[2] ?? 0, old.p[3] ?? 0] }
-      if (reading.h > 0) tally.h[(reading.h - 1) as 0 | 1 | 2 | 3] += weight
-      if (reading.p > 0) tally.p[(reading.p - 1) as 0 | 1 | 2 | 3] += weight
-      next.tallies[reading.s] = tally
-      if (reading.e !== undefined && Math.max(reading.h, reading.p) >= 2) next.evidence[reading.s] = [reading.e, ...(next.evidence[reading.s] ?? [])].slice(0, 3)
+// Adds the readings of a batch. `ats` is when each phrase was typed; `weights` what each stands for in the Ocupación
+// (1 for the last 90 days, which the deep reads complete). The Expertise always adds 1 per phrase: raw, never weighted.
+// Days older than the window are dropped here, and occupationOf filters again when it reads.
+export const addReadings = (store: AreasStore, readings: readonly Reading[][], ats: readonly number[], now: number, weights: readonly number[] = []): AreasStore => {
+  const from = occCutoff(now)
+  const next: AreasStore = { ...store, x: { ...store.x }, occ: {}, evidence: { ...store.evidence } }
+  for (const [day, subs] of Object.entries(store.occ ?? {})) if (day >= from) next.occ[day] = { ...subs }
+  readings.forEach((phrase, i) => {
+    const day = dayKey(ats[i] ?? now)
+    // k = the subareas of this phrase with o = 1; each takes 1/k.
+    const busy = phrase.filter(reading => reading.o === 1)
+    if (busy.length > 0 && day >= from) {
+      const share = (weights[i] ?? 1) / busy.length
+      const subs = next.occ[day] ?? {}
+      for (const reading of busy) subs[reading.s] = Math.round(((subs[reading.s] ?? 0) + share) * 1000) / 1000
+      next.occ[day] = subs
     }
-  }
-  next.phrases = Math.round((store.phrases + readings.length * weight) * 10) / 10
+    for (const reading of phrase) {
+      if (reading.e > 0) {
+        const old = next.x[reading.s] ?? [0, 0, 0, 0, 0, 0]
+        const hist: Hist = [old[0] ?? 0, old[1] ?? 0, old[2] ?? 0, old[3] ?? 0, old[4] ?? 0, old[5] ?? 0]
+        hist[(reading.e - 1) as 0 | 1 | 2 | 3 | 4 | 5] += 1
+        next.x[reading.s] = hist
+      }
+      if (reading.ev !== undefined && reading.e >= EVIDENCE_FROM) next.evidence[reading.s] = [reading.ev, ...(next.evidence[reading.s] ?? [])].slice(0, 3)
+    }
+  })
+  next.phrases = (store.phrases ?? 0) + readings.length
   next.at = new Date(now).toISOString()
   return next
 }
 
-// Even sample of `cap` items across the whole history (oldest to newest); the weight is what each one stands for.
+// Even sample of `cap` items across a list (oldest to newest); the weight is what each one stands for.
 export const sampleEven = <T,>(items: readonly T[], cap = DEEP_CAP): { picked: T[]; weight: number } => {
+  if (cap <= 0) return { picked: [], weight: 1 }
   if (items.length <= cap) return { picked: [...items], weight: 1 }
   const picked = Array.from({ length: cap }, (_, i) => items[Math.floor((i * items.length) / cap)] as T)
   return { picked, weight: Math.round((items.length / cap) * 1000) / 1000 }
 }
 
+// What the deep calculation reads: the last 90 days complete (up to DEEP_RECENT, the newest) and the rest of the
+// history evenly sampled up to DEEP_CAP. Oldest first; `w` is the Ocupación weight of each phrase.
+export type Picked = Seen & { w: number }
+export const deepPick = (seen: readonly Seen[], ref: number, cap = DEEP_CAP, recentCap = DEEP_RECENT): Picked[] => {
+  const from = occCutoff(ref)
+  const sorted = [...seen].sort((a, b) => a.at - b.at)
+  const recent = sorted.filter(item => dayKey(item.at) >= from)
+  const keep = recent.slice(Math.max(0, recent.length - recentCap))
+  const rest = [...sorted.filter(item => dayKey(item.at) < from), ...recent.slice(0, recent.length - keep.length)]
+  const { picked, weight } = sampleEven(rest, cap - keep.length)
+  return [...picked.map(item => ({ ...item, w: weight })), ...keep.map(item => ({ ...item, w: 1 }))]
+}
+
 // ── What leaves the machine ────────────────────────────────────────────────────────────────────────────
-// Scores only: [hace, apto] per area and subarea, the profile and the rubric version. Never phrases or evidence.
+// Scores only: [Ocupación, Expertise] per area and subarea, the profile and the rubric version. Never phrases or evidence.
 export type { AreasPayload }
 
-export const areasPayload = (store: AreasStore): AreasPayload => {
-  const scores = areaScores(store.tallies)
+export const areasPayload = (store: AreasStore, now = Date.now()): AreasPayload => {
+  const scores = areaScores(store, now)
   const { perfil, fuertes } = perfilOf(scores)
   const s = Object.fromEntries(Object.entries(scores.subs).filter(([, pair]) => pair[0] > 0 || pair[1] > 0))
-  return { v: `${store.v}.${AREA_BASELINE.id}`, listo: store.deep, perfil, fuertes, a: scores.areas, s, frases: Math.round(store.phrases) }
+  return { v: `${store.v}.${AREA_BASELINE.id}`, listo: store.deep, perfil, fuertes, a: scores.areas, s, frases: Math.round(store.phrases ?? 0) }
 }
 
 // ── Transcript scan for the deep calculation ───────────────────────────────────────────────────────────
@@ -328,15 +406,15 @@ export const scanPromptLine = (line: string): Seen | null => {
   return phrase === null || !Number.isFinite(at) ? null : { at, text: phrase }
 }
 
-// Oldest first, each phrase once.
-export const uniquePhrases = (seen: readonly Seen[]) => {
+// Oldest first, each phrase once (at its first time).
+export const uniquePhrases = (seen: readonly Seen[]): Seen[] => {
   const keep = new Set<string>()
   return [...seen].sort((a, b) => a.at - b.at).filter(item => {
     const key = item.text.toLowerCase()
     if (keep.has(key)) return false
     keep.add(key)
     return true
-  }).map(item => item.text)
+  })
 }
 
 // ── Calendar: deep once per rubric version, then every 50 prompts ──────────────────────────────────────
@@ -344,10 +422,20 @@ type Paths = { projects: string; sep: string }
 const CHUNK = 4 * 1024 * 1024
 let busy = false
 
+// A queued phrase from r2 was a bare string: it keeps its text and takes `now` as its day.
+export const pendingOf = (list: unknown, now: number): Pending[] =>
+  (Array.isArray(list) ? list : []).flatMap((item): Pending[] => {
+    if (typeof item === 'string') return item === '' ? [] : [{ t: item, at: now }]
+    const t = (item as { t?: unknown } | null)?.t
+    const at = Number((item as { at?: unknown } | null)?.at)
+    return typeof t === 'string' && t !== '' ? [{ t, at: Number.isFinite(at) ? at : now }] : []
+  })
+
 export async function readAreas($: EngineInterface): Promise<AreasStore> {
-  const store = ((await $.store.get('areas')) as AreasStore | undefined) ?? emptyAreas()
-  // A new rubric: the tallies are not comparable any more, so they start over with a deep calculation.
-  return store.v === AREAS_RUBRIC_VERSION ? store : { ...emptyAreas(), pending: store.pending ?? [] }
+  const store = ((await $.store.get('areas')) as Partial<AreasStore> | undefined) ?? emptyAreas()
+  // A new rubric: the readings are not comparable any more, so they start over with a deep calculation.
+  if (store.v !== AREAS_RUBRIC_VERSION) return { ...emptyAreas(), pending: pendingOf(store.pending, Date.now()) }
+  return { ...emptyAreas(), ...store, pending: pendingOf(store.pending, Date.now()) }
 }
 
 // The whole answer when it parses; when it was cut (token cap) or has a stray character, every complete phrase row
@@ -402,7 +490,7 @@ export async function classify($: EngineInterface, phrases: readonly string[]): 
   return parseAnswer(result.text, phrases.length)
 }
 
-async function scanAll($: EngineInterface, paths: Paths): Promise<string[]> {
+async function scanAll($: EngineInterface, paths: Paths): Promise<Seen[]> {
   const seen: Seen[] = []
   const folders = (await $.fs.list(paths.projects).catch(() => [])).filter(entry => entry.kind === 'dir')
   for (const folder of folders) {
@@ -428,8 +516,9 @@ async function scanAll($: EngineInterface, paths: Paths): Promise<string[]> {
   return uniquePhrases(seen)
 }
 
-// The first calculation: the whole local history, evenly sampled up to 1 500 phrases, in batches of 30. Every
-// open session runs a copy of the mod, so the first takes a lock in the shared store and the rest skip.
+// The first calculation: the last 90 days complete and the rest of the local history evenly sampled, up to 1 500
+// phrases, in batches of 30. Every open session runs a copy of the mod, so the first takes a lock in the shared store
+// and the rest skip. The window is cut at `ref`, kept in the store, so a run resumed on another day reads the same list.
 export async function areasDeep($: EngineInterface, paths: Paths) {
   if (busy) return
   let store = await readAreas($)
@@ -443,34 +532,40 @@ export async function areasDeep($: EngineInterface, paths: Paths) {
   if ((await $.store.get('areasEnCurso')) !== mine) return
   busy = true
   try {
-    const { picked, weight } = sampleEven(await scanAll($, paths))
+    if (!(store.ref > 0)) {
+      store = { ...store, ref: Date.now(), cursor: 0 }
+      await $.store.set('areas', store)
+    }
+    const ref = store.ref
+    const picked = deepPick((await scanAll($, paths)).filter(item => item.at <= ref), ref)
     for (let at = store.cursor * BATCH; at < picked.length; at += BATCH) {
       const batch = picked.slice(at, at + BATCH)
-      const readings = await classify($, batch)
+      const readings = await classify($, batch.map(item => item.text))
       // A refused or broken answer stops here; the next session resumes at the same batch.
       if (readings === undefined) {
         await $.store.set('areasFallo', Date.now())
         return
       }
-      store = addReadings(await readAreas($), readings, weight, Date.now())
+      store = addReadings(await readAreas($), readings, batch.map(item => item.at), Date.now(), batch.map(item => item.w))
       store.cursor += 1
       await $.store.set('areas', store)
       await $.store.set('areasEnCurso', Date.now() + Math.random())
     }
-    // The deep scan already read what was typed while it ran.
-    await $.store.set('areas', { ...store, deep: true, cursor: 0, pending: [] })
+    // What was typed after `ref` stays in the queue for the next update.
+    const latest = await readAreas($)
+    await $.store.set('areas', { ...store, deep: true, cursor: 0, pending: latest.pending.filter(item => item.at > ref) })
   } finally {
     busy = false
     await $.store.set('areasEnCurso', 0)
   }
 }
 
-// Live: each person's prompt queues its phrase; at 50 the queue is classified (only after the deep calculation).
-export async function areasObserve($: EngineInterface, text: string) {
+// Live: each person's prompt queues its phrase with its time; at 50 the queue is read (only after the deep calculation).
+export async function areasObserve($: EngineInterface, text: string, now = Date.now()) {
   const phrase = phraseOf(text)
   if (phrase === null) return false
   const store = await readAreas($)
-  const pending = [...(store.pending ?? []), phrase].slice(-2 * AREAS_EVERY)
+  const pending = [...store.pending, { t: phrase, at: now }].slice(-2 * AREAS_EVERY)
   if (!store.deep || pending.length < AREAS_EVERY || busy) {
     await $.store.set('areas', { ...store, pending })
     return false
@@ -481,14 +576,14 @@ export async function areasObserve($: EngineInterface, text: string) {
     let next = await readAreas($)
     for (let at = 0; at < pending.length; at += BATCH) {
       const batch = pending.slice(at, at + BATCH)
-      const readings = await classify($, batch)
+      const readings = await classify($, batch.map(item => item.t))
       if (readings === undefined) {
         // Nothing lost: what was not read goes back to the queue.
         const back = await readAreas($)
-        await $.store.set('areas', { ...back, pending: [...pending.slice(at), ...(back.pending ?? [])].slice(-2 * AREAS_EVERY) })
+        await $.store.set('areas', { ...back, pending: [...pending.slice(at), ...back.pending].slice(-2 * AREAS_EVERY) })
         return false
       }
-      next = addReadings(await readAreas($), readings, 1, Date.now())
+      next = addReadings(await readAreas($), readings, batch.map(item => item.at), Date.now())
       await $.store.set('areas', next)
     }
     return true
@@ -496,4 +591,3 @@ export async function areasObserve($: EngineInterface, text: string) {
     busy = false
   }
 }
-

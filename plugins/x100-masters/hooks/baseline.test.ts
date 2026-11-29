@@ -19,7 +19,9 @@ import {
 } from './baseline'
 import { ARCHETYPE_CUTS, AREA_CUTS, CONSENSUS, DIM_CUTS, SUB_CUTS } from './baseline-table'
 import { PERSONAS, PERSONA_NOW, personaRates, personaTalent, personaText, personaUsage } from './baseline-personas'
-import { AREAS, AREA_CASES, AREA_PERSONAS, AREA_TOP_ANCHOR, SHAPE_CASES, SUB_CASES, areaSeniority, blendR1, scoreR1, shapeOf, subSeniority } from './baseline-areas-fixtures'
+import { AREAS, AREA_CASES, AREA_PERSONAS, AREA_TOP_ANCHOR, EDGE_CASES, PERSON_CASES, SHAPE_CASES, SUB_CASES, areaExpertise, areaSeniority, shapeOf, subSeniority } from './baseline-areas-fixtures'
+import { AREAS as AREA_LIST, SUBAREAS, areaScores, emptyAreas, expertiseOf, isDoctoral, occupationOf, perfilOf } from './areas'
+import { dayKey } from './score'
 import { ALL_METRICS, CATEGORIES, CODE_METRICS, TEXT_METRICS, TIERS, codeLevel, levelName } from './rubric'
 import { buildProfile, codeValues, prune } from './score'
 import { addTalent, emptyTalent, talentProfile } from './talent-score'
@@ -116,13 +118,13 @@ test('E3: 41 subareas, 8 areas and the specialist / generalist shape', () => {
   expect(Object.values(AREAS).flat().length).toBe(41)
   expect(new Set(SUB_CASES.map(item => item[0])).size).toBe(41)
   expect(SUB_CASES.length).toBe(41 * 4)
-  for (const [sub, level, tally, score] of SUB_CASES) {
-    expect(`${sub}:${scoreR1(tally)}`).toBe(`${sub}:${score}`)
+  for (const [sub, level, hist, score] of SUB_CASES) {
+    expect(`${sub}:${expertiseOf(hist)}`).toBe(`${sub}:${score}`)
     expect(`${sub}:${subSeniority(sub, score)}`).toBe(`${sub}:${level}`)
   }
   expect(AREA_CASES.length).toBe(8 * 4)
   for (const [area, level, top, second, score] of AREA_CASES) {
-    expect(`${area}:${blendR1(scoreR1(top), scoreR1(second))}`).toBe(`${area}:${score}`)
+    expect(`${area}:${areaExpertise(top, second)}`).toBe(`${area}:${score}`)
     expect(`${area}:${areaSeniority(area, score)}`).toBe(`${area}:${level}`)
   }
   for (const [areas, shape] of SHAPE_CASES) expect(shapeOf(areas)).toBe(shape)
@@ -188,4 +190,38 @@ test('E4: BASELINE has the Junior and Senior rings and every cut of the table', 
   expect(Object.keys(BASELINE.areas.subs).length).toBe(41)
   expect(Object.keys(BASELINE.areas.areas).length).toBe(8)
   expect(JSON.stringify(BASELINE).length).toBeLessThan(40_000)
+})
+
+// docs/0B_REVISION_CRITERIOS_X100_MASTERS.md §4 with the real expertiseOf, occupationOf and perfilOf of areas.ts.
+const NOW = Date.UTC(2026, 10, 28, 18)
+const personStore = (item: (typeof PERSON_CASES)[number]) => ({ ...emptyAreas(), deep: true, x: item.x, occ: Object.keys(item.occ).length === 0 ? {} : { [dayKey(NOW)]: { ...item.occ } } })
+
+test('0.6.2: the six people of §4 read their Ocupación, Expertise and profile with the real formula', () => {
+  const area = (sub: string) => SUBAREAS.find(item => item.id === sub)?.area
+  for (const item of PERSON_CASES) {
+    const store = personStore(item)
+    const occ = occupationOf(store, NOW)
+    const scores = areaScores(store, NOW)
+    for (const [sub, [o, e]] of Object.entries(item.want.subs)) {
+      expect(`${item.id}·${sub}·o:${o === null ? (occ.ready ? 'listo' : '–') : occ.subs[sub]}`).toBe(`${item.id}·${sub}·o:${o === null ? '–' : o}`)
+      expect(`${item.id}·${sub}·e:${expertiseOf(store.x[sub])}`).toBe(`${item.id}·${sub}·e:${e}`)
+      // The area: Expertise = its best subarea; Ocupación = the sum of its subareas.
+      const id = area(sub)
+      if (id !== undefined) expect(scores.areas[id][1] >= e).toBe(true)
+    }
+    expect(`${item.id}:${perfilOf(scores).perfil}`).toBe(`${item.id}:${item.want.perfil}`)
+    for (const sub of SUBAREAS) expect(isDoctoral(scores.subs[sub.id]?.[1] ?? 0)).toBe(item.want.doctoral === sub.id)
+  }
+  // The two bars are independent: a full-time basic analyst fills Ocupación and stays Junior in Expertise.
+  const analyst = areaScores(personStore(PERSON_CASES[0] as (typeof PERSON_CASES)[number]), NOW)
+  expect(analyst.areas.rd).toEqual([80, 28])
+  expect(analyst.areas.ingenieria).toEqual([10, 25])
+  for (const a of AREA_LIST) expect(analyst.areas[a.id][0] <= 100).toBe(true)
+})
+
+test('0.6.2: the edge cases of §4 stay low with the real expertiseOf', () => {
+  for (const [label, hist, max, exact] of EDGE_CASES) {
+    expect(`${label}:${expertiseOf(hist) <= max}`).toBe(`${label}:true`)
+    expect(`${label}:${expertiseOf(hist)}`).toBe(`${label}:${exact}`)
+  }
 })

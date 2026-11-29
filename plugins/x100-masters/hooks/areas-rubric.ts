@@ -1,24 +1,28 @@
-// The anchored rubric of «Áreas de negocio» (docs/0A_CHECKLIST_X100_MASTERS.md, D4). Per subarea: what counts as
-// «hace este trabajo», what counts as «piensa como alguien de esta área», the five seniority anchors of the single scale
-// (checklist E1) and two anonymized prompts per anchor. The model only places each phrase on the anchors; areas.ts computes the score. Changing anything that the
+// The anchored rubric of «Áreas de negocio» (docs/0A_CHECKLIST_X100_MASTERS.md, D4; r3: docs/0B_REVISION_CRITERIOS_X100_MASTERS.md
+// §2.1). Per subarea: what the work looks like, how the area reasons, and anonymized examples. The model gives two
+// independent readings per phrase and subarea: o (Ocupación: the phrase IS work of that subarea, 0 or 1) and e
+// (Expertise, 0 to 6: what the person shows they know). areas.ts computes the scores. Changing anything that the
 // model reads here means a new AREAS_RUBRIC_VERSION: every install then redoes its deep calculation.
-// The same anchor scheme is meant to review the 41 dimensions and the talent DNA later.
 import type { ModelTextBlock } from 'claude-code'
 
-export const AREAS_RUBRIC_VERSION = 'r2'
+export const AREAS_RUBRIC_VERSION = 'r3'
 
-// The single seniority scale of every evaluation (checklist E1, hilo E): the anchor is the level the phrase shows.
+// The 0-100 value of each Expertise reading e = 0..6 (§2.1).
+export const EXPERTISE_VALUES = [0, 10, 25, 45, 70, 90, 100] as const
+export const EXPERTISE_NAMES = ['Sin evidencia', 'Recién egresado', 'Junior', 'Semi-senior', 'Senior', 'Referente', 'Doctoral'] as const
+
+// The seniority names of the five 0-100 Expertise bands (areas.ts levelOf). Doctoral is a mark at 95+, not a band.
 export const ANCHOR_NAMES = ['Sin evidencia', 'Junior', 'Semi-senior', 'Senior', 'Referente'] as const
-export const ANCHOR_ABOUT = ['No trata de esto', 'Toca el tema', 'Lo ejecuta', 'Lo dirige o lo diseña', 'Lo enseña o lo transforma'] as const
 
 export type SubRubric = {
   id: string
   // What doing the work looks like, and what thinking like the area looks like.
   hace: string
   piensa: string
-  // Anchors 1 to 4 for «hace»: Junior, Semi-senior, Senior, Referente (anchor 0 is always «no trata de esto»).
+  // r2 anchors of «hace», Junior to Referente. Kept as data; since r3 the model does not read them (they rewarded the verb).
   anclas: readonly [string, string, string, string]
-  // Two anonymized prompts per anchor, 0 to 4. Anchor 0 holds near misses from a neighbor area.
+  // Two anonymized prompts per r2 anchor, 0 to 4. The first pair holds near misses from a neighbor area: r3 shows it as
+  // «no es de esta subárea» and the rest without an anchor number.
   ejemplos: readonly [readonly [string, string], readonly [string, string], readonly [string, string], readonly [string, string], readonly [string, string]]
 }
 
@@ -572,12 +576,13 @@ const rubricLines = () => {
   const names: Record<string, [string, string]> = Object.fromEntries(SUB_INDEX.map(([id, area, name]) => [id, [area, name]]))
   return AREAS_RUBRIC.map(sub => {
     const [area, name] = names[sub.id] ?? ['', sub.id]
+    const [near, ...rest] = sub.ejemplos
     return [
       `### ${sub.id} · ${name} (${area})`,
-      `Hace: ${sub.hace}`,
-      `Piensa: ${sub.piensa}`,
-      `Anclas de «hace»: 0 no trata de esto · 1 ${sub.anclas[0]} · 2 ${sub.anclas[1]} · 3 ${sub.anclas[2]} · 4 ${sub.anclas[3]}`,
-      ...sub.ejemplos.map((pair, anchor) => `Ejemplos ancla ${anchor}: «${pair[0]}» · «${pair[1]}»`),
+      `Trabajo: ${sub.hace}`,
+      `Criterio del área: ${sub.piensa}`,
+      `Ejemplos: ${rest.flat().map(text => `«${text}»`).join(' · ')}`,
+      `No es de esta subárea: «${near[0]}» · «${near[1]}»`,
     ].join('\n')
   }).join('\n\n')
 }
@@ -594,26 +599,33 @@ export const SUB_INDEX: readonly (readonly [string, string, string])[] = [
   ['uxr', 'R&D', 'UXR Consumidor y Usuario'], ['mercado', 'R&D', 'Mercado y Competencia'], ['prototipado', 'R&D', 'Tecnológica y Prototipado'], ['ia_aplicada', 'R&D', 'IA y Ciencia Aplicada'], ['innovacion', 'R&D', 'Producto e Innovación'], ['modelos_negocio', 'R&D', 'Nuevos Modelos de Negocio'], ['nuevos_ingresos', 'R&D', 'Nuevas Fuentes de Ingresos'],
 ]
 
-const INSTRUCTIONS = `Eres un clasificador. Recibes frases cortas y anonimizadas, cada una resume un prompt que una persona escribió a un asistente de IA en su trabajo. Para cada frase decides en qué subáreas de negocio cae, con dos lecturas por subárea:
-Escala única de seniority: 0 Sin evidencia · 1 Junior · 2 Semi-senior · 3 Senior · 4 Referente.
-- h («hace este trabajo»): la frase ES trabajo de esa subárea. Usa las anclas de cada subárea: 0 no trata de esto · 1 Junior, toca el tema (pregunta, concepto, mención) · 2 Semi-senior, lo ejecuta (produce el entregable de la subárea) · 3 Senior, lo dirige o lo diseña (define estrategia, sistema, proceso, métricas o el trabajo de otros) · 4 Referente, lo enseña o lo transforma (forma a otros en esa práctica o cambia cómo la hace toda la empresa).
-- p («piensa como alguien de esta área»): la forma de razonar muestra el criterio de esa subárea. 0 nada · 1 usa su vocabulario o da una orden simple · 2 aplica sus criterios y métricas a la tarea · 3 razona como quien dirige esa área (define métricas, renuncias, riesgos o estándares) · 4 razona como referente del área (enseña el criterio o redefine cómo se hace).
-- h y p se leen por separado y casi siempre van juntas: en la misma subárea, si la frase pide el entregable con criterios propios del área (qué comparar, qué marcar, contra qué medir), p = h; si es una orden sin criterio, p = h − 1. Además, p puede caer en otra subárea cuya forma de pensar se nota aunque la tarea no sea de ella.
+const INSTRUCTIONS = `Eres un clasificador. Recibes frases cortas y anonimizadas, cada una resume un prompt que una persona escribió a un asistente de IA en su trabajo. Para cada frase decides en qué subáreas de negocio cae, con dos lecturas independientes por subárea:
+- o (Ocupación): 1 si la frase ES trabajo de esa subárea, a cualquier nivel; 0 si no. o y e son independientes: e puede ser > 0 con o = 0.
+- e (Expertise), de 0 a 6: lo que la frase demuestra que la persona sabe de esa subárea.
+  0 Sin evidencia: no muestra conocimiento de la subárea.
+  1 Recién egresado: nombra el tema con palabras comunes. Pregunta qué es, o pide el entregable sin criterio propio.
+  2 Junior: usa un término del área con precisión. Pide un entregable estándar; el criterio lo pone Claude.
+  3 Semi-senior: pone los criterios del área: qué comparar, contra qué medir, qué excluir. O corrige un error de fondo.
+  4 Senior: aporta sin preguntar un marco, regla o dato del área. Anticipa riesgo, excepción o efecto de segundo orden. Nombra la renuncia y la liga a un indicador de negocio.
+  5 Referente: cuestiona el supuesto o el marco estándar y dice cuándo no aplica. Cuantifica el impacto con supuestos explícitos. Une dos disciplinas o diagnostica la causa raíz desde la experiencia.
+  6 Doctoral: lo de 5, más un método o modelo propio contrastado con el estado del arte, y cómo se probaría que está mal.
 
 Reglas:
+- e mide lo que la persona demuestra saber, no lo que pide. Pedir una estrategia, un taller o un manual sin aportar criterio es 1 o 2.
+- Una pregunta puede ser 4 o 5 si revela conocimiento: "¿el lift se sostiene si controlo estacionalidad y efecto novedad?".
+- Vocabulario sin uso correcto es 1. Una frase larga no sube. El tipo de entregable no sube.
+- El 6 es excepcional: menos de 1 frase entre 1 000.
 - Clasifica solo lo que la frase muestra; no adivines el puesto de la persona.
 - Higiene (ortografía, formato, traducir, resumir un texto sin juicio propio) no cuenta: deja la frase vacía salvo que el contenido sea claramente de un área.
-- El ancla 3 exige una decisión de diseño, estrategia o dirección visible; una frase larga no es ancla 3.
-- El ancla 4 exige enseñar esa práctica a otros (curso, taller, guía o estándar para todos) o transformar cómo la hace la empresa; dirigir un proyecto es 3, no 4.
 - Una frase cae en 0 a 4 subáreas. Lo normal es 1 o 2.
-- Construir software o automatizaciones es «software»; si además el qué es de otra área (por ejemplo, un tablero de cobranza), esa área va en p o en h según lo que la frase haga.
+- Construir software es "software" solo si la frase trata del código mismo. Si el qué es de otra área, o = 1 va en esa área.
 - La evidencia son 3 a 8 palabras tomadas de la frase o que la describen; sin nombres.
 
 Salida: SOLO JSON, sin texto antes ni después, con esta forma exacta:
-{"r":[{"i":1,"x":[["software",2,1,"corrige error y agrega prueba"],["bi",0,2,"tablero de cobranza"]]},{"i":2,"x":[]}]}
-Cada elemento de x es [id de subárea, h, p, evidencia]. Usa solo los ids de la lista. Incluye cada frase por su número i, aunque x quede vacía.
+{"r":[{"i":1,"x":[["software",1,2,"corrige error y agrega prueba"],["growth_exp",0,3,"mide abandono por paso"]]},{"i":2,"x":[]}]}
+Cada elemento de x es [id de subárea, o, e, evidencia]. Usa solo los ids de la lista. Incluye cada frase por su número i, aunque x quede vacía.
 
-## Subáreas, anclas y ejemplos`
+## Subáreas y ejemplos`
 
 // The cached prefix: identical for every call and every person.
 export const AREAS_PREFIX = `${INSTRUCTIONS}\n\n${rubricLines()}\n\n## Frases a clasificar`

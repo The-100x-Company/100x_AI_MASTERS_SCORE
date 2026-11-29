@@ -38,7 +38,7 @@ const areasOf = (k: number): AreasPayload => {
   const top = Math.max(...Object.values(a).map(v => v[0]))
   const fuertes = AREAS.filter(area => (a[area.id]?.[0] ?? 0) >= 35 && (a[area.id]?.[0] ?? 0) >= top / 2).map(area => area.id)
   const perfil: AreasPayload['perfil'] = top < 35 ? 'en formación' : fuertes.length >= 3 ? 'generalista' : 'especialista'
-  return { v: 'r2.b2', listo: next() > 0.15, perfil, fuertes, a, s, frases: Math.round(100 + next() * 1400) }
+  return { v: 'r3.b3', listo: next() > 0.15, perfil, fuertes, a, s, frases: Math.round(100 + next() * 1400) }
 }
 
 const person = (k: number, next: () => number, me: boolean): TeamPerson => {

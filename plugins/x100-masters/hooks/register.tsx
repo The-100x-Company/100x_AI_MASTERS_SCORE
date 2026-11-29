@@ -16,7 +16,7 @@ import type { TalentStore } from './talent-score'
 import { applyAreaBaseline, areasDeep, areasObserve, areasPayload, readAreas } from './areas'
 import { AREA_BASELINE_E } from './areas-baseline'
 
-// areas: hilo E's cuts (41 subareas, strong area from 41). Module level, no `$`; the id travels in the package (areas.v = «r2.b2»).
+// areas: hilo E's b3 cuts (uniform bands, strong area from 20 % of Ocupación, Doctoral at 95). Module level, no `$`; the id travels in the package (areas.v = «r3.b3»).
 applyAreaBaseline(AREA_BASELINE_E)
 
 // «Tu Claude Score» by The 100x Co. Measures how well a person uses Claude on 41 metrics in four categories and

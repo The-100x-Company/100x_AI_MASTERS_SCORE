@@ -1,10 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 import './register'
-import { AREA_BASELINE, SUBAREAS, levelOf, scoreOf } from './areas'
-import type { Tally } from './areas'
-import { AREA_PROFILE, subSeniority } from './baseline-areas-fixtures'
+import { AREA_BASELINE, SUBAREAS, expertiseOf, isDoctoral, levelOf } from './areas'
+import type { Hist } from './areas'
+import { EXPERTISE_VALUES } from './areas-rubric'
+import { AREA_PROFILE, LEVEL_HISTS, subSeniority } from './baseline-areas-fixtures'
 import { BASELINE, SEGMENTS } from './baseline'
-import { SUB_CUTS } from './baseline-table'
+import { DOCTORAL_CUT, SUB_CUTS } from './baseline-table'
 import { ALL_METRICS } from './rubric'
 import { buildProfile } from './score'
 import { portalFiles, spider } from './visuals'
@@ -66,26 +67,31 @@ test('the hero names both scores with the display level, whatever name the profi
   expect(page.includes('>Competente<')).toBe(false)
 })
 
-test('the business areas run with the cuts of hilo E, applied by register.tsx', () => {
-  expect(AREA_BASELINE.id).toBe('b2')
+test('the business areas run with the b3 cuts of hilo E, applied by register.tsx', () => {
+  expect(AREA_BASELINE.id).toBe('b3')
   expect(AREA_BASELINE.strong).toBe(AREA_PROFILE.strong)
-  expect(AREA_BASELINE.strong).toBe(41)
+  expect(AREA_BASELINE.strong).toBe(20)
+  expect(AREA_BASELINE.doctoral).toBe(DOCTORAL_CUT)
   for (const sub of SUBAREAS) {
     const cuts = SUB_CUTS[sub.id]
     const bands = AREA_BASELINE.subareas[sub.id]?.bands
-    expect(cuts).toBeDefined()
+    expect(cuts).toEqual([5, 35, 57.5, 80])
     expect(bands?.map(([lo]) => lo).slice(1)).toEqual([...(cuts ?? [])])
   }
 })
 
-test('a subarea reaches the level of its anchor with the real scoreOf, read by the E cuts', () => {
+test('a subarea reaches the level of its typical history with the real expertiseOf, read by the E cuts', () => {
   for (const sub of SUBAREAS) {
-    for (const anchor of [1, 2, 3, 4] as const) {
-      const tally = [0, 0, 0, 0] as Tally as unknown as number[]
-      tally[anchor - 1] = AREA_BASELINE.repeat[anchor - 1] ?? 3
-      const score = scoreOf(tally as unknown as Tally, sub.id)
-      expect(subSeniority(sub.id, score)).toBe(anchor)
-      expect(levelOf(score, sub.id)).toBe(anchor)
+    for (const [level, hist] of LEVEL_HISTS) {
+      const score = expertiseOf(hist)
+      expect(subSeniority(sub.id, score)).toBe(level)
+      expect(levelOf(score, sub.id)).toBe(level)
     }
   }
+  // Each reading value alone lands in its band: 10 and 25 Junior, 45 Semi-senior, 70 Senior, 90 and 100 Referente.
+  const one = (e: number): Hist => [0, 1, 2, 3, 4, 5].map(i => (i === e - 1 ? 30 : 0)) as Hist
+  expect([1, 2, 3, 4, 5, 6].map(e => levelOf(expertiseOf(one(e))))).toEqual([1, 1, 2, 3, 4, 4])
+  expect([1, 2, 3, 4, 5, 6].map(e => expertiseOf(one(e)))).toEqual([...EXPERTISE_VALUES.slice(1)])
+  expect(isDoctoral(expertiseOf(one(6)))).toBe(true)
+  expect(isDoctoral(expertiseOf(one(5)))).toBe(false)
 })
