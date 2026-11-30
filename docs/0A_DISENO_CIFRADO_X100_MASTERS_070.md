@@ -46,6 +46,9 @@ Orden de lectura para la cuenta activa (la primera fuente con llave válida gana
    segura para no cifrar con la llave de otra empresa (una llave escrita una vez en `settings.json` jamás se usa en silencio para
    una empresa a la que no estaba destinada). Una cuenta sin organización ni dominio no reclama nada.
 
+(0.8.1: en los pasos 1 y 3, una llave que el servidor ya rechazó para esa organización —`registro2` responde «llave de empresa no
+coincide»— se salta durante 3 días y la cuenta sigue con la fuente siguiente. La huella es `hex(HKDF(K, "x100-score/huella"))[0..32]`;
+se guarda en la entrada de la organización como `ajenas: { <huella>: <ms> }`, nunca la llave.)
 (0.8, S4: `X100_SCORE_PRIVATE` se lee primero de `x100-score-keys.json`, sección 9.) `X100_SCORE_PRIVATE` se considera solo si el alta de la cuenta activa (`alta.interna`, de la persona actual) es de la empresa
 interna (100x); en una cuenta de cliente se trata como ausente y el tab 100x no aparece. Se lee de Managed settings o, si no, de
 `settings.json`.

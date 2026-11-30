@@ -192,7 +192,7 @@ test('0.8: a key that is not the company\'s is refused at registration: clear me
 })
 
 test('0.8: the store lock keeps a second session from registering while another one does', async ($, on) => {
-  const h = harness($, on, { key: true, store: [['altaEnCurso', { id: `${PERSONA}|k1`, at: Date.now(), mine: 1 }]] })
+  const h = harness($, on, { key: true, store: [['altaEnCurso', { id: `${PERSONA}|k1|${PK}`, at: Date.now(), mine: 1 }]] })
   await h.openPanel()
   await new Promise(resolve => setTimeout(resolve, 150))
   expect(h.registered()).toBe('')

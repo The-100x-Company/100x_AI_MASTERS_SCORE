@@ -14,13 +14,13 @@ import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pick
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
-import { conLlave, cuentaActiva, escribeAlmacen, homeOf, leeAlmacen, leeClaudeJson, llaves, origenTexto, separatorOf } from './llaves'
+import { conAjena, conLlave, cuentaActiva, escribeAlmacen, homeOf, leeAlmacen, leeClaudeJson, llaves, origenTexto, separatorOf } from './llaves'
 import type { Llaves } from './llaves'
 import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMA } from './sobres'
 import type { Combinado, Contexto, Sobre } from './sobres'
 import { construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
-import { parseLlave, personaK, pruebaDe, publicaDe, secretoInterno } from './cripto'
+import { huellaDe, parseLlave, personaK, pruebaDe, publicaDe, secretoInterno } from './cripto'
 import type { Llave } from './cripto'
 import { construyeGlobal } from './global'
 import type { FilaGlobal, Global, Memo, Organizacion, RespuestaGlobal } from './global'
@@ -213,6 +213,9 @@ const forgetAlta = async ($: EngineInterface) => {
 // id: the send, the ranking, the 100x tab and the combiner all ask at the start of a session, and four calls at once were
 // four tokens, the oldest revoked under the others. After an attempt that did not settle, it waits two minutes.
 const enrolling = new Map<string, Promise<Alta | null>>()
+// 0.8.1: the single-flight and the retry wait belong to the person AND the key itself (persona_k comes from its bytes), not to
+// its id: two companies' first keys are both «k1», and one must not hold back the other.
+const slotId = (who: Who, key: Llave) => `${who.persona}|${key.id}|${personaK(key, who.persona)}`
 const lastTry = new Map<string, number>()
 const RETRY_AFTER = 2 * 60_000
 
@@ -243,7 +246,7 @@ const enroll = async ($: EngineInterface, who: Who, key: Llave | null): Promise<
   // Membership is the email domain, not the Claude organization: a personal plan (other organization, no role, other
   // license) still sends its domain and the server decides. The organization travels as plain data, empty if unknown.
   if (!/^[^@\s]+\.[^@\s]+$/.test(who.dominio)) return null
-  const id = `${who.persona}|${key.id}`
+  const id = slotId(who, key)
   const running = enrolling.get(id)
   if (running !== undefined) return running
   if (Date.now() - (lastTry.get(id) ?? 0) < RETRY_AFTER) return null
@@ -272,6 +275,16 @@ const registerLocked = async ($: EngineInterface, who: Who, key: Llave, pk: stri
   }
 }
 
+// Only a key this account is reading from Managed settings or settings.json is remembered; a key just typed with /masters-llave
+// is refused out loud and was never saved, so there is nothing to skip.
+const anotaAjena = async ($: EngineInterface, key: Llave): Promise<void> => {
+  const cuenta = await cuentaActiva($)
+  if (cuenta.org === '') return
+  const reads = await llaves($)
+  if (reads.actual === null || reads.origen === 'equipo' || huellaDe(reads.actual) !== huellaDe(key)) return
+  await escribeAlmacen($, conAjena(await leeAlmacen($), cuenta.org, key, Date.now()).almacen).catch(() => undefined)
+}
+
 type RespuestaAlta = { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean }
 
 const registerInstall = async ($: EngineInterface, who: Who, key: Llave, pk: string): Promise<Alta | null> => {
@@ -285,6 +298,9 @@ const registerInstall = async ($: EngineInterface, who: Who, key: Llave, pk: str
     const rechazo = /llave de empresa no coincide/.test(response.text) ? 'llave' : /empresa sin verificador/.test(response.text) ? 'verificador' : undefined
     if (rechazo === undefined) return null
     await anotaError($, 'registro')
+    // 0.8.1: this key is not the company's for this account (Managed settings of another organization): it is remembered so the
+    // next read goes to the next source. A missing verifier says nothing about the key and is not remembered.
+    if (rechazo === 'llave') await anotaAjena($, key)
     const refused: Alta = { persona: who.persona, personaK: pk, kid: key.id, rechazo, at: Date.now() }
     await $.store.set('alta', refused)
 
@@ -311,10 +327,16 @@ const registerInstall = async ($: EngineInterface, who: Who, key: Llave, pk: str
 
 // The keys, with 100x's private one when this account is a registered 100x one: that is known only from the registration,
 // so the first read of a new account registers it (once, single-flight) and reads again.
-const llavesListas = async ($: EngineInterface, reciente = false): Promise<Llaves> => {
+// 0.8.1: a key from Managed settings or settings.json that the server refuses for this company is remembered (`anotaAjena`) and
+// the read goes again, to the next source; each refusal removes one candidate, so it stops after a few rounds.
+const llavesListas = async ($: EngineInterface, reciente = false, ronda = 0): Promise<Llaves> => {
   const keys = await llaves($, reciente)
   if (keys.actual === null || keys.privada100x !== null) return keys
   const alta = await enroll($, await identity($, reciente), keys.actual)
+  if (alta?.rechazo === 'llave' && keys.origen !== 'equipo' && ronda < 3) {
+    const next = await llaves($, reciente)
+    if (next.actual === null || huellaDe(next.actual) !== huellaDe(keys.actual)) return llavesListas($, reciente, ronda + 1)
+  }
   // Only a registration that says «internal» can change the answer.
   if (alta?.interna !== true) return keys
 
@@ -399,7 +421,7 @@ const post = ($: EngineInterface, token: string, sobres: readonly Sobre[]): Prom
 // Seals today's envelope and sends it with whatever is still queued; only installs with the company key send.
 const send = async ($: EngineInterface, _trigger: Trigger) => {
   const who = await identity($)
-  const keys = await llaves($)
+  const keys = await llavesListas($)
   const alta = await enroll($, who, keys.actual)
   if (keys.actual === null || alta?.llave === undefined || alta.empresa_id === undefined || alta.personaK === undefined) return
   const built = await refresh($)
@@ -475,7 +497,7 @@ const withoutRows = (company: string, estado: 'sin-llave' | 'no-coincide'): Team
 // company key and rebuilds the ranking (hooks/equipo.ts). Cached for ten minutes; a refusal leaves the last one.
 const fetchTeam = async ($: EngineInterface): Promise<Team | null> => {
   const who = await identity($)
-  const keys = await llaves($)
+  const keys = await llavesListas($)
   const alta = await enroll($, who, keys.actual)
   if (keys.actual === null) {
     // No key: a personal install shows no ranking; one that knew its company says the key is missing.
@@ -1061,7 +1083,7 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   const who = await identity($)
   // The registration is asked under the new key now: the server says whether this account belongs to a registered company.
   await forgetAlta($)
-  lastTry.delete(`${who.persona}|${key.id}`)
+  lastTry.delete(slotId(who, key))
   const alta = await enroll($, who, key)
   // 0.8 (S1): the server checks the proof of the key against the company's verifiers; nothing is saved if it does not match.
   if (alta?.rechazo === 'llave') return fmt(t().panel.llave.noCoincide, { id: key.id })
@@ -1074,8 +1096,10 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   void send($, 'barrido').catch(() => undefined)
   void fetchTeam($).catch(() => undefined)
   const company = alta?.empresa ?? who.dominio
-  const reads = await llaves($)
-  if (reads.origen === 'managed' && reads.actual?.id !== key.id) return fmt(t().panel.llave.managedGana, { id: key.id, empresa: company, otra: reads.actual?.id ?? '' })
+  // 0.8.1: asking for the keys settles whether a managed key that is not this one belongs to the company (it is registered, and
+  // dropped for this organization if the server refuses it). Compared by fingerprint: two companies' first keys are both «k1».
+  const reads = await llavesListas($)
+  if (reads.origen === 'managed' && reads.actual !== null && huellaDe(reads.actual) !== huellaDe(key)) return fmt(t().panel.llave.managedGana, { id: key.id, empresa: company, otra: reads.actual?.id ?? '' })
 
   return fmt(alta === null ? t().panel.llave.sinConexion : t().panel.llave.guardada, { id: key.id, empresa: company })
 }

@@ -5,7 +5,7 @@ Para el agente que continúa sin contexto. Léelo completo antes de tocar nada. 
 
 ## 0. Siguiente paso (en este orden)
 
-1. Arreglar el caso de dos organizaciones en un mismo equipo (§4.1): hoy bloquea a la cuenta de ISMO de Tomás.
+1. Publicar el arreglo de dos organizaciones en un mismo equipo (§4.1) como 0.8.1: hoy bloquea a la cuenta de ISMO de Tomás.
 2. Construir la 0.8.1 «abierta» (§5), si Tomás la confirma: es la decisión de producto pendiente más importante.
 3. Portugués y francés: `docs/0A_SIGUIENTE_X100_MASTERS_IDIOMAS_PT_FR.md`.
 4. Lo demás de §4, de arriba abajo.
@@ -66,7 +66,7 @@ los casos dorados de áreas contra Haiku real (solo deterministas); uso táctil 
 
 ## 4. Pendientes
 
-### 4.1 Dos organizaciones en un mismo equipo (defecto abierto, prioridad 1)
+### 4.1 Dos organizaciones en un mismo equipo (corregido en código, sin publicar: va en la 0.8.1)
 
 Síntoma (Tomás, 2026-11-30): en la cuenta de ISMO ve su score pero no el ranking; el mod dice que la llave no es la de
 su empresa. En la base no hay ninguna alta verificada de ISMO.
@@ -75,9 +75,14 @@ Causa probable, sin verificar en ese equipo: `llaves.ts` da prioridad a `~/.clau
 de qué organización es. Si ese archivo quedó de la cuenta de 100x, la cuenta de ISMO cifra y se registra con la llave
 de 100x, y el servidor la rechaza (correcto). Hallazgo M5 de la revisión; no se corrigió.
 
-Arreglo: anotar a qué organización pertenece la llave de Managed settings (como ya se hace con `_settings` para
-`settings.json`) y no usarla con otra organización; que `/masters-llave` de la organización activa gane sobre una llave
-administrada que no es suya. Prueba: `llaves.test.tsx`, dos organizaciones, misma máquina.
+Arreglo (reproducido con prueba en `llaves.test.tsx`, dos organizaciones, misma máquina, ambas con llave `k1`):
+el servidor es quien dice si una llave no es de la empresa. Cuando `registro2` rechaza la llave que viene de Managed settings
+o de `settings.json`, el mod anota su huella (`huellaDe`, nunca la llave) en la entrada de esa organización de
+`x100-score-keys.json` (`ajenas`, 3 días) y la salta: la cuenta pasa a la llave de `/masters-llave`. Una llave administrada
+que sí es de la empresa no se toca (sigue ganando sobre la del equipo, como antes). Se descartó anotar «de qué organización
+es» la llave administrada: nadie sabe de quién es el archivo y rompería a quien usa un plan personal con dominio de la empresa.
+También: el registro único y la espera de 2 minutos ahora van por persona **y bytes de la llave**, no por su id (dos empresas
+tienen ambas `k1`), y `/masters-llave` compara por huella, no por id.
 
 Mientras tanto: en la cuenta de ISMO, sesión nueva, `/masters-llave <valor de ISM_SCORE_KEY>`, luego `/clear`.
 Resultado sin verificar.

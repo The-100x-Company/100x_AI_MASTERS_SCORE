@@ -2,6 +2,8 @@
 // Since 0.7.1 the key is per ORGANIZATION, not per computer: one computer can host accounts of two companies and each one
 // must seal with its own company's key. For the active account (its organization is the key's name) they are read in this order:
 //   1. `env` of ~/.claude/remote-settings.json: the Managed settings of the organization the account is signed into.
+//      0.8.1: not used when the server already refused that very key for this organization (`ajenas`): on a computer with two
+//      organizations the file can still hold the other one's key, and an account must not stay locked out by it.
 //   2. ~/.claude/x100-score-keys.json: the file `/masters-llave` writes, one entry per organization.
 //   3. `env` of ~/.claude/settings.json, only as the fallback of the FIRST organization that used it (the mod notes it as
 //      `_settings` in the file above); any other organization ignores it. That is the safest rule: a key that was typed once
@@ -12,7 +14,7 @@
 // The keys are never written to the store, to a log, to a toast or to any package. The only file the mod writes them to is the
 // one above: through `/masters-llave`, and the one-time copy of the private key.
 import type { EngineInterface } from 'claude-code'
-import { deB64u, parseLlave } from './cripto'
+import { deB64u, huellaDe, parseLlave } from './cripto'
 import type { Llave } from './cripto'
 import { personaOf } from './hash'
 import { fmt, t } from './i18n'
@@ -26,7 +28,10 @@ export type Llaves = { actual: Llave | null; anterior: Llave | null; privada100x
 export type Cuenta = { org: string; email: string }
 // 0.8 (S4): `X100_SCORE_PRIVATE` (100x's private key) lives here too, next to the keys of 100x's own organization, so it
 // does not depend on `env` (which any process of the session can read). Never the store, a log or the portal.
-type Entrada = { X100_SCORE_KEY?: string; X100_SCORE_KEY_PREV?: string; X100_SCORE_PRIVATE?: string }
+// 0.8.1 `ajenas`: fingerprints (huellaDe, never a key) of keys the server refused for this organization, with the time of the
+// refusal. Such a key from Managed settings or settings.json is skipped for AJENA_DIAS days, then tried again.
+type Entrada = { X100_SCORE_KEY?: string; X100_SCORE_KEY_PREV?: string; X100_SCORE_PRIVATE?: string; ajenas?: Record<string, number> }
+export const AJENA_DIAS = 3
 export type Almacen = { _settings?: string } & Record<string, Entrada | string | undefined>
 
 // Home folder, taken from where the mod is installed (always under <home>/.claude/).
@@ -59,16 +64,40 @@ export const almacenDe = (raw: unknown): Almacen => {
       const entry = value as Record<string, unknown>
       const actual = text(entry.X100_SCORE_KEY)
       const privada = text(entry.X100_SCORE_PRIVATE)
-      if (actual === undefined && privada === undefined) continue
+      const ajenas = ajenasDe(entry.ajenas)
+      if (actual === undefined && privada === undefined && ajenas === undefined) continue
       out[name] = {
         ...(actual === undefined ? {} : { X100_SCORE_KEY: actual }),
         ...(actual === undefined || text(entry.X100_SCORE_KEY_PREV) === undefined ? {} : { X100_SCORE_KEY_PREV: text(entry.X100_SCORE_KEY_PREV) }),
         ...(privada === undefined ? {} : { X100_SCORE_PRIVATE: privada }),
+        ...(ajenas === undefined ? {} : { ajenas }),
       }
     }
   }
 
   return out
+}
+
+// Only well-formed fingerprints (32 hex) with a time survive the read; nothing left means no field.
+const ajenasDe = (raw: unknown): Record<string, number> | undefined => {
+  const found = Object.entries(asObject(raw)).filter((pair): pair is [string, number] => /^[0-9a-f]{32}$/.test(pair[0]) && typeof pair[1] === 'number' && Number.isFinite(pair[1]))
+
+  return found.length === 0 ? undefined : Object.fromEntries(found)
+}
+
+const esAjena = (entry: Entrada | undefined, llave: Llave | null, ahora: number): boolean => {
+  const at = llave === null ? undefined : entry?.ajenas?.[huellaDe(llave)]
+
+  return at !== undefined && ahora - at < AJENA_DIAS * 86_400_000
+}
+
+// Pure: the server refused `llave` for the organization. Only its fingerprint is kept; refusals older than the window go away.
+export const conAjena = (almacen: Almacen, org: string, llave: Llave, ahora: number): { almacen: Almacen } => {
+  const before = almacen[org]
+  const entry: Entrada = typeof before === 'object' ? { ...before } : {}
+  const kept = Object.entries(entry.ajenas ?? {}).filter(([, at]) => ahora - at < AJENA_DIAS * 86_400_000)
+
+  return { almacen: { ...almacen, [org]: { ...entry, ajenas: { ...Object.fromEntries(kept), [huellaDe(llave)]: ahora } } } }
 }
 
 // Pure: what a new key does to the file. The key that was there under another id moves to PREV; the same id only rewrites.
@@ -83,12 +112,14 @@ export const conLlave = (almacen: Almacen, org: string, llave: string): { almace
   if (prev !== undefined) entry.X100_SCORE_KEY_PREV = prev
   const privada = typeof before === 'object' ? text(before.X100_SCORE_PRIVATE) : undefined
   if (privada !== undefined) entry.X100_SCORE_PRIVATE = privada
+  const ajenas = typeof before === 'object' ? before.ajenas : undefined
+  if (ajenas !== undefined) entry.ajenas = ajenas
 
   return { almacen: { ...almacen, [org]: entry }, rotada }
 }
 
 // Pure. The keys of the active account out of the three files. `cuenta.interna`: the registered company is 100x's.
-export const llavesDe = (remote: unknown, local: unknown, almacen: Almacen | string | undefined, cuenta: { org: string; interna: boolean }): Llaves => {
+export const llavesDe = (remote: unknown, local: unknown, almacen: Almacen | string | undefined, cuenta: { org: string; interna: boolean }, ahora = Date.now()): Llaves => {
   const managed = envOf(remote)
   const settings = envOf(local)
   const file = typeof almacen === 'string' || almacen === undefined ? almacenDe(almacen) : almacen
@@ -98,9 +129,13 @@ export const llavesDe = (remote: unknown, local: unknown, almacen: Almacen | str
   let anterior: Llave | null = null
   let reclama: string | undefined
 
-  const fromManaged = parseLlave(text(managed.X100_SCORE_KEY))
+  const refused = typeof entry === 'object' ? entry : undefined
+  const managedKey = parseLlave(text(managed.X100_SCORE_KEY))
+  const settingsKey = parseLlave(text(settings.X100_SCORE_KEY))
+  // 0.8.1: a key the server refused for this organization is not one of its keys: the next source gets its turn.
+  const fromManaged = esAjena(refused, managedKey, ahora) ? null : managedKey
   const fromFile = typeof entry === 'object' && entry.X100_SCORE_KEY !== undefined ? parseLlave(entry.X100_SCORE_KEY) : null
-  const fromSettings = parseLlave(text(settings.X100_SCORE_KEY))
+  const fromSettings = esAjena(refused, settingsKey, ahora) ? null : settingsKey
   if (fromManaged !== null) {
     origen = 'managed'
     actual = fromManaged

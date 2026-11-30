@@ -182,6 +182,9 @@ export const verificador = (llave: Llave): Uint8Array => derive(llave.bytes, 'x1
 export const verificadorHex = (llave: Llave): string => hex(verificador(llave))
 export const pruebaDe = (llave: Llave, personaK: string, clavePublica: string): string => hex(hmac(sha256, verificador(llave), utf8(`${personaK}|${clavePublica}`)))
 
+// 0.8.1: a local fingerprint of a company key (never the key): the key file remembers with it which keys the server refused for an organization.
+export const huellaDe = (llave: Llave): string => hex(derive(llave.bytes, 'x100-score/huella')).slice(0, 32)
+
 // S5. The person as the database sees it: HMAC(HKDF(K, "x100-score/persona"), sha256 of the email) in hex, 64 characters.
 // Without K nobody can tell which email a row belongs to, not even with the list of the company's emails.
 export const personaK = (llave: Llave, personaSha: string): string => hex(hmac(sha256, derive(llave.bytes, 'x100-score/persona'), utf8(personaSha)))

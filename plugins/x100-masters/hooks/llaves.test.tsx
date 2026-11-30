@@ -1,8 +1,8 @@
 import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-import { b64u, parseLlave, personaK } from './cripto'
+import { b64u, huellaDe, parseLlave, personaK } from './cripto'
 import { personaOf } from './hash'
-import { almacenDe, conLlave, llavesDe } from './llaves'
+import { almacenDe, conAjena, conLlave, llavesDe } from './llaves'
 import { cleanPromptText } from './prompt-text'
 
 // Keys per organization (0.7.1) and the `/masters-llave` command. Every key is made for the test.
@@ -90,7 +90,7 @@ const wait = async (until: () => boolean) => {
 }
 const reply = (value: unknown) => ({ value: { ok: true, status: 200, text: JSON.stringify(value), headers: {} } }) as never
 
-type Options = { email: string; org: string; registered?: boolean; settings?: string; remote?: string; files?: [string, string][]; store?: [string, unknown][] }
+type Options = { email: string; org: string; registered?: boolean; acepta?: string[]; settings?: string; remote?: string; files?: [string, string][]; store?: [string, unknown][] }
 const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: Options) => {
   const mem = new Map<string, unknown>([['barrido', 'v3'], ['areasFallo', Date.now()], ...(options.store ?? [])])
   const files = new Map<string, string>(options.files ?? [])
@@ -127,6 +127,11 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
     if (/registro2/.test(e.url)) {
       registers += 1
       await new Promise(resolve => setTimeout(resolve, 20)) // slow enough for other callers to overlap
+      // `acepta`: the company keys this pretend server knows. The proof is read from persona_k, which is derived from the key.
+      if (options.acepta !== undefined) {
+        const sent = (JSON.parse(String(e.init?.body ?? '{}')) as { p_persona?: string }).p_persona
+        if (!options.acepta.some(known => personaK(parseLlave(known)!, personaOf(options.email)) === sent)) return { value: { ok: false, status: 400, text: '{"message":"llave de empresa no coincide"}', headers: {} } } as never
+      }
       if (options.registered === false) return reply({ empresa: null })
 
       return reply({ llave: `tok-${registers}`, empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false })
@@ -254,4 +259,99 @@ test('an account that comes back finds its own registration: switching accounts 
   await wait(() => h.calls.filter(call => /equipo2/.test(call.url)).length >= 3)
   expect(h.registers()).toBe(2)
   expect(h.mem.get('alta')).toEqual(first)
+})
+
+// ---- Two organizations on one computer (handover 4.1): a Managed-settings key that is not the active organization's
+
+// Two companies' first keys are both «k1»: only the bytes tell them apart.
+const K100X = kText(7)
+const KISMO = kText(8)
+const ISMO = { org: 'org-ismo', interna: false }
+const HOY = 1_800_000_000_000
+
+test('a managed key the server refused for this organization is skipped; the file entry of the organization takes over', () => {
+  const almacen = almacenDe(JSON.stringify({ 'org-ismo': { X100_SCORE_KEY: KISMO } }))
+  // Before any refusal the managed key still wins (a rotation by the admin must keep working).
+  expect(llavesDe(env({ X100_SCORE_KEY: K100X }), '', almacen, ISMO, HOY)).toMatchObject({ origen: 'managed' })
+  const { almacen: marked } = conAjena(almacen, 'org-ismo', parseLlave(K100X)!, HOY)
+  const got = llavesDe(env({ X100_SCORE_KEY: K100X, X100_SCORE_KEY_PREV: K3 }), '', marked, ISMO, HOY + 1000)
+  expect(got.origen).toBe('equipo')
+  expect(got.actual).toEqual(parseLlave(KISMO))
+  expect(got.anterior).toBeNull()
+  // The refusal belongs to that organization only, and to that key only: another key from Managed settings is tried.
+  expect(llavesDe(env({ X100_SCORE_KEY: K100X }), '', marked, { org: 'org-100x', interna: false }, HOY + 1000).origen).toBe('managed')
+  expect(llavesDe(env({ X100_SCORE_KEY: K2 }), '', marked, ISMO, HOY + 1000).origen).toBe('managed')
+  // It is asked again after three days.
+  expect(llavesDe(env({ X100_SCORE_KEY: K100X }), '', marked, ISMO, HOY + 4 * 86_400_000).origen).toBe('managed')
+  // settings.json goes the same way, and a refused key leaves the account with none rather than a wrong one.
+  expect(llavesDe('', env({ X100_SCORE_KEY: K100X }), almacenDe(JSON.stringify({ _settings: 'org-ismo' })), ISMO, HOY).origen).toBe('settings')
+  const bare = conAjena({ _settings: 'org-ismo' }, 'org-ismo', parseLlave(K100X)!, HOY).almacen
+  expect(llavesDe(env({ X100_SCORE_KEY: K100X }), env({ X100_SCORE_KEY: K100X }), bare, ISMO, HOY + 1000).actual).toBeNull()
+})
+
+test('the memory of refused keys keeps the key and the other entries, holds a fingerprint and never the key', () => {
+  const base = almacenDe(JSON.stringify({ 'org-ismo': { X100_SCORE_KEY: KISMO, X100_SCORE_KEY_PREV: K2 }, 'org-100x': { X100_SCORE_KEY: K100X }, _settings: 'org-100x' }))
+  const marked = conAjena(base, 'org-ismo', parseLlave(K3)!, HOY).almacen
+  expect(marked['org-100x']).toEqual({ X100_SCORE_KEY: K100X })
+  expect(marked._settings).toBe('org-100x')
+  const again = almacenDe(JSON.stringify(marked))
+  expect(llavesDe(env({ X100_SCORE_KEY: K3 }), '', again, ISMO, HOY + 1000).origen).toBe('equipo')
+  const text = JSON.stringify(marked)
+  expect(text.includes(b64u(new Uint8Array(32).fill(3)))).toBe(false)
+  expect(text.includes(huellaDe(parseLlave(K3)!))).toBe(true)
+  // A new key typed with /masters-llave keeps the memory.
+  const typed = conLlave(marked, 'org-ismo', K100X).almacen
+  expect(typed['org-ismo']).toMatchObject({ X100_SCORE_KEY: K100X })
+  expect(llavesDe(env({ X100_SCORE_KEY: K3 }), '', typed, ISMO, HOY + 1000).origen).toBe('equipo')
+  // An old entry made only of refusals (no key) survives the read and holds no key.
+  const only = conAjena({}, 'org-x', parseLlave(K1)!, HOY).almacen
+  expect(almacenDe(JSON.stringify(only))).toEqual(only)
+  expect(llavesDe('', '', only, { org: 'org-x', interna: false }).actual).toBeNull()
+  expect(huellaDe(parseLlave(K100X)!)).not.toBe(huellaDe(parseLlave(KISMO)!))
+})
+
+test('the ISMO account on a computer whose Managed settings still hold 100x\'s key registers with its own key', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, {
+    email: 'luz.paz@ismo-prueba.test',
+    org: 'org-ismo',
+    remote: env({ X100_SCORE_KEY: K100X }),
+    files: [['x100-score-keys.json', JSON.stringify({ 'org-ismo': { X100_SCORE_KEY: KISMO } })]],
+    acepta: [KISMO],
+  })
+  await h.openPanel()
+  await wait(() => (h.mem.get('alta') as { llave?: string } | undefined)?.llave !== undefined)
+  const alta = h.mem.get('alta') as { llave?: string; kid?: string; personaK?: string; rechazo?: string }
+  expect(alta.rechazo).toBeUndefined()
+  expect(alta.llave).toBeDefined()
+  expect(alta.personaK).toBe(personaK(parseLlave(KISMO)!, personaOf('luz.paz@ismo-prueba.test')))
+  // One refusal (the stale key), one registration (its own); nothing else asked for the wrong key again.
+  expect(h.registers()).toBe(2)
+  await wait(() => h.calls.some(call => /equipo2/.test(call.url)))
+  expect(h.calls.some(call => /equipo2/.test(call.url))).toBe(true)
+  expect(JSON.stringify(keysFile(h)['org-ismo'])).toContain(KISMO)
+  // The next read does not try the stale key again.
+  await $.prompt.submit({ text: 'revisa el error del formulario de registro y dime cómo quedó', wait: false, origin: { kind: 'composer' } } as never)
+  await new Promise(resolve => setTimeout(resolve, 100))
+  expect(h.registers()).toBe(2)
+  for (const secret of [K100X, KISMO, b64u(new Uint8Array(32).fill(7)), b64u(new Uint8Array(32).fill(8))]) expect(h.everything().includes(secret)).toBe(false)
+})
+
+test('/masters-llave in the ISMO account wins over 100x\'s managed key even when both are «k1»', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { email: 'luz.paz@ismo-prueba.test', org: 'org-ismo', remote: env({ X100_SCORE_KEY: K100X }), acepta: [KISMO] })
+  const said = await h.command(KISMO)
+  expect(said.text).toBe('Llave k1 guardada para Acme SA')
+  expect(keysFile(h)['org-ismo']?.X100_SCORE_KEY).toBe(KISMO)
+  await wait(() => h.calls.some(call => /equipo2/.test(call.url)))
+  expect((h.mem.get('alta') as { personaK?: string }).personaK).toBe(personaK(parseLlave(KISMO)!, personaOf('luz.paz@ismo-prueba.test')))
+  expect((await h.command('')).text).toMatch(/este equipo/)
+})
+
+test('a managed key that is right for the company is not set aside: it still wins over /masters-llave', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme', remote: env({ X100_SCORE_KEY: K2 }), acepta: [K1, K2] })
+  const said = await h.command(K1)
+  expect(said.text).toMatch(/k2/)
+  expect(said.text).toMatch(/Managed settings/i)
 })
