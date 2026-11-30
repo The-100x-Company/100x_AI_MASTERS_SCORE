@@ -1,6 +1,6 @@
 // The first-run sweep: reads the person's local Claude transcripts of the last 45 days and rebuilds the
 // daily counters the live hooks would have kept. Pure: the caller feeds it lines, file by file.
-import { dayKey, emptyDay, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, AUTOMATION_SKILLS, AUTOMATION_TOOLS } from './score'
+import { dayKey, emptyDay, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, isAutomationCall } from './score'
 import type { Usage } from './score'
 import { cleanPromptText, clipPrompt } from './prompt-text'
 
@@ -107,7 +107,7 @@ export const scanLine = (sweep: Sweep, line: string) => {
     const key = name.startsWith('mcp__') ? `mcp:${name.split('__')[1] ?? ''}` : name
     counters.tools[key] = (counters.tools[key] ?? 0) + 1
     if (SPEC_TOOLS.has(name) || (['Write', 'Edit'].includes(name) && isSpecFile(String(input.file_path ?? '')))) counters.plans += 1
-    if (AUTOMATION_TOOLS.has(key) || (name === 'Skill' && AUTOMATION_SKILLS.has(String(input.skill ?? '')))) counters.auto = (counters.auto ?? 0) + 1
+    if (isAutomationCall(key, name, input)) counters.auto = (counters.auto ?? 0) + 1
     if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(name) && isSystemFile(String(input.file_path ?? input.notebook_path ?? ''))) counters.build = (counters.build ?? 0) + 1
     if (isArtifactPublish(name, input)) counters.artifacts = (counters.artifacts ?? 0) + 1
     if (isCloudLaunch(name, input)) counters.cloud = (counters.cloud ?? 0) + 1

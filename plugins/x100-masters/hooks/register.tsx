@@ -2,11 +2,12 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import type { Category, Consumo, MastersProfile, Recommendation, Team, TeamTalent } from '../types'
 import { CATEGORIES, CATEGORY_NAMES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
-import { AUTOMATION_SKILLS, AUTOMATION_TOOLS, addReading, buildProfile, codeValues, dayKey, emptyDay, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, KEEP_DAYS, mergeLevel, parseJson, prune, remember, totals } from './score'
+import { addReading, buildProfile, codeValues, dayKey, emptyDay, isAutomationCall, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, KEEP_DAYS, mergeLevel, parseJson, prune, remember, totals } from './score'
 import type { DayText, RealMemory, TextLevel, Usage } from './score'
 import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch } from './backfill'
 import type { Sample } from './backfill'
 import { BYLINE, PORTAL_NAME, TITLE, improvements, portalFiles, spider, webIcon } from './visuals'
+import { candadoIcon } from './icons'
 import { nameOf, personaOf } from './hash'
 import { cleanPromptText, clipPrompt, fitBudget, sanitizeEntries } from './prompt-text'
 import { celebrations, parseNudges, pickNudge, ruleTips } from './nudge'
@@ -17,6 +18,11 @@ import type { Combinado, Contexto, Sobre } from './sobres'
 import { construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
 import type { Llave } from './cripto'
+import { construyeGlobal } from './global'
+import type { FilaGlobal, Global, Memo, Organizacion, RespuestaGlobal } from './global'
+import { CATEGORY_TONE, cambio, decimal, distribucionSvg, entero, evolucion, histogramaSvg, miniLinea, orderedOrgs, perfilPromedio } from './global-view'
+import { calculaCombinados } from './combinado'
+import type { RespuestaAportes } from './combinado'
 import type { Nudge, ScoreLog } from './nudge'
 import { addTalent, emptyTalent, parseLabels, talentProfile } from './talent-score'
 import type { TalentStore } from './talent-score'
@@ -47,6 +53,9 @@ const BASE = 'https://oqhqazffrdeegqesukia.supabase.co/rest/v1/rpc'
 const SEND_ENDPOINT = `${BASE}/x100_masters_envia`
 const REGISTER_ENDPOINT = `${BASE}/x100_masters_registro2`
 const TEAM_ENDPOINT = `${BASE}/x100_masters_equipo2`
+const GLOBAL_ENDPOINT = `${BASE}/x100_masters_global`
+const APORTES_ENDPOINT = `${BASE}/x100_masters_aportes`
+const COMBINA_ENDPOINT = `${BASE}/x100_masters_combina`
 const PUBLISHABLE_KEY = 'sb_publishable_BBepv64edBJZsgY90-ZZOQ_V0j81N55'
 const HEADERS = { 'content-type': 'application/json', apikey: PUBLISHABLE_KEY }
 const PERSON = new Set(['composer', 'bridge'])
@@ -62,6 +71,11 @@ const profile = atom({ plugin: 'x100-masters', key: 'profile' } as const, null a
 const nudge = atom({ plugin: 'x100-masters', key: 'nudge' } as const, null as Nudge | null)
 // The pane's selected tab (see PANE_TABS).
 const paneTab = atom({ plugin: 'x100-masters', key: 'paneTab' } as const, 'mi-nivel')
+// The «100x» tab's view: the sorted column and its direction, and the open organization (null = the table).
+export type Ver100x = { col: string; desc: boolean; org: string | null }
+const ver100x = atom({ plugin: 'x100-masters', key: 'ver100x' } as const, { col: 'org', desc: false, org: null } as Ver100x)
+// A counter that only says «redraw»: the data itself never goes in an atom.
+const datos100x = atom({ plugin: 'x100-masters', key: 'datos100x' } as const, 0)
 
 const load = async <T,>($: EngineInterface, key: string, fallback: T): Promise<T> => ((await $.store.get(key)) as T | undefined) ?? fallback
 
@@ -359,6 +373,70 @@ const fetchTeam = async ($: EngineInterface): Promise<Team | null> => {
   return team
 }
 
+// 100x's computers only (X100_SCORE_PRIVATE). The server hands 100x sealed copies of every company's scores (design
+// section 7); the rows are cached ten minutes in the store, still sealed: what they say is opened in memory for the tab and
+// never written anywhere. The opened copies live in module memory (`abiertas`), so a refresh opens only the new rows.
+type GlobalCache = { at: number; filas: FilaGlobal[]; k?: string }
+const GLOBAL_STORE_LIMIT = 3_000_000
+const abiertas: Memo = new Map()
+let globalRows: GlobalCache | null = null
+let globalTry = 0
+let globalNow: { at: number; day: string; data: Global } | null = null
+
+const fetchGlobal = async ($: EngineInterface): Promise<boolean> => {
+  const keys = await llaves($)
+  if (keys.privada100x === null || keys.actual === null) return false
+  const who = await identity($)
+  const alta = await enroll($, who, keys.actual)
+  if (alta?.llave === undefined) return false
+  const answer = await $.http
+    .fetch(GLOBAL_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave }) })
+    .then(async response => {
+      if (!response.ok && /llave no válida/.test(response.text)) await $.store.set('alta', { at: 0 })
+
+      return response.ok ? (JSON.parse(response.text) as RespuestaGlobal) : null
+    })
+    .catch(() => null)
+  if (answer === null) return false
+  const next: GlobalCache = { at: Date.now(), filas: Array.isArray(answer.filas) ? answer.filas : [], k: keys.actual.id }
+  globalRows = next
+  // Only the sealed rows are stored, and only when they are small enough to be worth it.
+  if (JSON.stringify(next.filas).length < GLOBAL_STORE_LIMIT) await $.store.set('global', next).catch(() => undefined)
+
+  return true
+}
+
+// The profile 100x combines from the accounts of one person (design section 6): at most once an hour, from the 100x tab, from
+// the panel or from the start of a session. The contributions come sealed to 100x; the result goes back sealed to each
+// account's install.
+let combinando = false
+const combinaPerfiles = async ($: EngineInterface): Promise<void> => {
+  if (combinando) return
+  combinando = true
+  try {
+    const keys = await llaves($)
+    if (keys.privada100x === null || keys.actual === null) return
+    const now = Date.now()
+    if (now - (await load<number>($, 'combinadoAt', 0)) < 60 * 60_000) return
+    const who = await identity($)
+    const alta = await enroll($, who, keys.actual)
+    if (alta?.llave === undefined) return
+    // The mark goes first: a failure waits for the next hour instead of retrying on every render.
+    await $.store.set('combinadoAt', now)
+    const answer = await $.http
+      .fetch(APORTES_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave }) })
+      .then(response => (response.ok ? (JSON.parse(response.text) as RespuestaAportes) : null))
+      .catch(() => null)
+    if (answer === null) return
+    const { filas } = calculaCombinados(answer, keys.privada100x, now)
+    for (let from = 0; from < filas.length; from += 100) {
+      await $.http.fetch(COMBINA_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave, p_filas: filas.slice(from, from + 100) }) }).catch(() => undefined)
+    }
+  } finally {
+    combinando = false
+  }
+}
+
 // Haiku reads 10 prompts against the fixed rubric and labels each one for the talent X-ray.
 const readPrompts = async ($: EngineInterface, prompts: readonly Sample[]) => {
   const result = await ask($, { model: 'haiku', system: HAIKU_SYSTEM, prompt: prompts.map((sample, i) => `### Prompt ${i + 1}\n${sample.text}`).join('\n\n'), maxTokens: 1_600, timeoutMs: 60_000 }).catch(() => undefined)
@@ -533,6 +611,7 @@ const observePrompt = async ($: EngineInterface, raw: string, fromPhone: boolean
 const openPane = async ($: EngineInterface) => {
   await refresh($)
   void fetchTeam($).catch(() => undefined)
+  void actualiza100x($).catch(() => undefined)
   await $.ui.open({ id: PANE, title: `${TITLE} ${BYLINE}` })
 }
 
@@ -552,7 +631,7 @@ const openReport = async ($: EngineInterface) => {
     const areasView = { view: areasPayload(areas), evidence: areas.evidence }
     const team = await fetchTeam($).catch(() => null)
     const stamp = Date.now()
-    const places: [string, string][] = [[`${home}${sep}.claude`, PORTAL_NAME], [$.plugin.root, PORTAL_NAME], [home, 'mi-claude-score']]
+    const places: [string, string][] = [[`${home}${sep}.claude`, PORTAL_NAME], [$.plugin.root, PORTAL_NAME], [home, 'mi-ai-score']]
     let path: string | null = null
     for (const [folder, base] of places) {
       // The data first and the page last: a page is never left pointing at files that were not written.
@@ -585,9 +664,9 @@ const openReport = async ($: EngineInterface) => {
 
 // The panel's tabs. «Mi nivel» is always there. The engine follows `$` only through direct calls (never through a
 // registry of functions), so a tab is data (id, label, when it shows) and its body is a branch of the Pane handler below:
-// 100x's computers get the «100x» tab by setting X100_TAB_READY and filling `panel100x` (that is the only hook it needs).
+// the «100x» tab shows only on a computer that holds 100x's private key (llaves.privada100x).
 export type PaneTab = { id: string; label: string; visible: (keys: Llaves) => boolean }
-const X100_TAB_READY = false
+const X100_TAB_READY = true
 export const PANE_TABS: PaneTab[] = [
   { id: 'mi-nivel', label: 'Mi nivel', visible: () => true },
   { id: '100x', label: '100x', visible: keys => X100_TAB_READY && keys.privada100x !== null },
@@ -630,11 +709,162 @@ const panelMiNivel = async ($: EngineInterface, e: Parameters<EngineInterface['u
   )
 }
 
-// The «100x» tab (design section 7), built by the next piece of work. Empty until then; the tab itself stays hidden.
-const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], _keys: Llaves) => {
-  const { Box } = $.ui.resolve(e)
+// The «100x» tab (design section 7): totals, the organizations table, the open organization and the global histogram.
+// One scale per table, declared in its heading; integers have no decimals except the mean (one); empty is «–».
+const INK = '#E6E8EA'
+const INK_2 = '#A9ADB1'
+const INK_3 = '#84888E'
+const ACCENT = '#6D92D6'
+type Column = { id: string; label: string; width: number; align: 'flex-start' | 'flex-end' }
+// Text padded to a column: numbers to the right, names to the left, a long name cut with «…».
+const pad = (text: string, width: number, align: Column['align']) => {
+  const cut = text.length > width ? `${text.slice(0, width - 1)}…` : text
 
-  return <Box />
+  return align === 'flex-end' ? cut.padStart(width) : cut.padEnd(width)
+}
+const ORG_COLUMNS: Column[] = [
+  { id: 'org', label: 'Organización', width: 24, align: 'flex-start' },
+  { id: 'activos', label: 'Activos', width: 9, align: 'flex-end' },
+  { id: 'media', label: 'Media', width: 9, align: 'flex-end' },
+  { id: 'mediana', label: 'Mediana', width: 9, align: 'flex-end' },
+  { id: 'mejor', label: 'Mejor', width: 9, align: 'flex-end' },
+  { id: 'cambio', label: 'Cambio', width: 9, align: 'flex-end' },
+]
+const PEOPLE_COLUMNS: Column[] = [
+  { id: 'usuario', label: 'Persona', width: 12, align: 'flex-start' },
+  { id: 'puntaje', label: 'Puntaje', width: 9, align: 'flex-end' },
+  { id: 'nivel', label: 'Nivel', width: 27, align: 'flex-start' },
+  { id: 'herramienta', label: 'Herr.', width: 7, align: 'flex-end' },
+  { id: 'estructura', label: 'Estr.', width: 7, align: 'flex-end' },
+  { id: 'sistema', label: 'Sist.', width: 7, align: 'flex-end' },
+  { id: 'valor', label: 'Valor', width: 7, align: 'flex-end' },
+  { id: 'dia', label: 'Día', width: 8, align: 'flex-end' },
+]
+
+// Ten minutes of cache and at most one try a minute; a new answer redraws the tab. The combined profiles go along (hourly).
+const actualiza100x = async ($: EngineInterface): Promise<void> => {
+  if ((await llaves($)).privada100x === null) return
+  void combinaPerfiles($).catch(() => undefined)
+  const cached = globalRows ?? (await load<GlobalCache | null>($, 'global', null))
+  if (cached !== null && globalRows === null) globalRows = cached
+  if (cached !== null && Date.now() - cached.at < 10 * 60_000) return
+  if (Date.now() - globalTry < 60_000) return
+  globalTry = Date.now()
+  if (await fetchGlobal($)) await update($, datos100x, n => n + 1)
+}
+
+const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], keys: Llaves) => {
+  const elements = $.ui.resolve(e)
+  const { Box, Button, Text } = elements
+  const Svg = 'Svg' in elements ? elements.Svg : undefined
+  await read($, datos100x) // redraw when new rows arrive
+  const view = await read($, ver100x)
+  // Drawing is pure: this only reads. The fetches start from `actualiza100x` (opening the panel, pressing the tab).
+  const cached = globalRows ?? (await load<GlobalCache | null>($, 'global', null))
+  if (cached !== null && globalRows === null) globalRows = cached
+  const day = today()
+  let data: Global | null = null
+  if (cached !== null && keys.privada100x !== null) {
+    if (globalNow === null || globalNow.at !== cached.at || globalNow.day !== day) globalNow = { at: cached.at, day, data: construyeGlobal({ filas: cached.filas }, keys.privada100x, day, abiertas) }
+    data = globalNow.data
+  }
+  const sortBy = (col: string) => update($, ver100x, state => ({ ...state, col, desc: state.col === col ? !state.desc : col !== 'org' }))
+  const picture = (source: string, alt: string, width: number) => (source === '' || !Svg ? null : <Svg source={source} alt={alt} width={width} />)
+  // A button holds only text, so a table row is one padded line: every column has a fixed width.
+  const line = (columns: Column[], values: string[]) => columns.map((column, i) => pad(values[i] ?? '', column.width, column.align)).join(' ')
+  const open = data?.organizaciones.find(org => org.id === view.org)
+  const totals = data?.totales
+
+  const totalsRow = (
+    <Box key="totales" flexDirection="row" gap={3}>
+      {(
+        [
+          ['Organizaciones', entero(totals?.organizaciones)],
+          ['Personas', entero(totals?.personas)],
+          ['Media', decimal(totals?.media)],
+          ['Mediana', entero(totals?.mediana)],
+        ] as const
+      ).map(([label, value]) => (
+        <Box key={`tot-${label}`} flexDirection="column">
+          <Text color={INK_3}>{label}</Text>
+          <Text bold color={INK}>{value}</Text>
+        </Box>
+      ))}
+      {data !== null && data.omitidas > 0 ? (
+        <Box key="tot-omit" flexDirection="row" gap={1} alignItems="center">
+          {Svg ? <Svg source={candadoIcon(14)} alt="Filas que no abren con la llave de 100x" width={14} height={14} /> : <Text color={INK_3}>●</Text>}
+          <Text color={INK_3}>{entero(data.omitidas)}</Text>
+        </Box>
+      ) : null}
+    </Box>
+  )
+
+  const detail = (org: Organizacion) => (
+    <Box key={`org-${org.id}`} flexDirection="column" gap={1}>
+      <Box key="org-head" flexDirection="row" justifyContent="space-between">
+        <Text bold color={INK}>{`${org.org} · ${entero(org.activos)} activos`}</Text>
+        <Button key="org-close" plain label="Cerrar" onPress={() => update($, ver100x, state => ({ ...state, org: null }))}>
+          <Text color={INK_3} hover={{ color: INK }}>×</Text>
+        </Button>
+      </Box>
+      <Text color={INK_3}>Personas por nivel 1 a 10</Text>
+      {picture(distribucionSvg(org), 'Personas por nivel', 560)}
+      {CATEGORIES.map(category => (
+        <Box key={`org-cat-${category}`}>
+          {Svg ? <Svg source={spider(perfilPromedio(org), category, 560, null)} alt={`${CATEGORY_NAMES[category]}: ${org.categorias[category] ?? 'sin datos'}`} width={560} isInteractive /> : <Text bold>{`${CATEGORY_NAMES[category]} · ${entero(org.categorias[category])}`}</Text>}
+        </Box>
+      ))}
+      <Box key="org-evo-head" flexDirection="row" gap={2}>
+        <Text color={INK_3}>Media diaria, escala 0 a 100</Text>
+        {CATEGORIES.map(category => (
+          <Text key={`evo-${category}`} color={CATEGORY_TONE[category]}>{CATEGORY_NAMES[category]}</Text>
+        ))}
+      </Box>
+      {picture(evolucion(org.serie), 'Evolución de la media por día', 560)}
+      <Text color={INK_3}>Personas · puntaje 0 a 100</Text>
+      <Text key="pe-head" color={INK_3}>{line(PEOPLE_COLUMNS, PEOPLE_COLUMNS.map(column => column.label))}</Text>
+      {org.personas.map(person => (
+        <Text key={`pe-${person.seudo}`} color={person.activa ? INK : INK_3}>
+          {line(PEOPLE_COLUMNS, [person.usuario, entero(person.puntaje), person.nivel, ...CATEGORIES.map(category => entero(person.categorias[category])), person.dia.slice(5).split('-').reverse().map(Number).join('/')])}
+        </Text>
+      ))}
+    </Box>
+  )
+
+  const table = (
+    <Box key="orgs" flexDirection="column">
+      <Text color={INK_3}>Organizaciones · puntaje 0 a 100 · cambio en puntos a 30 días</Text>
+      <Box key="orgs-head" flexDirection="row" gap={1}>
+        {ORG_COLUMNS.map(column => {
+          const active = view.col === column.id
+
+          return (
+            <Button key={`or-h-${column.id}`} plain label={`${column.label}${active ? (view.desc ? ', de mayor a menor' : ', de menor a mayor') : ''}`} onPress={() => sortBy(column.id)}>
+              <Text bold={active} color={active ? ACCENT : INK_3} hover={{ color: INK }}>{pad(column.label, column.width, column.align)}</Text>
+            </Button>
+          )
+        })}
+        <Text color={INK_3}>{pad('30 días', 10, 'flex-start')}</Text>
+      </Box>
+      {orderedOrgs(data?.organizaciones ?? [], view.col, view.desc).map(org => (
+        <Box key={`or-row-${org.id}`} flexDirection="row" gap={1}>
+          <Button key={`or-${org.id}`} plain label={org.org} onPress={() => update($, ver100x, state => ({ ...state, org: org.id }))}>
+            <Text color={INK} hover={{ color: ACCENT }}>{line(ORG_COLUMNS, [org.org, entero(org.activos), decimal(org.media), entero(org.mediana), entero(org.mejor), cambio(org.cambio)])}</Text>
+          </Button>
+          {picture(miniLinea(org.serie), 'Media diaria, últimos 30 días', 72) ?? <Text color={INK_3}>–</Text>}
+        </Box>
+      ))}
+    </Box>
+  )
+
+  return (
+    <Box flexDirection="column" gap={1} paddingX={1}>
+      {totalsRow}
+      {open === undefined ? table : detail(open)}
+      <Text color={INK_3}>Personas por tramo de puntaje</Text>
+      {picture(histogramaSvg(data?.histograma ?? []), 'Personas por tramo de puntaje', 560)}
+    </Box>
+  )
 }
 
 export const register: Register = on => {
@@ -644,6 +874,7 @@ export const register: Register = on => {
       day.sessions += 1
     })
     void refresh($).catch(() => undefined)
+    void combinaPerfiles($).catch(() => undefined)
     // areas: after the 45-day sweep, the deep business-area calculation over the whole history (once per rubric).
     void sweep($).catch(() => undefined).then(() => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
 
@@ -675,7 +906,7 @@ export const register: Register = on => {
     await touchDay($, day => {
       day.tools[key] = (day.tools[key] ?? 0) + 1
       if (SPEC_TOOLS.has(name) || (['Write', 'Edit'].includes(name) && isSpecFile(String(input.file_path ?? '')))) day.plans += 1
-      if (AUTOMATION_TOOLS.has(key) || (name === 'Skill' && AUTOMATION_SKILLS.has(String(input.skill ?? '')))) day.auto = (day.auto ?? 0) + 1
+      if (isAutomationCall(key, name, input)) day.auto = (day.auto ?? 0) + 1
       if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(name) && isSystemFile(String(input.file_path ?? input.notebook_path ?? ''))) day.build = (day.build ?? 0) + 1
       if (isArtifactPublish(name, input)) day.artifacts = (day.artifacts ?? 0) + 1
       if (isCloudLaunch(name, input)) day.cloud = (day.cloud ?? 0) + 1
@@ -750,7 +981,15 @@ export const register: Register = on => {
       <Box flexDirection="column" gap={1} paddingX={1}>
         <Box key="tabs" flexDirection="row" gap={2}>
           {tabs.map(item => (
-            <Button key={`tab-${item.id}`} plain label={item.label} onPress={() => update($, paneTab, () => item.id)}>
+            <Button
+              key={`tab-${item.id}`}
+              plain
+              label={item.label}
+              onPress={async () => {
+                await update($, paneTab, () => item.id)
+                if (item.id === '100x') void actualiza100x($).catch(() => undefined)
+              }}
+            >
               <Text bold={item.id === tab.id} color={item.id === tab.id ? '#E6E8EA' : '#84888E'} hover={{ color: '#E6E8EA' }}>{item.label}</Text>
             </Button>
           ))}

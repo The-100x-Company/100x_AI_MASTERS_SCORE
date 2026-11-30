@@ -1,0 +1,190 @@
+// The «100x» tab's data (design: docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md, section 7). 100x's own computers get, from
+// `x100_masters_global`, one sealed copy per (company, person, day); here each one is opened with 100x's private key and
+// every figure of the tab is computed. Pure: no `$`, no clock (the caller passes today's day). Nothing opened is kept.
+import type { Category } from '../types'
+import { abreCon } from './cripto'
+import { CATEGORIES, LEVELS, levelName } from './rubric'
+import { aadCopia, HERRAMIENTA } from './sobres'
+
+// A row of `x100_masters_global`: `empresa` is the company's uuid, the person never comes.
+export type FilaGlobal = { empresa: string; herramienta?: string; dia: string; copia_100x: string }
+export type RespuestaGlobal = { filas?: FilaGlobal[] }
+
+// What a copy carries once opened (sobres.ts `Copia`), plus the company's uuid it came under.
+export type CopiaAbierta = { empresa: string; org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string }
+
+// Opened copies are remembered in memory (never in the store) so a refresh opens only the new rows: opening one is a
+// curve multiplication in pure TypeScript.
+export type Memo = Map<string, CopiaAbierta | null>
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+
+const parseCopia = (text: string, empresa: string, dia: string): CopiaAbierta | null => {
+  try {
+    const found: unknown = JSON.parse(text)
+    if (!isObject(found)) return null
+    const puntaje = num(found.puntaje)
+    if (typeof found.seudo !== 'string' || found.seudo === '' || puntaje === null) return null
+    const categorias = Object.fromEntries(CATEGORIES.map(category => [category, num(isObject(found.categorias) ? found.categorias[category] : null)])) as Record<Category, number | null>
+    const niveles: Record<string, number> = {}
+    if (isObject(found.niveles)) for (const [id, level] of Object.entries(found.niveles)) if (num(level) !== null) niveles[id] = level as number
+
+    return { empresa, org: typeof found.org === 'string' ? found.org : '', seudo: found.seudo, puntaje, nivel: typeof found.nivel === 'string' ? found.nivel : levelName(puntaje), categorias, niveles, dia }
+  } catch {
+    return null
+  }
+}
+
+// Opens every row. A row that does not open (another AAD, another key, corrupt, not a copy) is counted and ignored.
+export const abreFilas = (privada: Uint8Array, filas: readonly FilaGlobal[], memo: Memo = new Map()): { copias: CopiaAbierta[]; omitidas: number } => {
+  const copias: CopiaAbierta[] = []
+  let omitidas = 0
+  for (const fila of filas) {
+    const dia = String(fila.dia ?? '').slice(0, 10)
+    const aad = aadCopia(String(fila.empresa ?? ''), fila.herramienta ?? HERRAMIENTA, dia)
+    const key = `${aad}\n${fila.copia_100x}`
+    let copia = memo.get(key)
+    if (copia === undefined) {
+      const text = typeof fila.copia_100x === 'string' ? abreCon(privada, aad, fila.copia_100x) : null
+      copia = text === null ? null : parseCopia(text, String(fila.empresa), dia)
+      memo.set(key, copia)
+    }
+    if (copia === null) omitidas += 1
+    else copias.push(copia)
+  }
+
+  return { copias, omitidas }
+}
+
+const DAY = 86_400_000
+const dayMs = (dia: string) => Date.parse(`${dia}T00:00:00Z`)
+const shift = (dia: string, days: number) => new Date(dayMs(dia) + days * DAY).toISOString().slice(0, 10)
+
+const mean = (list: readonly number[]) => (list.length === 0 ? null : list.reduce((a, b) => a + b, 0) / list.length)
+const median = (list: readonly number[]) => {
+  if (list.length === 0) return null
+  const sorted = [...list].sort((a, b) => a - b)
+  const mid = sorted.length >> 1
+
+  return sorted.length % 2 === 1 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2
+}
+
+export type Persona = { usuario: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; dia: string; activa: boolean }
+export type PuntoDia = { dia: string; media: number; categorias: Record<Category, number | null> }
+export type Organizacion = {
+  id: string
+  org: string
+  // Active = scored in the last 30 days. Mean, median and best are over the active people's latest score.
+  activos: number
+  media: number | null
+  mediana: number | null
+  mejor: number | null
+  // Mean now minus mean 30 days ago, over the people who have both; null with no base.
+  cambio: number | null
+  serie: PuntoDia[]
+  distribucion: { nivel: string; n: number }[]
+  categorias: Record<Category, number | null>
+  // Average level (1 to 5) of each metric over the active people, for the Spiderweb Chart.
+  niveles: Record<string, number>
+  personas: Persona[]
+}
+export type Bin = { desde: number; hasta: number; n: number }
+export type Global = {
+  organizaciones: Organizacion[]
+  totales: { organizaciones: number; personas: number; media: number | null; mediana: number | null }
+  histograma: Bin[]
+  omitidas: number
+}
+
+const emptyCategories = () => Object.fromEntries(CATEGORIES.map(category => [category, null])) as Record<Category, number | null>
+const meanCategories = (rows: readonly { categorias: Record<Category, number | null> }[]) =>
+  Object.fromEntries(
+    CATEGORIES.map(category => {
+      const value = mean(rows.flatMap(row => (row.categorias[category] === null ? [] : [row.categorias[category] as number])))
+      return [category, value === null ? null : Math.round(value)]
+    }),
+  ) as Record<Category, number | null>
+
+// The ten 10-point bins of a 0-100 score (the last one includes 100).
+export const histograma = (scores: readonly number[]): Bin[] => {
+  const bins: Bin[] = Array.from({ length: 10 }, (_, i) => ({ desde: i * 10, hasta: i === 9 ? 100 : i * 10 + 9, n: 0 }))
+  for (const score of scores) (bins[Math.max(0, Math.min(9, Math.floor(score / 10)))] as Bin).n += 1
+
+  return bins
+}
+
+const latestOf = (rows: readonly CopiaAbierta[]) => rows.reduce((best, row) => (row.dia > best.dia ? row : best))
+
+// `hoy`: today's day (YYYY-MM-DD, Mexico time). The window is the 60 days the server hands over; «active» is 30.
+export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omitidas = 0): Global => {
+  const desde30 = shift(hoy, -30)
+  const byCompany = new Map<string, CopiaAbierta[]>()
+  for (const copia of copias) byCompany.set(copia.empresa, [...(byCompany.get(copia.empresa) ?? []), copia])
+  const organizaciones: Organizacion[] = []
+  const latestScores: number[] = []
+  for (const [id, rows] of byCompany) {
+    const byPerson = new Map<string, CopiaAbierta[]>()
+    for (const row of rows) byPerson.set(row.seudo, [...(byPerson.get(row.seudo) ?? []), row])
+    // «Usuario 01…NN»: the people sorted by pseudonym, so the numbering is stable between refreshes.
+    const seudos = [...byPerson.keys()].sort()
+    const width = Math.max(2, String(seudos.length).length)
+    const latest = new Map(seudos.map(seudo => [seudo, latestOf(byPerson.get(seudo) as CopiaAbierta[])]))
+    const personas: Persona[] = seudos.map((seudo, i) => {
+      const row = latest.get(seudo) as CopiaAbierta
+
+      return { usuario: `Usuario ${String(i + 1).padStart(width, '0')}`, seudo, puntaje: row.puntaje, nivel: row.nivel, categorias: row.categorias, dia: row.dia, activa: row.dia > desde30 }
+    })
+    const active = seudos.filter(seudo => (latest.get(seudo) as CopiaAbierta).dia > desde30)
+    const scores = active.map(seudo => (latest.get(seudo) as CopiaAbierta).puntaje)
+    latestScores.push(...scores)
+    // The change: whoever has a score from 30 days ago or before is compared with their own score today.
+    const pairs = active.flatMap(seudo => {
+      const before = (byPerson.get(seudo) as CopiaAbierta[]).filter(row => row.dia <= desde30)
+
+      return before.length === 0 ? [] : [{ before: latestOf(before).puntaje, now: (latest.get(seudo) as CopiaAbierta).puntaje }]
+    })
+    const nowMean = mean(pairs.map(pair => pair.now))
+    const beforeMean = mean(pairs.map(pair => pair.before))
+    const days = [...new Set(rows.filter(row => row.dia > desde30 && row.dia <= hoy).map(row => row.dia))].sort()
+    const serie: PuntoDia[] = days.map(dia => {
+      const of = rows.filter(row => row.dia === dia)
+
+      return { dia, media: Math.round((mean(of.map(row => row.puntaje)) as number) * 10) / 10, categorias: meanCategories(of) }
+    })
+    const levelRows = active.map(seudo => latest.get(seudo) as CopiaAbierta)
+    const ids = new Set(levelRows.flatMap(row => Object.keys(row.niveles)))
+    const niveles: Record<string, number> = {}
+    for (const metric of ids) niveles[metric] = mean(levelRows.flatMap(row => (row.niveles[metric] === undefined ? [] : [row.niveles[metric] as number]))) as number
+    const org = [...rows].sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0)).map(row => row.org).filter(name => name !== '').pop()
+    organizaciones.push({
+      id,
+      org: org ?? id,
+      activos: active.length,
+      media: mean(scores),
+      mediana: median(scores),
+      mejor: scores.length === 0 ? null : Math.max(...scores),
+      cambio: nowMean === null || beforeMean === null ? null : nowMean - beforeMean,
+      serie,
+      distribucion: LEVELS.map(nivel => ({ nivel, n: levelRows.filter(row => levelName(row.puntaje) === nivel).length })),
+      categorias: active.length === 0 ? emptyCategories() : meanCategories(levelRows),
+      niveles,
+      personas,
+    })
+  }
+  organizaciones.sort((a, b) => (a.org < b.org ? -1 : a.org > b.org ? 1 : 0))
+
+  return {
+    organizaciones,
+    totales: { organizaciones: organizaciones.length, personas: latestScores.length, media: mean(latestScores), mediana: median(latestScores) },
+    histograma: histograma(latestScores),
+    omitidas,
+  }
+}
+
+// One call: the rows of the server, 100x's private key and today's day → everything the tab draws.
+export const construyeGlobal = (respuesta: RespuestaGlobal, privada: Uint8Array, hoy: string, memo?: Memo): Global => {
+  const { copias, omitidas } = abreFilas(privada, Array.isArray(respuesta.filas) ? respuesta.filas : [], memo)
+
+  return calculaGlobal(copias, hoy, omitidas)
+}

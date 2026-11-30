@@ -60,8 +60,10 @@ semillaDe(llave: Llave): Uint8Array                // kEph
 b64u(bytes): string / deB64u(texto): Uint8Array
 ```
 
-`aad` liga el sobre a su fila: `"<empresa>|<persona>|<herramienta>|<dia>|<campo>"`. `semilla` es `kEph` en el mod
-de empresa y la llave privada de 100x cuando 100x sella un combinado.
+`aad` liga el sobre a su fila: `"<empresa>|<persona>|<herramienta>|<dia>|<campo>"` para `cifrado`, `admin` y `aporte`
+(`aportes` devuelve las cuatro piezas). Dos excepciones, porque 100x no recibe la persona en `global`: `copia` →
+`"<empresa>|<herramienta>|<dia>|copia"`; y `combinado` → `"<empresa>|<persona>|combinado"`.
+`semilla` es `kEph` en el mod de empresa y la llave privada de 100x cuando 100x sella un combinado.
 Pruebas: vectores oficiales de XChaCha20-Poly1305 (draft-irtf-cfrg-xchacha), X25519 (RFC 7748), HKDF (RFC 5869),
 HMAC (RFC 4231); ida y vuelta; AAD distinto falla; llave anterior abre; determinismo.
 
@@ -100,11 +102,11 @@ Funciones públicas nuevas (las de 0.6.x no se tocan):
   `admin` = rol declarado en (owner, primary_owner, admin) o tabla `admins`. `cifrado_admin` solo va si `admin`.
   `combinado` = el `cifrado` del renglón de `combinados` de quien llama, o null.
 - `x100_masters_global(p_llave)` → solo si la empresa de la llave es `interna`:
-  `{ filas: [{ empresa, herramienta, dia, copia_100x }] }` de los últimos 60 días, todas las empresas.
+  `{ filas: [{ empresa, herramienta, dia, copia_100x }] }` (`empresa` = uuid) de los últimos 60 días, todas las empresas.
   Nunca devuelve `persona`.
 - `x100_masters_aportes(p_llave)` → solo `interna`: por cada perfil con 2+ personas, sus `aporte_100x`
   (≤ 45 días) y las `clave_publica` de sus instalaciones:
-  `{ perfiles: [{ perfil, cuentas: [{ empresa, persona, clave_publica, aportes: [{ dia, aporte_100x }] }] }] }`.
+  `{ perfiles: [{ perfil, cuentas: [{ empresa, persona, clave_publica, aportes: [{ dia, herramienta, aporte_100x }] }] }] }`.
 - `x100_masters_combina(p_llave, p_filas jsonb)` → solo `interna`: upsert en `combinados` de
   `[{ empresa, persona, cifrado }]`.
 

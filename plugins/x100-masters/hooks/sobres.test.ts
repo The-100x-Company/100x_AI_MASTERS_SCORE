@@ -2,11 +2,13 @@ import { expect, test } from 'claude-code/testing'
 import { abre, abreCon, b64u, parDeInstalacion, parseLlave, publicaDe, seudonimo, sellaPara } from './cripto'
 import type { Llave } from './cripto'
 import { llavesDe } from './llaves'
-import { aadCombinado, aadDe, abreCombinado, armaSobre, armaSobrePasado, clavePublica } from './sobres'
+import { aadCombinado, aadCopia, aadDe, abreCombinado, armaSobre, armaSobrePasado, clavePublica } from './sobres'
 import type { Contexto, Entrada } from './sobres'
 import { isCloudLaunch } from './backfill'
 import { ALL_METRICS, CATEGORIES } from './rubric'
-import { buildProfile, emptyDay, isUnmeasured, toPercent } from './score'
+import { buildProfile, emptyDay, isAutomationCall, isUnmeasured, toPercent } from './score'
+import { PORTAL_NAME, portalFiles } from './visuals'
+import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 import type { Usage } from './score'
 
 // Keys made for the test: the company key, 100x's pair and a spare. No real key is in the repo.
@@ -68,7 +70,7 @@ test('today\'s envelope: every field opens only with its own AAD, and the server
 
 test('100x\'s copy opens with 100x\'s private key and carries no name, summary, advice or spend', () => {
   const sobre = armaSobre(ctx(false), DIA, '2026-11-29T18:00:00Z', entrada())
-  const aad = aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'copia')
+  const aad = aadCopia(EMPRESA, 'claude-code', DIA)
   const text = abreCon(X100_PRIVATE, aad, sobre.copia_100x) ?? ''
   const copia = JSON.parse(text)
   expect(Object.keys(copia).sort()).toEqual(['categorias', 'dia', 'niveles', 'nivel', 'org', 'puntaje', 'seudo'].sort())
@@ -106,7 +108,7 @@ test('a past day carries the name and the score, and the copy the score, nothing
   expect(sobre.cifrado_admin).toBeUndefined()
   expect(sobre.aporte_100x).toBeUndefined()
   expect(JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', '2026-11-20', 'cifrado'), sobre.cifrado) ?? 'null')).toEqual({ nombre: NOMBRE, puntaje: 55 })
-  expect(JSON.parse(abreCon(X100_PRIVATE, aadDe(EMPRESA, PERSONA, 'claude-code', '2026-11-20', 'copia'), sobre.copia_100x) ?? 'null')).toEqual({ org: 'Acme SA', seudo: seudonimo(K, PERSONA), puntaje: 55, dia: '2026-11-20' })
+  expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', '2026-11-20'), sobre.copia_100x) ?? 'null')).toEqual({ org: 'Acme SA', seudo: seudonimo(K, PERSONA), puntaje: 55, dia: '2026-11-20' })
 })
 
 test('the combined profile sealed by 100x to the install opens there and nowhere else, and rides in the next envelope', () => {
@@ -174,4 +176,31 @@ test('a phone or cloud metric with no measurable day is «sin medir»: null, out
   expect(typeof measured.metrics.find(metric => metric.id === 'movil')?.level).toBe('number')
   expect(typeof measured.metrics.find(metric => metric.id === 'nube')?.level).toBe('number')
   expect(CATEGORIES.length).toBe(4)
+})
+
+test('RemoteTrigger counts as automation only when it launches something; the other automation tools and skills stay', () => {
+  const call = (name: string, input: Record<string, unknown>) => isAutomationCall(name.startsWith('mcp__') ? `mcp:${name.split('__')[1]}` : name, name, input)
+  expect(call('RemoteTrigger', { action: 'list' })).toBe(false)
+  expect(call('RemoteTrigger', { action: 'get', trigger_id: 't' })).toBe(false)
+  expect(call('RemoteTrigger', { action: 'create' })).toBe(true)
+  expect(call('RemoteTrigger', { action: 'run' })).toBe(true)
+  expect(call('CronCreate', {})).toBe(true)
+  expect(call('mcp__scheduled-tasks__create_scheduled_task', {})).toBe(true)
+  expect(call('Skill', { skill: 'loop' })).toBe(true)
+  expect(call('Skill', { skill: 'frontend-design' })).toBe(false)
+  expect(call('Read', {})).toBe(false)
+})
+
+test('the portal is called tu-ai-score, and the ranking title carries a lock counter only when rows did not open', () => {
+  expect(PORTAL_NAME).toBe('tu-ai-score')
+  const team = syntheticTeam(6, true)
+  const page = (t: typeof team) => portalFiles(syntheticProfile(team), t, syntheticTalent())
+  expect(page(team)[0]?.name).toBe('tu-ai-score.html')
+  const label = 'Filas que no abren con la llave de este equipo'
+  const html = (t: typeof team) => page(t)[0]?.content ?? ''
+  expect(html(team)).not.toContain(label)
+  expect(html({ ...team, omitidas: 0 })).not.toContain(label)
+  const marked = html({ ...team, omitidas: 7 })
+  expect(marked).toContain(`aria-label="${label}"`)
+  expect(marked).toMatch(/<h2>[^<]*<span class="omit"[^>]*><svg[^>]*class="lock"[\s\S]*?<b>7<\/b><\/span><\/h2>/)
 })

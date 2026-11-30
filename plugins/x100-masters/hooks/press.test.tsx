@@ -37,7 +37,7 @@ test('a refused write falls back to the next folder and a refused open says wher
   on('store.set', () => ({ value: undefined }))
   on('fs.read', () => ({ deny: 'no file' }))
   on('fs.write', (_$, e) => {
-    if (/[\\/]\.claude[\\/]tu-claude-score\.html$/.test(e.path)) return { deny: 'protected' }
+    if (/[\\/]\.claude[\\/]tu-ai-score\.html$/.test(e.path)) return { deny: 'protected' }
     seen.push(e.path)
 
     return { value: undefined }

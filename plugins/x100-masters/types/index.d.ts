@@ -66,4 +66,4 @@ export type Team = {
 // The band's nudge: a celebration or one thing to try.
 // tip: a piece of advice (shown as «Tip: …»); otherwise a celebration with its icon.
 export type BandNudge = { icon: string; text: string; tip?: boolean }
-declare module 'claude-code' { interface PluginState { 'x100-masters': { profile: MastersProfile | null; nudge: BandNudge | null; paneTab: string } } }
+declare module 'claude-code' { interface PluginState { 'x100-masters': { profile: MastersProfile | null; nudge: BandNudge | null; paneTab: string; ver100x: { col: string; desc: boolean; org: string | null }; datos100x: number } } }

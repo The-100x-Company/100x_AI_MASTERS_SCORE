@@ -8,7 +8,7 @@ import { BASELINE } from './baseline'
 import { GUIDE, MEASURE_THEM } from './guide'
 import type { Category, MastersProfile, MetricResult, Team, TeamPerson } from '../types'
 import { ARCHETYPES } from './talent'
-import { ARCHETYPE_COLOR, archetypeIcon, variasCuentasIcon } from './icons'
+import { ARCHETYPE_COLOR, archetypeIcon, candadoIcon, variasCuentasIcon } from './icons'
 import type { TalentProfile } from './talent-score'
 // areas: business-area bars and the team's consolidated view (hooks/areas-view.ts); the filter registers from register.tsx.
 import { areasAssets, areasPortalFilter, areasSection, areasTeamSection, clip, tipList } from './areas-view'
@@ -1351,7 +1351,7 @@ const PORTAL_JS = String.raw`(() => {
 // Two tabs: «Mi nivel» and the company's ranking. A personal install (no company, or the team does not answer) has
 // no tabs: only the content of «Mi nivel».
 export type PortalFile = { name: string; content: string }
-export const PORTAL_NAME = 'tu-claude-score'
+export const PORTAL_NAME = 'tu-ai-score'
 
 export const portalFiles = (profile: MastersProfile, team: Team | null = null, talent: TalentProfile | null = null, base = PORTAL_NAME, stamp = Date.now(), areas: { view: AreasPayload | null; evidence: Record<string, string[]> } | null = null): PortalFile[] => {
   // 0.6.2: business areas sent before rubric r3 meant something else (Ocupación and Expertise were one formula);
@@ -1360,6 +1360,9 @@ export const portalFiles = (profile: MastersProfile, team: Team | null = null, t
   const real = profile.potential
   const company = team !== null
   const rankName = team?.ranking ?? 'Ranking'
+  // Rows that did not open with this computer's key: a discreet counter beside the title, only when there are some.
+  const omitted = Math.max(0, Math.floor(Number(team?.omitidas ?? 0)))
+  const omitMark = omitted > 0 ? `<span class="omit" role="img" data-tip="Filas que no abren con la llave de este equipo" aria-label="Filas que no abren con la llave de este equipo">${candadoIcon(14)}<b>${omitted}</b></span>` : ''
   const people = team?.personas ?? []
   const room = FILE_BUDGET - 200
   const peopleFiles = pack(people.map(person => JSON.stringify(slim(person, team?.admin === true))), room).map((group, i) => ({ name: `${base}.e${i}.js`, content: `window.__x100e=(window.__x100e||[]).concat([${group.join(',')}])\n` }))
@@ -1525,6 +1528,7 @@ a.pp:hover .pp-n{color:var(--accent)}
 .g-list .gl-h{display:flex;align-items:center;gap:14px;margin:16px 0 10px;color:var(--ink2);font-size:14px}.gl-b{display:flex;flex-wrap:wrap;gap:8px}.g-list .chip b{font-weight:400;color:var(--ink3);margin-left:4px}
 .g-bin{cursor:pointer}.g-bin:hover{fill:rgba(109,146,214,.07)}
 .more-b .cue-ic{animation:bob 1.6s ease-in-out infinite}.more-b .cue-ic path:nth-child(2){animation:blink 1.6s ease-in-out infinite}.more-b.less svg{animation:none}
+.omit{display:inline-flex;align-items:center;gap:5px;margin-left:12px;vertical-align:middle;color:var(--ink3);font:12px ${MONO}}.omit b{font-weight:400}.omit .lock{width:14px;height:14px}
 .multi-w{display:inline-flex;margin-left:7px;vertical-align:middle;opacity:.85}.multi-w .multi{width:16px;height:16px}
 .prem{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--warm);opacity:.8;margin-right:7px;vertical-align:middle}
 .fx{display:inline-flex;align-items:center}.fx-host{display:contents}select.on{border-color:var(--accent)}
@@ -1583,7 +1587,7 @@ ${areasSection(areas?.view ?? null, areas?.evidence ?? {}) /* areas: end of «Mi
 </div>
 ${company ? `<section id="pane-rank" class="rank" hidden>
 <div id="rank-main">
-<h2>${esc(rankName)}</h2>
+<h2>${esc(rankName)}${omitMark}</h2>
 <div class="fbar" id="fbar">
 <span class="fx"><select id="f-measure" aria-label="Medir por"></select><i class="info" id="f-info" tabindex="0">i<em></em></i></span>
 <span class="fx"><span class="seg-sw" id="f-seg" role="group" aria-label="Desempeño"><button data-s="all" class="on">Todos</button><button data-s="top">Top</button><button data-s="mid">Mid</button><button data-s="low">Low</button></span>${bubble('Sobre el nivel real\nTop: desde 57,5 · Low: menos de 30 · Mid: el resto\nCortes fijos: no cambian con la medida ni con el equipo')}</span>

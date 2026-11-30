@@ -54,6 +54,8 @@ export type Contexto = { llave: Llave; empresaId: string; empresa: string; perso
 // The envelope is bound to its row: a sealed field moved to another row, person, day or field does not open.
 export const aadDe = (empresaId: string, persona: string, herramienta: string, dia: string, campo: string) => `${empresaId}|${persona}|${herramienta}|${dia}|${campo}`
 export const aadCombinado = (empresaId: string, persona: string) => `${empresaId}|${persona}|combinado`
+// 100x's copy is bound to what `x100_masters_global` hands back: company, tool and day, never the person.
+export const aadCopia = (empresaId: string, herramienta: string, dia: string) => `${empresaId}|${herramienta}|${dia}|copia`
 
 export type Entrada = {
   nombre: string
@@ -108,7 +110,7 @@ export const armaSobre = (ctx: Contexto, dia: string, enviado: string, entrada: 
     enviado,
     cifrado: sella(ctx.llave, aad('cifrado'), JSON.stringify(cifrado)),
     cifrado_admin: sella(ctx.llave, aad('admin'), JSON.stringify(admin)),
-    copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aad('copia'), JSON.stringify(copia)),
+    copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aadCopia(ctx.empresaId, HERRAMIENTA, dia), JSON.stringify(copia)),
   }
   if (ctx.perfil && entrada.aporte !== null) {
     const aporte: Aporte = { persona: ctx.persona, uso: entrada.aporte.uso, texto: entrada.aporte.texto, dayText: entrada.aporte.dayText }
@@ -130,7 +132,7 @@ export const armaSobrePasado = (ctx: Contexto, dia: string, enviado: string, nom
     llave_id: ctx.llave.id,
     enviado,
     cifrado: sella(ctx.llave, aad('cifrado'), JSON.stringify({ nombre, puntaje })),
-    copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aad('copia'), JSON.stringify({ org: ctx.empresa, seudo: seudonimo(ctx.llave, ctx.persona), puntaje, dia })),
+    copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aadCopia(ctx.empresaId, HERRAMIENTA, dia), JSON.stringify({ org: ctx.empresa, seudo: seudonimo(ctx.llave, ctx.persona), puntaje, dia })),
   }
 }
 

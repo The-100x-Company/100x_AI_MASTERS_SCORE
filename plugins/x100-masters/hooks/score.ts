@@ -57,6 +57,10 @@ export const isMemoryWrite = (name: string, input: Record<string, unknown>) => M
 // Tools that keep work running on its own: loops, schedules, monitors and triggers.
 export const AUTOMATION_TOOLS = new Set(['CronCreate', 'ScheduleWakeup', 'Monitor', 'RemoteTrigger', 'mcp:scheduled-tasks'])
 export const AUTOMATION_SKILLS = new Set(['loop', 'schedule'])
+// A tool call that sets something running on its own. `key` is the counter key (mcp__x__y → mcp:x). Listing or reading a
+// remote trigger launches nothing.
+export const isAutomationCall = (key: string, name: string, input: Record<string, unknown>) =>
+  (AUTOMATION_TOOLS.has(key) && !(name === 'RemoteTrigger' && (input.action === 'list' || input.action === 'get'))) || (name === 'Skill' && AUTOMATION_SKILLS.has(String(input.skill ?? '')))
 
 const PLAN = /\b(dame|arma|haz|escribe|prop[oó]n|pres[eé]ntame|prep[aá]rame)\s+(primero\s+)?(un|el|tu)\s+plan\b|\bantes de (hacer|ejecutar|construir|empezar|tocar|cambiar)\b|\bno (hagas|escribas|cambies|toques) nada\b|\bespera mi (ok|visto bueno|aprobaci[oó]n)\b|\bspec\b|\bespecificaci[oó]n\b|\bentrev[ií]stame\b|\bhazme (las |unas )?preguntas\b|\best[aá] (listo|terminado) cuando\b|^\s*\/(plan|goal)\b/i
 

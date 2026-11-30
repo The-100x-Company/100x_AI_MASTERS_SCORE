@@ -126,3 +126,14 @@ export const variasCuentasIcon = (size: number, color = '#A9ADB1'): string => {
     `<path d="M7 7.5l3.9 2.25v4.5L7 16.5l-3.9-2.25v-4.5z"/><path d="M17 7.5l3.9 2.25v4.5L17 16.5l-3.9-2.25v-4.5z"/><path d="M10.9 12h2.2"/></svg>`
   )
 }
+
+// 0.7.0: a closed padlock with no text. Beside the ranking's title it counts the rows that do not open with this computer's
+// company key (the caller gives the `aria-label`). Static and matte, like «Varias cuentas».
+export const candadoIcon = (size: number, color = '#84888E'): string => {
+  const s = Number(size)
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" class="lock" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${color}" ` +
+    `stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+    `<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`
+  )
+}
