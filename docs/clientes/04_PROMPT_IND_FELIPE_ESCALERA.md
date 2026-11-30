@@ -12,7 +12,8 @@ Instala «AI Score by The 100x Co» en esta computadora. El agente lee la cuenta
 
 1. Enviar este archivo a Felipe.
 2. La línea con la llave se envía **aparte**, por canal seguro, y no va en este archivo. Se arma así: `/masters-llave ` seguido del valor del secreto `ISM_SCORE_KEY` de Bitwarden (proyecto `100x Integrations`).
-3. Pedir a Felipe el correo con el que usa Claude. Si no es de `ismomotors.com` ni de `grupoislo.com`, ver la nota al pie.
+3. Confirmar que el verificador de la llave de ISMO ya está cargado en `x100_masters.empresas.verificadores` (0.8): si no, `/masters-llave` responde que la empresa no tiene verificador y no hay registro.
+4. Pedir a Felipe el correo con el que usa Claude. Si no es de `ismomotors.com` ni de `grupoislo.com`, ver la nota al pie.
 
 ## Prompt (copiar y pegar en Claude Code)
 
@@ -46,3 +47,5 @@ Si el correo de Felipe no es del dominio de la empresa, 100x debe darlo de alta 
 insert into x100_masters.aceptados (empresa, persona)
 values ('<id de la empresa ISMO>', '<hash del correo de Felipe>');
 ```
+
+Con 0.8 el efecto de `aceptados` se fija en el alta, no al leer la tabla: tras agregar a Felipe, debe repetir el alta (volver a pegar `/masters-llave <llave>` en una sesión nueva y luego `/clear`).

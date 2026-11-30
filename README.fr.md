@@ -22,7 +22,7 @@ Il tourne dans Claude Code (terminal et onglet **Code** de l'app de bureau). Il 
 - **Qui note quoi.** Le code compte ce qui se compte (20 métriques). Haiku lit chaque fenêtre de 10 prompts et Sonnet fait une évaluation complète une fois par jour et rédige les recommandations (les 21 autres métriques). Les deux passent par la propre session Claude de la personne.
 - **Dix niveaux nommés** pour le score de 0 à 100.
 - **Niveau réel et niveau du moment.** Le *niveau réel* est le plus haut atteint sur au moins 10 jours parmi les 60 derniers, dont 3 dans une même période de 15 jours consécutifs ; il reste acquis 180 jours, donc des vacances ne le font pas baisser. Le *niveau du moment* suit votre activité récente.
-- **Domaines métier.** 8 domaines et plus de 40 sous-domaines (growth et marketing, ventes et revenus, produit et design, ingénierie et données, opérations, talents, finance et juridique, R&D). Chaque sous-domaine reçoit deux lectures sur tout votre historique : *Occupation* (faites-vous ce type de travail) et *Expertise* (pensez-vous comme quelqu'un de ce domaine). Elles montrent si vous êtes spécialiste ou généraliste.
+- **Domaines métier.** 8 domaines et 44 sous-domaines (growth et marketing, ventes et revenus, produit et design, ingénierie et données, opérations, talents, finance et juridique, R&D). Chaque sous-domaine reçoit deux lectures sur tout votre historique : *Occupation* (faites-vous ce type de travail) et *Expertise* (pensez-vous comme quelqu'un de ce domaine). Elles montrent si vous êtes spécialiste ou généraliste.
 - **ADN de talent.** 11 archétypes (10 plus Learner) ; votre ADN est le duo qui vous décrit le mieux, avec un partenaire idéal et un maître idéal dans votre équipe.
 - **Coups de pouce quotidiens** rédigés par Sonnet sur le travail de la veille, centrés sur les habitudes qui font le plus bouger le score.
 
@@ -30,8 +30,9 @@ Il tourne dans Claude Code (terminal et onglet **Code** de l'app de bureau). Il 
 
 - **Les prompts ne quittent jamais l'ordinateur.** Ni leur texte, ni des phrases isolées. Un modèle Claude, via votre propre session, lit des extraits pour les noter, comme pour n'importe quel message que vous envoyez à Claude. Personne d'autre ne les reçoit.
 - **Tout ce qui est envoyé est chiffré sur l'ordinateur** avec la clé de votre entreprise (XChaCha20-Poly1305). Le serveur ne stocke que du texte chiffré. Qui accède à la base, 100x compris, ne peut lire ni noms, ni scores, ni textes. Seul celui qui détient la clé de l'entreprise les ouvre.
-- **Les e-mails ne sortent jamais.** La base conserve un hash de l'e-mail et le domaine.
-- **Ce qui reste en clair :** identifiant de l'entreprise, hash de la personne, outil (`claude-code`), dates, version du mod et identifiant de la clé.
+- **Les e-mails ne sortent jamais.** La base identifie la personne par un HMAC calculé avec la clé de l'entreprise : impossible de l'inverser ou de le recalculer à partir d'un e-mail sans cette clé. Le domaine reste en clair.
+- **Ce qui reste en clair :** identifiant de l'entreprise, l'identifiant HMAC de la personne, outil (`claude-code`), dates, version du mod et identifiant de la clé.
+- **Preuve de la clé à l'enregistrement.** La base ne remet un jeton d'accès qu'à une installation qui prouve détenir la clé de l'entreprise (une preuve calculée avec la clé ; la clé n'est jamais envoyée). 100x charge un vérificateur de la clé de chaque entreprise (ce n'est pas la clé et il n'ouvre rien). Tant que le vérificateur d'une entreprise n'est pas chargé, personne de cette entreprise ne peut s'enregistrer.
 - **Une clé par organisation.** Un ordinateur avec des comptes de deux entreprises chiffre chaque compte avec la clé de sa propre organisation, jamais avec celle de l'autre.
 - **Copie anonyme pour 100x, toujours active et déclarée à l'installation.** Elle est chiffrée avec la clé publique de 100x, donc seule 100x l'ouvre. Elle contient : nom de l'organisation, un pseudonyme stable par personne, score, niveau, niveau réel, ADN de talent, expertise par domaine et la date. Elle ne contient ni nom, ni e-mail, ni résumé, ni recommandations, ni consommation. Elle sert à comparer des organisations, pas des personnes. On ne peut pas la désactiver.
 - **Le résumé, les recommandations et la consommation de jetons du mod lui-même** voyagent dans une enveloppe distincte que le serveur ne remet qu'à ceux qui déclarent un rôle d'owner ou d'admin.
@@ -47,7 +48,7 @@ Install the mod "AI Score by The 100x Co". Follow the instructions at:
 https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md
 ```
 
-**Organisation** (un Owner de l'organisation Claude, une seule fois). Collez le prompt dans Claude et répondez à quelques questions (domaines de l'entreprise, personnes hors de ces domaines qui doivent entrer). L'agent crée la clé de l'entreprise sur cet ordinateur et prépare un JSON. L'admin range la clé dans son gestionnaire de mots de passe, colle le JSON dans claude.ai sous **Organization settings > Claude Code > Managed settings** et envoie à 100x un message d'enregistrement sans clé ni e-mails. Ensuite, chaque personne de l'entreprise reçoit le mod toute seule.
+**Organisation** (un Owner de l'organisation Claude, une seule fois). Collez le prompt dans Claude et répondez à quelques questions (domaines de l'entreprise, personnes hors de ces domaines qui doivent entrer). L'agent crée la clé de l'entreprise sur cet ordinateur et prépare un JSON. L'admin range la clé dans son gestionnaire de mots de passe, colle le JSON dans claude.ai sous **Organization settings > Claude Code > Managed settings** et envoie à 100x un message d'enregistrement avec le vérificateur de la clé (ce n'est pas la clé) et sans e-mails. Ensuite, chaque personne de l'entreprise reçoit le mod toute seule.
 
 **Individu** (compte personnel, membre sans rôle d'owner). Une ligne : collez le même prompt. L'agent installe le plugin et vous collez vous-même la ligne `/masters-llave …` que votre admin vous a donnée, dans une nouvelle session, puis tapez `/clear`. L'agent ne demande jamais la clé dans le chat et ne l'écrit dans aucun fichier.
 
@@ -57,7 +58,7 @@ Guides (en anglais) : [docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md](docs/0C
 
 ## Langues
 
-Le mod parle espagnol, anglais, portugais et français. Il choisit la langue d'après celle du système et de Claude, avec l'espagnol en repli. Le panneau, le portail, la bande au-dessus du prompt, les coups de pouce et les recommandations la suivent.
+Dans cette version le mod parle espagnol et anglais. Il choisit la langue d'après le réglage de langue de Claude et celle du système, avec l'espagnol en repli. Le panneau, le portail, la bande au-dessus du prompt et les coups de pouce la suivent. Portugais et français : bientôt, sans date. Qui a un système dans une autre langue voit le mod en espagnol.
 
 ## Limites connues
 
@@ -65,7 +66,7 @@ Le mod parle espagnol, anglais, portugais et français. Il choisit la langue d'a
 - Le mobile et le cloud ne se voient que par traces locales : jours avec des sessions pilotées par Remote Control, et sessions cloud, routines et tâches planifiées lancées ou gérées depuis cet ordinateur. Ce qui se passe entièrement hors de l'ordinateur n'est pas vu. Sans trace, la métrique affiche « non mesuré » et reste hors de la moyenne.
 - Le domaine et le rôle d'owner ou d'admin sont déclarés par le mod ; la base ne peut pas les vérifier auprès d'Anthropic. Qui s'enregistre sans la clé de l'entreprise reçoit des enveloppes qu'il ne peut pas ouvrir.
 - Qui détient la clé de l'entreprise lit tout ce qui concerne cette entreprise. Elle ne se transmet que par un canal privé.
-- Qui connaît un e-mail peut calculer son hash. Le hash empêche d'extraire la liste des e-mails ; il ne cache pas qu'une personne précise participe.
+- Les listes que charge 100x (individus acceptés, admins, profils rattachés) utilisent le SHA-256 simple de chaque e-mail : qui connaît un e-mail peut vérifier s'il figure dans ces listes. À chaque enregistrement le serveur reçoit ce hash simple uniquement pour le chercher et ne le conserve pas. Partout ailleurs la personne est l'identifiant HMAC.
 - `claude --safe-mode` désactive tous les mods.
 
 ## Questions fréquentes
@@ -94,7 +95,7 @@ python -I scripts/build.py --check
 
 Publier une version : augmentez `version` dans `plugins/<mod>/.claude-plugin/plugin.json`, faites un commit sur `main`, puis lancez `.\scripts\0A_PUBLICAR.ps1 -Mod <mod>`. Il vérifie, pousse `main`, déplace `release` et pose le tag `<mod>-v<version>`. Les ordinateurs la reçoivent à leur session suivante ou avec `/reload-plugins`. Sans nouvelle version personne ne se met à jour. `release` est la production : protégez-la sur GitHub.
 
-Le JSON de Managed settings ([deploy/managed-settings.ism-mods.json](deploy/managed-settings.ism-mods.json)) ne porte pas de version et ne change jamais.
+Le JSON de Managed settings ne porte pas de version et ne change jamais : [deploy/managed-settings.ism-mods.json](deploy/managed-settings.ism-mods.json) est le générique, et ceux de [100x](deploy/managed-settings.100x.json) et d'[ISMO](deploy/managed-settings.ismo.json) sont prêts à coller une fois la clé copiée depuis Bitwarden.
 
 <sub>Autres mods de ce dépôt</sub>
 

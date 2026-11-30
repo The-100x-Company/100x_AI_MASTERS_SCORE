@@ -1,6 +1,16 @@
 # Siguiente paso de x100-masters: idiomas PT y FR
 
+## Siguiente paso
+
+1. Lee este documento completo y los dos anti-slop (ver abajo); no toques código antes.
+2. Crea la rama `feat/x100-masters-idiomas-pt-fr` desde la rama que ya lleve ES y EN (compruébalo: debe existir `plugins/x100-masters/hooks/i18n/en.ts`; si `main` aún no lo trae, parte de la rama de la 0.8.0).
+3. Copia `hooks/i18n/en/`, `en.ts` y `contenido/*.en.ts` a `pt` y a `fr` y tradúcelos (sección 2, pasos 1 a 3), uno por lengua, con el glosario de la sección 5 llenado primero.
+4. Registra cada lengua en `hooks/i18n/index.ts` (una línea en `LENGUAS` y otra en `CONTENIDOS`) y corre `plugin test`, `plugin validate` y `build.py --check`.
+5. Cierra con el portal de muestra en `pt` y `fr` abierto en un navegador (criterio de la sección 3) y devuelve los README de la raíz a «cuatro idiomas» (sección 2, paso 9).
+
 Documento de traspaso para un agente SIN contexto. La 0.8.0 sale en español e inglés (decisión de Tomás: PT y FR no entran). Este documento deja todo lo necesario para terminar portugués y francés después. Léelo completo antes de tocar código.
+
+Sin contexto previo, esto es lo que necesitas saber: AI Score (plugin `x100-masters`) es un mod de Claude Code que mide qué tan bien usa Claude cada persona (41 métricas, 8 áreas de negocio con 44 subáreas, ADN de talento, nivel real y nivel momentáneo) y lo muestra en un panel y en un portal HTML. Toda cadena que la persona lee vive en un diccionario por idioma; el código no tiene español incrustado fuera de él. Hoy hay dos diccionarios completos (ES, fuente y respaldo; EN). Tu trabajo es agregar dos más.
 
 Repo: `C:\100x\01_APPS\ISM_APP_CLAUDEMODS`, mod `plugins/x100-masters/`. Antes de escribir cualquier cosa lee `docs/0A_CHECKLIST_X100_MASTERS.md` (lo que Tomás pidió para la pantalla; no se rompe) y los anti-slop de `C:\100x\0C_BRAIN\01_GUSTO\` (ANTI_SLOP_TEXTO.md y ANTI_SLOP_VOZ.md). Estándar de nombres: `C:\100x\0A_ENV\06 Estandares\0A Estandar Nomenclatura Global.md`.
 
@@ -71,6 +81,9 @@ Trabaja una lengua a la vez. Dos agentes en paralelo (uno por lengua) no chocan 
 
    (Hoy: `201 pass`, validate sin errores, build `--check` sin diferencias.) Ejecútalas con PowerShell oculto. Los tipos: `tsc` no viene instalado; se instala `typescript@5.9` en una carpeta de scratch y se corre contra los `.ts` del mod con `jsx: react`, `jsxFactory: h` y el `claude-code.d.ts` que escribe el skill `plugin-authoring` (la salida limpia de errores fuera de `vendor/` es la meta; hay 4 errores de tipos viejos en pruebas: `escala.test.ts(156)`, `portal100x.test.ts(19, 66)`, `ranking080.test.ts(24, 31)`).
 
+9. **Documentos que dicen «solo español e inglés».** Al terminar, cámbialos a cuatro idiomas: la sección «Languages» / «Idiomas» / «Langues» de `README.md`, `README.es.md`, `README.pt.md` y `README.fr.md` (hoy dicen «solo español e inglés; portugués y francés próximamente»), la línea de idiomas de `plugins/x100-masters/README.md`, la primera frase de `plugins/x100-masters/hooks/i18n/0A_LEEME.md` («Hoy: español (fuente y respaldo) e inglés»), y este documento (conviértelo en historia o bórralo, con la conformidad de Tomás). Sube `version` en `plugins/x100-masters/.claude-plugin/plugin.json` y publica como dice la sección «Development» del README; sin versión nueva nadie se actualiza.
+10. **Decisiones de Tomás que siguen abiertas.** El tratamiento propuesto en la sección 5 (você / vous) y el nombre de los controles de la app en PT y FR. Si no puedes preguntarle, aplica la propuesta y dilo en el informe.
+
 ## 3. Criterio de terminado (verificable)
 
 - [ ] `i18n.test.ts` en verde con `pt` y `fr` registrados: mismas claves y mismos marcadores en `Textos` y en `Contenido`, arrays del mismo largo, ninguna cadena vacía.
@@ -80,6 +93,9 @@ Trabaja una lengua a la vez. Dos agentes en paralelo (uno por lengua) no chocan 
 - [ ] Capturas a 375 px y a 1440 px, en claro y en oscuro, de «Mi nivel», «Ranking» y la pestaña «100x», en `pt` y `fr`. El portal es de tema oscuro por diseño (design system 100x); con `colorScheme` claro emulado debe verse igual de legible. Con el navegador de herramientas, `emulate` con `viewport: 375x812x2,mobile,touch` y `1440x900x1` y `colorScheme: light/dark`.
 - [ ] Revisión de longitudes: ningún botón compacto, encabezado de columna ni nombre de rango se corta de forma fea (ver 4.6).
 - [ ] `grep` sin acentos del español colados en `pt`/`fr` fuera de datos de ejemplo.
+- [ ] El glosario de la sección 5 con las columnas PT y FR llenas y usadas igual en toda la interfaz y el contenido (un término, una traducción).
+- [ ] Detección: con `language` = «português» (y «français») en `~/.claude/settings.json` el panel y el portal salen en ese idioma; con un idioma no registrado siguen cayendo a español (`i18n.test.ts` ya lo prueba con `detectaIdioma`).
+- [ ] Los documentos de la sección 2, paso 9, actualizados, y la versión del plugin subida.
 
 ## 4. Aprendizajes del desarrollo ES/EN (concretos)
 

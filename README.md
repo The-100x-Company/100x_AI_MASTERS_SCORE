@@ -22,7 +22,7 @@ It runs inside Claude Code (terminal and the **Code** tab of the desktop app). I
 - **Who grades what.** Code counts what can be counted (20 metrics). Haiku reads each window of 10 prompts and Sonnet does a full pass once a day and writes the recommendations (the other 21 metrics). Both run through the person's own Claude session.
 - **Ten named levels** for the 0 to 100 score.
 - **Real level versus current level.** The *real level* is the highest level you reached on at least 10 days in the last 60, with 3 of them inside 15 consecutive days; it stays for 180 days, so a vacation does not lower it. The *current level* follows your recent activity.
-- **Business areas.** 8 areas with over 40 subareas (growth and marketing, sales and revenue, product and design, engineering and data, operations, talent, finance and legal, R&D). Each subarea gets two readings from your whole history: *Occupation* (do you do this kind of work) and *Expertise* (do you think like someone in this area). They show whether you are a specialist or a generalist.
+- **Business areas.** 8 areas with 44 subareas (growth and marketing, sales and revenue, product and design, engineering and data, operations, talent, finance and legal, R&D). Each subarea gets two readings from your whole history: *Occupation* (do you do this kind of work) and *Expertise* (do you think like someone in this area). They show whether you are a specialist or a generalist.
 - **Talent DNA.** 11 archetypes (10 plus Learner); your DNA is the pair that fits you best, with an ideal partner and an ideal teacher from your team.
 - **Daily nudges** written by Sonnet about yesterday's work, aimed at the habits that move the score most.
 
@@ -30,8 +30,9 @@ It runs inside Claude Code (terminal and the **Code** tab of the desktop app). I
 
 - **Prompts never leave the computer.** Not their text, not single phrases. A Claude model through your own session reads excerpts to grade them, the same as any message you send to Claude. Nothing else receives them.
 - **Everything that is sent is encrypted on the computer** with your company's key (XChaCha20-Poly1305). The server stores only ciphertext. Anyone with access to the database, 100x included, cannot read names, scores or texts. Only someone who holds the company key can open them.
-- **Emails never leave.** The database holds a hash of the email and the domain.
-- **What stays in the clear:** company id, hash of the person, tool (`claude-code`), dates, mod version and key id.
+- **Emails never leave.** The person is identified in the database by an HMAC computed with the company key: it cannot be reversed or recomputed from an email without that key. The domain is stored in the clear.
+- **What stays in the clear:** company id, the person's HMAC identifier, tool (`claude-code`), dates, mod version and key id.
+- **Key check at registration.** The database hands out an access token only to an install that proves it holds the company key (a proof computed from the key; the key itself is never sent). 100x loads a verifier of each company's key (not the key, it opens nothing). Until a company's verifier is loaded, nobody from that company can register.
 - **One key per organization.** A computer with accounts from two companies encrypts each account with the key of its own organization, never the other one.
 - **Anonymous copy for 100x, always on, declared at install time.** It is encrypted with 100x's public key, so only 100x opens it. It contains: organization name, a stable pseudonym per person, score, level, real level, talent DNA, expertise per area, and the date. It does not contain name, email, summary, recommendations or consumption. It exists to compare organizations, not people. It cannot be turned off.
 - **The summary, the recommendations and the mod's own token consumption** travel in a separate envelope that the server hands only to people who declare an owner or admin role.
@@ -47,7 +48,7 @@ Install the mod "AI Score by The 100x Co". Follow the instructions at:
 https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md
 ```
 
-**Organization** (an Owner of the Claude organization, once). Paste the prompt in Claude, answer a few questions (company domains, people outside those domains who should join). The agent creates the company key on that computer and prepares a JSON. The admin saves the key in a password manager, pastes the JSON in claude.ai under **Organization settings > Claude Code > Managed settings**, and sends 100x a registration message with no key and no emails. After that every person in the company receives the mod by itself.
+**Organization** (an Owner of the Claude organization, once). Paste the prompt in Claude, answer a few questions (company domains, people outside those domains who should join). The agent creates the company key on that computer and prepares a JSON. The admin saves the key in a password manager, pastes the JSON in claude.ai under **Organization settings > Claude Code > Managed settings**, and sends 100x a registration message with the key's verifier (it is not the key) and no emails. After that every person in the company receives the mod by itself.
 
 **Individual** (a personal account, a member without owner role). One line: paste the same prompt. The agent installs the plugin and you paste, yourself, the `/masters-llave …` line your admin gave you, in a new session, then type `/clear`. The agent never asks for the key in the chat and never writes it to a file.
 
@@ -57,7 +58,7 @@ Guides: [docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md](docs/0C_INSTALAR_X100
 
 ## Languages
 
-The mod speaks Spanish, English, Portuguese and French. It picks the language from the system and Claude, with Spanish as fallback. The panel, the portal, the band above the prompt, the nudges and the recommendations follow it.
+In this version the mod speaks Spanish and English. It picks the language from the Claude language setting and the system, with Spanish as fallback. The panel, the portal, the band above the prompt and the nudges follow it. Portuguese and French: coming soon, no date. A person whose system is in another language sees the mod in Spanish.
 
 ## Known limits
 
@@ -65,7 +66,7 @@ The mod speaks Spanish, English, Portuguese and French. It picks the language fr
 - Mobile and cloud are seen only through local traces: days with sessions driven by Remote Control, and cloud sessions, routines and scheduled tasks launched or managed from this computer. What happens entirely outside the computer is not seen. When there is no trace the metric shows "not measured" and stays out of the average.
 - The domain and the owner or admin role are declared by the mod; the database cannot check them against Anthropic. Someone who registers without the company key receives envelopes they cannot open.
 - Whoever holds the company key reads everything of that company. Share it only through a private channel.
-- Whoever knows an email can compute its hash. The hash keeps anyone from extracting the list of emails; it does not hide whether a specific person takes part.
+- The lists that 100x loads (accepted individuals, admins, linked profiles) use the plain SHA-256 of each email, so whoever knows an email can check whether it is on those lists. At each registration the server receives that plain hash only to look it up and does not store it. Everywhere else the person is the HMAC identifier.
 - `claude --safe-mode` turns off every mod.
 
 ## FAQ
@@ -94,7 +95,7 @@ python -I scripts/build.py --check
 
 Publish a version: raise `version` in `plugins/<mod>/.claude-plugin/plugin.json`, commit on `main`, then run `.\scripts\0A_PUBLICAR.ps1 -Mod <mod>`. It checks, pushes `main`, moves `release` and tags `<mod>-v<version>`. Computers receive it in their next session or with `/reload-plugins`. Without a new version nobody updates. `release` is production: protect it in GitHub.
 
-The Managed settings JSON ([deploy/managed-settings.ism-mods.json](deploy/managed-settings.ism-mods.json)) carries no version and never changes.
+The Managed settings JSON carries no version and never changes: [deploy/managed-settings.ism-mods.json](deploy/managed-settings.ism-mods.json) is the generic one, and [100x](deploy/managed-settings.100x.json) and [ISMO](deploy/managed-settings.ismo.json) are ready to paste once the key is copied from Bitwarden.
 
 <sub>Other mods in this repository</sub>
 
