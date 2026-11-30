@@ -18,8 +18,13 @@ const UNCLOSED = DROPPED.map(tag => new RegExp(String.raw`<${tag}(?:\s[^>]*)?>[\
 // Tags removed, content kept.
 const TAGS_ONLY = /<\/?pasted_content(?:\s[^>]*)?>/gi
 
+// A company key (`k1.` + 43 base64url characters) never reaches the evaluators, and the line that hands it over is not a prompt.
+const KEY_SHAPE = /\bk\d{1,3}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g
+const KEY_COMMAND = /^\s*\/masters-llave(?:\s|$)/
+
 export const cleanPromptText = (text: string): string => {
-  let out = text
+  if (KEY_COMMAND.test(text)) return ''
+  let out = text.replace(KEY_SHAPE, '[llave]')
   for (const block of BLOCKS) out = out.replace(block, ' ')
   for (const open of UNCLOSED) out = out.replace(open, ' ')
   return out

@@ -126,18 +126,21 @@ test('the combined profile sealed by 100x to the install opens there and nowhere
   expect(row.combinado).toEqual({ puntaje: 88, nivel: 'Transformador', categorias: claro.categorias, cuentas: 2 })
 })
 
-test('the keys are read from remote-settings first and from settings.json when a variable is missing', () => {
+test('the keys of an account: managed settings first, then the file of this computer, then settings.json as the fallback of the first organization', () => {
   const k1 = `k1.${b64u(new Uint8Array(32).fill(1))}`
   const k2 = `k2.${b64u(new Uint8Array(32).fill(2))}`
   const priv = b64u(X100_PRIVATE)
-  const both = llavesDe(JSON.stringify({ env: { X100_SCORE_KEY: k1, X100_SCORE_KEY_PREV: k2 } }), JSON.stringify({ env: { X100_SCORE_KEY: k2, X100_SCORE_PRIVATE: priv } }))
+  const org = { org: 'org-a', interna: true }
+  const both = llavesDe(JSON.stringify({ env: { X100_SCORE_KEY: k1, X100_SCORE_KEY_PREV: k2 } }), JSON.stringify({ env: { X100_SCORE_KEY: k2, X100_SCORE_PRIVATE: priv } }), {}, org)
   expect(both.actual?.id).toBe('k1')
   expect(both.anterior?.id).toBe('k2')
+  expect(both.origen).toBe('managed')
   expect(both.privada100x).toEqual(X100_PRIVATE)
-  const local = llavesDe('', JSON.stringify({ env: { X100_SCORE_KEY: k2 } }))
-  expect(local).toEqual({ actual: parseLlave(k2), anterior: null, privada100x: null })
+  const local = llavesDe('', JSON.stringify({ env: { X100_SCORE_KEY: k2 } }), {}, { org: 'org-a', interna: false })
+  expect(local).toEqual({ actual: parseLlave(k2), anterior: null, privada100x: null, origen: 'settings', org: 'org-a', reclama: 'org-a' })
+  const none = { actual: null, anterior: null, privada100x: null, origen: 'ninguna', org: 'org-a' }
   for (const bad of ['', '{', 'null', JSON.stringify({ env: { X100_SCORE_KEY: 'k1.corta', X100_SCORE_PRIVATE: 'xx' } }), JSON.stringify({ env: [] })])
-    expect(llavesDe(bad, bad)).toEqual({ actual: null, anterior: null, privada100x: null })
+    expect(llavesDe(bad, bad, '', { org: 'org-a', interna: true })).toEqual(none)
 })
 
 // ---- Phone and cloud (design section 7)

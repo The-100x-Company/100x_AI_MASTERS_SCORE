@@ -11,12 +11,13 @@ import { candadoIcon } from './icons'
 import { nameOf, personaOf } from './hash'
 import { cleanPromptText, clipPrompt, fitBudget, sanitizeEntries } from './prompt-text'
 import { celebrations, parseNudges, pickNudge, ruleTips } from './nudge'
-import { homeOf, llaves, separatorOf } from './llaves'
+import { conLlave, cuentaActiva, escribeAlmacen, homeOf, leeAlmacen, llaves, origenTexto, separatorOf } from './llaves'
 import type { Llaves } from './llaves'
 import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMA } from './sobres'
 import type { Combinado, Contexto, Sobre } from './sobres'
 import { construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
+import { parseLlave } from './cripto'
 import type { Llave } from './cripto'
 import { construyeGlobal } from './global'
 import type { FilaGlobal, Global, Memo, Organizacion, RespuestaGlobal } from './global'
@@ -180,17 +181,59 @@ const readAlta = async ($: EngineInterface): Promise<Alta> => {
   return alta
 }
 
-// The install's registration: asked once per person and company key; a company that is not registered is asked again after
-// a day. Without the company key (X100_SCORE_KEY) nothing is registered and nothing is sent.
+// The registrations remembered per person, so an account that comes back (two companies on one computer) finds its own
+// token again. `alta` stays the slot of the active one.
+type Altas = Record<string, Alta>
+
+// A refused token (or a key that changed): the active registration and its copy in the map are forgotten.
+const forgetAlta = async ($: EngineInterface) => {
+  const current = await load<Alta>($, 'alta', { at: 0 })
+  if (current.persona !== undefined) {
+    const map = await load<Altas>($, 'altas', {})
+    delete map[current.persona]
+    await $.store.set('altas', map)
+  }
+  await $.store.set('alta', { at: 0 })
+}
+
+// Registering is what rotates the install's token on the server (it keeps five). So it is single-flight per person and key
+// id: the send, the ranking, the 100x tab and the combiner all ask at the start of a session, and four calls at once were
+// four tokens, the oldest revoked under the others. After an attempt that did not settle, it waits two minutes.
+const enrolling = new Map<string, Promise<Alta | null>>()
+const lastTry = new Map<string, number>()
+const RETRY_AFTER = 2 * 60_000
+
+// The install's registration: asked once per person and company key id (kept per person, so switching accounts does not
+// ask again); a company that is not registered is asked again after a day. Without the company key nothing is registered
+// and nothing is sent.
 const enroll = async ($: EngineInterface, who: Who, key: Llave | null): Promise<Alta | null> => {
   const alta = await readAlta($)
   if (key === null) return null
   const mine = alta.persona === who.persona && alta.kid === key.id
   if (mine && alta.llave !== undefined) return alta
   if (mine && alta.empresa === null && Date.now() - alta.at < DAY) return alta
+  // Another account of this computer registered before under this very key id: back to its slot, no new token.
+  const kept = (await load<Altas>($, 'altas', {}))[who.persona]
+  if (kept !== undefined && kept.kid === key.id && kept.llave !== undefined && kept.empresa_id !== undefined) {
+    await $.store.set('alta', kept)
+
+    return kept
+  }
   // Membership is the email domain, not the Claude organization: a personal plan (other organization, no role, other
   // license) still sends its domain and the server decides. The organization travels as plain data, empty if unknown.
   if (who.persona === '' || !/^[^@\s]+\.[^@\s]+$/.test(who.dominio)) return null
+  const id = `${who.persona}|${key.id}`
+  const running = enrolling.get(id)
+  if (running !== undefined) return running
+  if (Date.now() - (lastTry.get(id) ?? 0) < RETRY_AFTER) return null
+  lastTry.set(id, Date.now())
+  const task = registerInstall($, who, key).finally(() => enrolling.delete(id))
+  enrolling.set(id, task)
+
+  return task
+}
+
+const registerInstall = async ($: EngineInterface, who: Who, key: Llave): Promise<Alta | null> => {
   const answer = await $.http
     .fetch(REGISTER_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_persona: who.persona, p_dominio: who.dominio, p_organizacion: who.organizationId, p_clave_publica: clavePublica(key, who.persona) }) })
     .then(response => (response.ok ? (JSON.parse(response.text) as { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean }) : undefined))
@@ -204,8 +247,19 @@ const enroll = async ($: EngineInterface, who: Who, key: Llave | null): Promise<
   next.interna = answer.interna === true
   if (typeof answer.empresa === 'string') await $.store.set('empresaVista', answer.empresa)
   await $.store.set('alta', next)
+  if (next.llave !== undefined) await $.store.set('altas', { ...(await load<Altas>($, 'altas', {})), [who.persona]: next })
 
   return next
+}
+
+// The keys, with 100x's private one when this account is a registered 100x one: that is known only from the registration,
+// so the first read of a new account registers it (once, single-flight) and reads again.
+const llavesListas = async ($: EngineInterface): Promise<Llaves> => {
+  const keys = await llaves($)
+  if (keys.actual === null || keys.privada100x !== null) return keys
+  await enroll($, await identity($), keys.actual)
+
+  return llaves($)
 }
 
 const today = () => dayKey(Date.now())
@@ -318,7 +372,7 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   const outcome = await post($, alta.llave, all)
   if (outcome === 'key') {
     // A revoked token: forget it so the next send registers again. The envelopes do not depend on it and stay queued.
-    await $.store.set('alta', { at: 0 })
+    await forgetAlta($)
     left.push(...all)
   } else if (outcome === 'retry') left.push(...all)
   else if (outcome === 'refused' && all.length > 1) {
@@ -355,7 +409,7 @@ const fetchTeam = async ($: EngineInterface): Promise<Team | null> => {
   const answer = await $.http
     .fetch(TEAM_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave, p_rol: who.rol }) })
     .then(async response => {
-      if (!response.ok && /llave no válida/.test(response.text)) await $.store.set('alta', { at: 0 })
+      if (!response.ok && /llave no válida/.test(response.text)) await forgetAlta($)
 
       return response.ok ? (JSON.parse(response.text) as RespuestaEquipo) : null
     })
@@ -384,7 +438,7 @@ let globalTry = 0
 let globalNow: { at: number; day: string; data: Global } | null = null
 
 const fetchGlobal = async ($: EngineInterface): Promise<boolean> => {
-  const keys = await llaves($)
+  const keys = await llavesListas($)
   if (keys.privada100x === null || keys.actual === null) return false
   const who = await identity($)
   const alta = await enroll($, who, keys.actual)
@@ -392,7 +446,7 @@ const fetchGlobal = async ($: EngineInterface): Promise<boolean> => {
   const answer = await $.http
     .fetch(GLOBAL_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave }) })
     .then(async response => {
-      if (!response.ok && /llave no válida/.test(response.text)) await $.store.set('alta', { at: 0 })
+      if (!response.ok && /llave no válida/.test(response.text)) await forgetAlta($)
 
       return response.ok ? (JSON.parse(response.text) as RespuestaGlobal) : null
     })
@@ -414,7 +468,7 @@ const combinaPerfiles = async ($: EngineInterface): Promise<void> => {
   if (combinando) return
   combinando = true
   try {
-    const keys = await llaves($)
+    const keys = await llavesListas($)
     if (keys.privada100x === null || keys.actual === null) return
     const now = Date.now()
     if (now - (await load<number>($, 'combinadoAt', 0)) < 60 * 60_000) return
@@ -744,7 +798,7 @@ const PEOPLE_COLUMNS: Column[] = [
 
 // Ten minutes of cache and at most one try a minute; a new answer redraws the tab. The combined profiles go along (hourly).
 const actualiza100x = async ($: EngineInterface): Promise<void> => {
-  if ((await llaves($)).privada100x === null) return
+  if ((await llavesListas($)).privada100x === null) return
   void combinaPerfiles($).catch(() => undefined)
   const cached = globalRows ?? (await load<GlobalCache | null>($, 'global', null))
   if (cached !== null && globalRows === null) globalRows = cached
@@ -758,7 +812,7 @@ const actualiza100x = async ($: EngineInterface): Promise<void> => {
 // 100x's private key, figures from global.ts), awaited here so the page is written with data. Null without the key;
 // with the key but no rows it is an empty `Global` (the tab shows its totals as «–»). Also starts the combined profiles.
 const globalParaPortal = async ($: EngineInterface): Promise<Global | null> => {
-  const keys = await llaves($)
+  const keys = await llavesListas($)
   if (keys.privada100x === null) return null
   void combinaPerfiles($).catch(() => undefined)
   let cached = globalRows ?? (await load<GlobalCache | null>($, 'global', null))
@@ -888,9 +942,41 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
   )
 }
 
+// The line the person sees after `/masters-llave`. Never the key's value.
+const llaveCommand = async ($: EngineInterface, args: string): Promise<string> => {
+  const typed = args.trim().replace(/^[`'"“”‘’]+|[`'"“”‘’]+$/g, '').trim()
+  const cuenta = await cuentaActiva($)
+  if (typed === '') {
+    const keys = await llaves($)
+
+    return origenTexto(keys)
+  }
+  const key = parseLlave(typed)
+  if (key === null) return 'Llave no válida'
+  if (cuenta.org === '' || cuenta.email === '') return 'Esta cuenta no pertenece a una empresa registrada'
+  const who = await identity($)
+  // The registration is asked under the new key now: the server says whether this account belongs to a registered company.
+  await forgetAlta($)
+  lastTry.delete(`${who.persona}|${key.id}`)
+  const alta = await enroll($, who, key)
+  if (alta !== null && alta.empresa === null) return 'Esta cuenta no pertenece a una empresa registrada'
+  const { almacen } = conLlave(await leeAlmacen($), cuenta.org, typed)
+  await escribeAlmacen($, almacen)
+  await $.store.set('team', { at: 0, team: null })
+  // Registration (already asked), sending and the ranking, in the background.
+  void send($, 'barrido').catch(() => undefined)
+  void fetchTeam($).catch(() => undefined)
+  const company = alta?.empresa ?? who.dominio
+  const reads = await llaves($)
+  if (reads.origen === 'managed' && reads.actual?.id !== key.id) return `Llave ${key.id} guardada para ${company}, pero Managed settings trae otra (${reads.actual?.id}) y tiene prioridad.`
+
+  return alta === null ? `Llave ${key.id} guardada para ${company}. Sin conexión para registrarla: se reintenta sola.` : `Llave ${key.id} guardada para ${company}`
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'masters', description: 'Tu AI Score (The 100x Co): tus Spiderweb Charts y cómo subir' })
+    await $.command.register({ name: 'masters-llave', description: 'Guarda la llave de tu empresa para AI Score (sin argumento: de dónde se lee)', argumentHint: '[llave]' })
     await touchDay($, day => {
       day.sessions += 1
     })
@@ -912,6 +998,11 @@ export const register: Register = on => {
 
     return { text: `${TITLE} abierto.` }
   })
+
+  // `/masters-llave <key>`: stays on this computer. The hook answers by itself (no `next`), so no engine run beneath it sees
+  // the arguments; the answer is for the person's eyes only (`isTextDisplayOnly`). The key goes to ~/.claude/x100-score-keys.json
+  // and nowhere else: not the store, not a log, not a package.
+  on('command.run', { command: 'masters-llave' }, async ($, e) => ({ text: await llaveCommand($, e.args ?? ''), isTextDisplayOnly: true }))
 
   // Observe only: the prompt goes on untouched.
   on('prompt.submit', async ($, e, next) => {
@@ -991,7 +1082,7 @@ export const register: Register = on => {
   // The panel: tabs when more than one is visible (see PANE_TABS), otherwise the content of the only tab.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
-    const keys = await llaves($)
+    const keys = await llavesListas($)
     const tabs = PANE_TABS.filter(tab => tab.visible(keys))
     const picked = await read($, paneTab)
     const tab = tabs.find(item => item.id === picked) ?? tabs[0]

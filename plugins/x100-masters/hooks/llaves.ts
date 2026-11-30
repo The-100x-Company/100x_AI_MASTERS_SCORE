@@ -1,56 +1,186 @@
 // The keys of the AI Score (design: docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md, section 2).
-// They live in the `env` of ~/.claude/remote-settings.json (managed) or, when a variable is missing there, in the `env`
-// of ~/.claude/settings.json (a personal account that was handed the key). Read-only: the keys are never written to the
-// store, to a log, to a toast or to any package. Whoever calls `llaves` holds them only for the length of the call.
+// Since 0.7.1 the key is per ORGANIZATION, not per computer: one computer can host accounts of two companies and each one
+// must seal with its own company's key. For the active account (its organization is the key's name) they are read in this order:
+//   1. `env` of ~/.claude/remote-settings.json: the Managed settings of the organization the account is signed into.
+//   2. ~/.claude/x100-score-keys.json: the file `/masters-llave` writes, one entry per organization.
+//   3. `env` of ~/.claude/settings.json, only as the fallback of the FIRST organization that used it (the mod notes it as
+//      `_settings` in the file above); any other organization ignores it. That is the safest rule: a key that was typed once
+//      into settings.json is never silently used for a company it was not meant for.
+// X100_SCORE_PRIVATE counts only when the registered company of the active account is the internal one (100x).
+// The keys are never written to the store, to a log, to a toast or to any package. The only file the mod writes them to is the
+// one above, and only through `/masters-llave`.
 import type { EngineInterface } from 'claude-code'
 import { deB64u, parseLlave } from './cripto'
 import type { Llave } from './cripto'
+import { personaOf } from './hash'
 
 // 100x's public key (X25519, base64url): the copy and the contribution envelopes are sealed to it.
 export const X100_PUBLIC = 'Ypq-gpdwHmBDFCL6XoJ-7T9fC38xTJPgwx4b8wVzbyw'
 
-export type Llaves = { actual: Llave | null; anterior: Llave | null; privada100x: Uint8Array | null }
+export const STORE_FILE = 'x100-score-keys.json'
+export type Origen = 'managed' | 'equipo' | 'settings' | 'ninguna'
+export type Llaves = { actual: Llave | null; anterior: Llave | null; privada100x: Uint8Array | null; origen: Origen; org: string; reclama?: string }
+export type Cuenta = { org: string; email: string }
+type Entrada = { X100_SCORE_KEY?: string; X100_SCORE_KEY_PREV?: string }
+export type Almacen = { _settings?: string } & Record<string, Entrada | string | undefined>
 
 // Home folder, taken from where the mod is installed (always under <home>/.claude/).
 export const homeOf = (root: string) => root.split(/[\\/]\.claude[\\/]/)[0] ?? root
 export const separatorOf = (home: string) => (/^[A-Za-z]:/.test(home) ? '\\' : '/')
 
-const envOf = (raw: unknown): Record<string, unknown> => {
+const asObject = (raw: unknown): Record<string, unknown> => {
   try {
-    const parsed = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { env?: unknown } | null
-    const env = parsed?.env
-    return typeof env === 'object' && env !== null && !Array.isArray(env) ? (env as Record<string, unknown>) : {}
+    const parsed = (typeof raw === 'string' ? (raw.trim() === '' ? null : JSON.parse(raw)) : raw) as unknown
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {}
   } catch {
     return {}
   }
 }
 
-// Pure: the three variables out of the two settings files (the remote one wins, per variable).
-export const llavesDe = (remote: unknown, local: unknown): Llaves => {
-  const first = envOf(remote)
-  const second = envOf(local)
-  const pick = (name: string): string | undefined => {
-    const value = first[name] ?? second[name]
-    return typeof value === 'string' && value.trim() !== '' ? value : undefined
-  }
-  let privada100x: Uint8Array | null = null
-  try {
-    const bytes = deB64u((pick('X100_SCORE_PRIVATE') ?? '').trim())
-    if (bytes.length === 32) privada100x = bytes
-  } catch {
-    // Not a key: this computer is not 100x's.
-  }
-
-  return { actual: parseLlave(pick('X100_SCORE_KEY')), anterior: parseLlave(pick('X100_SCORE_KEY_PREV')), privada100x }
+const envOf = (raw: unknown): Record<string, unknown> => {
+  const env = asObject(raw).env
+  return typeof env === 'object' && env !== null && !Array.isArray(env) ? (env as Record<string, unknown>) : {}
 }
 
-// Reads the two settings files the way `identity()` reads ~/.claude.json. A missing or unreadable file is just empty.
-// A function declaration on purpose: the engine follows `$` into an imported function only if it is one.
-export async function llaves($: Pick<EngineInterface, 'fs' | 'plugin'>): Promise<Llaves> {
+const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() !== '' ? value : undefined)
+
+// The file `/masters-llave` keeps: only well-formed entries survive the read.
+export const almacenDe = (raw: unknown): Almacen => {
+  const out: Almacen = {}
+  for (const [name, value] of Object.entries(asObject(raw))) {
+    if (name === '_settings') {
+      if (typeof value === 'string' && value !== '') out._settings = value
+    } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      const entry = value as Record<string, unknown>
+      const actual = text(entry.X100_SCORE_KEY)
+      if (actual === undefined) continue
+      out[name] = { X100_SCORE_KEY: actual, ...(text(entry.X100_SCORE_KEY_PREV) === undefined ? {} : { X100_SCORE_KEY_PREV: text(entry.X100_SCORE_KEY_PREV) }) }
+    }
+  }
+
+  return out
+}
+
+// Pure: what a new key does to the file. The key that was there under another id moves to PREV; the same id only rewrites.
+export const conLlave = (almacen: Almacen, org: string, llave: string): { almacen: Almacen; rotada: boolean } => {
+  const before = almacen[org]
+  const old = typeof before === 'object' ? text(before.X100_SCORE_KEY) : undefined
+  const oldId = old === undefined ? undefined : parseLlave(old)?.id
+  const nextId = parseLlave(llave)?.id
+  const rotada = old !== undefined && oldId !== nextId
+  const entry: Entrada = { X100_SCORE_KEY: llave }
+  const prev = rotada ? old : typeof before === 'object' ? text(before.X100_SCORE_KEY_PREV) : undefined
+  if (prev !== undefined) entry.X100_SCORE_KEY_PREV = prev
+
+  return { almacen: { ...almacen, [org]: entry }, rotada }
+}
+
+// Pure. The keys of the active account out of the three files. `cuenta.interna`: the registered company is 100x's.
+export const llavesDe = (remote: unknown, local: unknown, almacen: Almacen | string | undefined, cuenta: { org: string; interna: boolean }): Llaves => {
+  const managed = envOf(remote)
+  const settings = envOf(local)
+  const file = typeof almacen === 'string' || almacen === undefined ? almacenDe(almacen) : almacen
+  const entry = cuenta.org === '' ? undefined : file[cuenta.org]
+  let origen: Origen = 'ninguna'
+  let actual: Llave | null = null
+  let anterior: Llave | null = null
+  let reclama: string | undefined
+
+  const fromManaged = parseLlave(text(managed.X100_SCORE_KEY))
+  const fromFile = typeof entry === 'object' ? parseLlave(entry.X100_SCORE_KEY) : null
+  const fromSettings = parseLlave(text(settings.X100_SCORE_KEY))
+  if (fromManaged !== null) {
+    origen = 'managed'
+    actual = fromManaged
+    anterior = parseLlave(text(managed.X100_SCORE_KEY_PREV))
+  } else if (fromFile !== null && typeof entry === 'object') {
+    origen = 'equipo'
+    actual = fromFile
+    anterior = parseLlave(entry.X100_SCORE_KEY_PREV)
+  } else if (fromSettings !== null && cuenta.org !== '' && (file._settings === undefined || file._settings === cuenta.org)) {
+    origen = 'settings'
+    actual = fromSettings
+    anterior = parseLlave(text(settings.X100_SCORE_KEY_PREV))
+    if (file._settings === undefined) reclama = cuenta.org
+  }
+
+  let privada100x: Uint8Array | null = null
+  if (cuenta.interna) {
+    try {
+      const bytes = deB64u((text(managed.X100_SCORE_PRIVATE) ?? text(settings.X100_SCORE_PRIVATE) ?? '').trim())
+      if (bytes.length === 32) privada100x = bytes
+    } catch {
+      // Not a key: this computer is not 100x's.
+    }
+  }
+
+  return { actual, anterior, privada100x, origen, org: cuenta.org, ...(reclama === undefined ? {} : { reclama }) }
+}
+
+type Reach = Pick<EngineInterface, 'fs' | 'plugin' | 'store' | 'session'>
+
+// The active account: the organization names the key. The session's identity first, then ~/.claude.json (oauthAccount),
+// because on Team the organization's guard denies the first. With no organization the email's domain stands in.
+export async function cuentaActiva($: Reach): Promise<Cuenta> {
+  const who = await $.session.identity().catch(() => undefined)
+  let email = who?.email ?? ''
+  let org = who?.organizationId ?? ''
+  const home = homeOf($.plugin.root)
+  const raw = await $.fs.read(`${home}${separatorOf(home)}.claude.json`).catch(() => '')
+  const account = asObject(asObject(raw).oauthAccount)
+  email ||= typeof account.emailAddress === 'string' ? account.emailAddress : ''
+  org ||= typeof account.organizationUuid === 'string' ? account.organizationUuid : ''
+  email = email.trim().toLowerCase()
+  if (org === '') org = email.split('@')[1] ?? ''
+
+  return { org, email }
+}
+
+export const almacenPath = (root: string) => {
+  const home = homeOf(root)
+  const sep = separatorOf(home)
+
+  return `${home}${sep}.claude${sep}${STORE_FILE}`
+}
+
+export async function leeAlmacen($: Pick<EngineInterface, 'fs' | 'plugin'>): Promise<Almacen> {
+  return almacenDe(await $.fs.read(almacenPath($.plugin.root)).catch(() => ''))
+}
+
+export async function escribeAlmacen($: Pick<EngineInterface, 'fs' | 'plugin'>, almacen: Almacen): Promise<void> {
+  await $.fs.write(almacenPath($.plugin.root), `${JSON.stringify(almacen, null, 2)}\n`)
+}
+
+// Reads the files for the active account. A missing or unreadable file is just empty. A function declaration on purpose: the
+// engine follows `$` into an imported function only if it is one.
+export async function llaves($: Reach): Promise<Llaves> {
   const home = homeOf($.plugin.root)
   const sep = separatorOf(home)
   const remote = await $.fs.read(`${home}${sep}.claude${sep}remote-settings.json`).catch(() => '')
   const local = await $.fs.read(`${home}${sep}.claude${sep}settings.json`).catch(() => '')
+  const almacen = await leeAlmacen($)
+  const cuenta = await cuentaActiva($)
+  // 100x's private key counts only for a registered 100x account: the alta says so, and only for this person.
+  const alta = (await $.store.get('alta').catch(() => undefined)) as { interna?: boolean; persona?: string } | undefined
+  const interna = alta?.interna === true && cuenta.email !== '' && alta.persona === personaOf(cuenta.email)
+  const result = llavesDe(remote, local, almacen, { org: cuenta.org, interna })
+  if (result.reclama !== undefined) await escribeAlmacen($, { ...almacen, _settings: result.reclama }).catch(() => undefined)
+  const { reclama: _reclama, ...rest } = result
 
-  return llavesDe(remote, local)
+  return rest
+}
+
+// What a person is told about where the key comes from (never its value).
+export const origenTexto = (llaves: Llaves): string => {
+  const id = llaves.actual?.id
+  switch (llaves.origen) {
+    case 'managed':
+      return `Llave ${id} leída de Managed settings (la entrega la organización de Claude).`
+    case 'equipo':
+      return `Llave ${id} guardada en este equipo con /masters-llave.`
+    case 'settings':
+      return `Llave ${id} leída de ~/.claude/settings.json (respaldo de la primera organización que la usó).`
+    default:
+      return 'Sin llave para esta cuenta. Pega la línea /masters-llave que te dio tu admin.'
+  }
 }
