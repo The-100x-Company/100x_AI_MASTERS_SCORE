@@ -11,6 +11,7 @@ Un diccionario por idioma; ninguna cadena visible fuera de él. Hoy: español (f
 
 1. Copiar `en/` a `<id>/`, `en.ts` a `<id>.ts` y `contenido/*.en.ts` y `contenido.en.ts` a su versión `<id>`; traducir.
 2. En `index.ts`: una línea en `LENGUAS` y una en `CONTENIDOS`.
+2b. En `texto.ts`: una lista de palabras vacías propias del idioma (el portal avisa en qué idioma se escribió un resumen o unas recomendaciones ya generados; `portal.test.ts` falla si un idioma registrado no tiene lista). Y `langNames` en `portal.ts` (`web`) de todos los idiomas.
 3. `i18n.test.ts` ya prueba todo idioma registrado (claves, marcadores, sin español colado en el portal, hermano `?lang=`).
 4. `node scripts/x100_portal_muestra.mts --lang <id>` genera el portal de muestra.
 

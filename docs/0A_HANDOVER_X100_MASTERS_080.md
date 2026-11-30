@@ -119,12 +119,27 @@ Hoy ninguna organización ni persona entra sin que 100x cargue su verificador. T
 - `construyeGlobal` descifra en el render del Pane: con muchas filas puede frenar.
 - `admins`, `aceptados` y `perfiles` siguen por sha256 del correo sin llave, y su efecto se fija en el alta.
 
-### 4.5 Interfaz
+### 4.5 Interfaz (0.8.1, rama `worktree-agent-a3b633af62994ebc3`, sin publicar)
 
-- A 1440 px la columna Perfil se corta a la derecha (la tabla se desplaza).
-- A 375 px el nombre del rango más largo se corta en la celda.
-- El resumen y las recomendaciones ya generados quedan en el idioma en que se generaron.
-- El portal de muestra trae el resumen en español aunque el idioma sea inglés (es el fixture).
+- Hecho: a 1440 px (y desde 1280) las 5 columnas por defecto caben sin desplazar: `#` 48 px, Persona 240 px, y el texto de Perfil
+  envuelve en su celda (máx. 195 px). Medido con Playwright: holgura de 27 a 51 px con el nombre de rango más largo. Con más columnas
+  elegidas la tabla sigue sin barra: íconos en los bordes que al hover desplazan, `#` y Persona fijas (ítem 9 de la checklist).
+- Hecho: a 375 px las celdas de nivel envuelven (`white-space:normal`, ancho 120–123 px: lo que queda sin tapar por el ícono del borde),
+  así «Elon Musk viene por ti» / «John Connor is coming for you» se leen completos en 2 líneas; la etiqueta («crack», «Tú») pasa
+  a su propia línea. Probado también con el nombre más largo inyectado en es y en.
+- Hecho a medias: el resumen y las recomendaciones **siguen en el idioma en que se generaron**, pero el portal ya lo dice. Cada
+  persona (solo admins) trae `lg` (`['es']`, `['en']`: el idioma detectado, nunca el texto) y la hoja, propia o ajena, y la lista
+  «Cómo subir» de «Mi nivel» muestran «Escrito en español, el idioma en que se generó» (y, en la propia, que la próxima revisión
+  diaria lo escribe en el idioma vigente: `instruccionDiaria()` ya pide el idioma). La detección es una cuenta de palabras vacías
+  por idioma (`hooks/i18n/texto.ts`, una lista por idioma registrado; con menos de 2 aciertos o sin ventaja clara no avisa).
+  **No resuelto, con razón:** regenerar al cambiar de idioma. Exige guardar el idioma junto a `summary` y `recs` en el store y
+  disparar `evaluateDaily` al cambiar el ajuste, y eso vive en `register.tsx` y `score.ts` (sin tocar en este trabajo). Mientras
+  tanto el texto se renueva solo con la revisión diaria (Sonnet, una vez al día) o con la siguiente ventana de Haiku. Con un `lang`
+  guardado desde el origen se puede quitar la heurística: `idiomaDeTexto` queda como respaldo para lo ya guardado.
+- Hecho: el fixture (`portal.fixture.ts`) trae el resumen y las recomendaciones en español e inglés (`syntheticTeam(size, admin, me, lang)`,
+  por defecto el idioma vigente); el script `x100_portal_muestra.mts` pasa `--lang` y ahora acepta `--admin 0` (vista de miembro)
+  y `--summary-lang <id>` (texto generado en otro idioma, para ver el aviso).
+- Sin verificar: uso táctil real y navegadores distintos de Chromium (`text-wrap:balance` cae a envoltura normal si no se soporta).
 
 ### 4.6 Calibración
 
