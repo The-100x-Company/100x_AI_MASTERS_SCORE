@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { b64u, parseLlave } from './cripto'
 import { personaOf } from './hash'
-import { dayKey } from './score'
+import { SCALE_VERSION, dayKey } from './score'
 import { portalFiles } from './visuals'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 
@@ -74,7 +74,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
 
 test('round trip: the mod registers with its public key, sends sealed envelopes and rebuilds the ranking from them', async ($, on) => {
   const past = [1, 2, 3].map(n => dayKey(Date.now() - n * DAY))
-  const h = harness($, on, { key: true, store: [['scoreLog', Object.fromEntries(past.map((day, i) => [day, { real: 50 + i, actual: 40 + i }]))]] })
+  const h = harness($, on, { key: true, store: [['scoreLog', Object.fromEntries(past.map((day, i) => [day, { real: 50 + i, actual: 40 + i, escala: SCALE_VERSION }]))]] })
   await h.tenPrompts()
   await wait(() => h.sobres.length >= 4)
   // Registration: the install's public key, never a private one, and the company is resolved by the server.
@@ -89,7 +89,7 @@ test('round trip: the mod registers with its public key, sends sealed envelopes 
   expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/6' && sobre.herramienta === 'claude-code' && sobre.llave_id === 'k1')).toBe(true)
   expect(h.sobres.find(sobre => sobre.dia === today)?.cifrado_admin).toMatch(/^s1\./)
   expect(h.sobres.find(sobre => sobre.dia === past[0])?.cifrado_admin).toBeUndefined()
-  expect(h.mem.get('reenvio')).toEqual(['k1'])
+  expect(h.mem.get('reenvio')).toEqual(['k1@0.8'])
   expect(h.mem.get('outbox')).toEqual([])
   // What the server was given: no name, no score, no email, no key, nothing in plain besides the envelope frame.
   const envia = h.calls.filter(call => /x100_masters_envia/.test(call.url))

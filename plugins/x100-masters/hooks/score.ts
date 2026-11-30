@@ -2,6 +2,7 @@
 import { ALL_METRICS, CATEGORIES, CODE_METRICS, TEXT_METRICS, WEIGHTS, codeLevel, levelName, levelOf } from './rubric'
 import { MINIMUMS, levelToPercent } from './baseline'
 import type { Category, Evaluator, MastersProfile, MetricResult, Potential, Recommendation } from '../types'
+import type { ScoreLog } from './nudge'
 
 export type Day = {
   prompts: number
@@ -28,7 +29,15 @@ export type Day = {
   memory?: number
 }
 export type Usage = Record<string, Day>
-export type TextLevel = { level: number; evaluator: Evaluator; model: string; at: string }
+// 0.8.0: the scale the levels are read on. A reading stored without this mark (or with another) was made on the older, softer
+// scale: it counts as old, is never mixed with new ones and is read again. Bump it whenever a cut or an anchor gets harder.
+export const SCALE_VERSION = '0.8'
+// The scale of a plugin version (the sealed envelope carries `version`): 0.8.0 and later read on SCALE_VERSION, older ones are «anterior».
+export const scaleOfVersion = (version: string): string => {
+  const [major = 0, minor = 0] = version.split('.').map(part => Number.parseInt(part, 10))
+  return major > 0 || minor >= 8 ? SCALE_VERSION : 'anterior'
+}
+export type TextLevel = { level: number; evaluator: Evaluator; model: string; at: string; v?: string }
 
 const DAY_MS = 86_400_000
 
@@ -37,8 +46,8 @@ export const dayKey = (ms: number) => new Date(ms - 6 * 3_600_000).toISOString()
 
 export const emptyDay = (now: number): Day => ({ prompts: 0, first: now, last: now, sessions: 0, gaps: 0, quick: 0, tools: {}, tokens: 0, files: 0, plans: 0, steer: 0, desktop: 0, commands: 0, auto: 0, build: 0 })
 
-// 45 days are kept: the «momento actual» reads the last 30, the «nivel real» the last 45.
-export const KEEP_DAYS = 45
+// 60 days are kept (0.8.0, was 45): the «momento actual» reads the last 30, the «nivel real» the last 60.
+export const KEEP_DAYS = 60
 export const prune = (usage: Usage, now: number, days: number = KEEP_DAYS): Usage => {
   const from = dayKey(now - days * DAY_MS)
 
@@ -137,10 +146,11 @@ export const totals = (usage: Usage) => {
 
 // A Haiku window moves the level a third of the way; Sonnet's daily reading replaces it.
 export const mergeLevel = (prev: TextLevel | undefined, level: number, evaluator: Evaluator, model: string, at: string): TextLevel =>
-  evaluator === 'haiku' && prev !== undefined ? { level: prev.level * 0.7 + level * 0.3, evaluator, model, at } : { level, evaluator, model, at }
+  evaluator === 'haiku' && prev !== undefined && prev.v === SCALE_VERSION ? { level: prev.level * 0.7 + level * 0.3, evaluator, model, at, v: SCALE_VERSION } : { level, evaluator, model, at, v: SCALE_VERSION }
 
 // Each day's readings of the text metrics: Haiku windows add up, Sonnet's daily reading wins.
-export type DayReading = { sum: number; n: number; sonnet?: number }
+// `v` is the scale the reading was made on (SCALE_VERSION); without it the reading is old and counts for nothing.
+export type DayReading = { sum: number; n: number; sonnet?: number; v?: string }
 export type DayText = Record<string, Record<string, DayReading>>
 
 export const addReading = (days: DayText, key: string, levels: Record<string, unknown>, isSonnet: boolean) => {
@@ -148,18 +158,21 @@ export const addReading = (days: DayText, key: string, levels: Record<string, un
   for (const metric of TEXT_METRICS) {
     const level = Number(levels[metric.id])
     if (!Number.isFinite(level) || level < 1 || level > 5) continue
-    const reading = (today[metric.id] ??= { sum: 0, n: 0 })
+    // A reading of the older scale is replaced, never added to.
+    if (today[metric.id]?.v !== SCALE_VERSION) today[metric.id] = { sum: 0, n: 0, v: SCALE_VERSION }
+    const reading = today[metric.id] as DayReading
     if (isSonnet) reading.sonnet = level
     else {
       reading.sum += level
       reading.n += 1
     }
   }
-  // Only the last 45 days are kept.
+  // Only the last 60 days are kept.
   for (const old of Object.keys(days).sort().slice(0, -KEEP_DAYS)) delete days[old]
 }
 
-const readingOf = (reading: DayReading | undefined) => (reading === undefined ? undefined : (reading.sonnet ?? (reading.n > 0 ? reading.sum / reading.n : undefined)))
+const readingOf = (reading: DayReading | undefined) =>
+  reading === undefined || reading.v !== SCALE_VERSION ? undefined : (reading.sonnet ?? (reading.n > 0 ? reading.sum / reading.n : undefined))
 
 export const AVERAGE_DAYS = 10
 const DAY = 86_400_000
@@ -222,7 +235,8 @@ export const buildProfile = (
       return { id: metric.id, category: metric.category, level: level === null ? null : round1(level), value: Math.round((values[metric.id] ?? 0) * 100) / 100, evaluator: 'codigo' as const, model: 'reglas-v4', at }
     }),
     ...TEXT_METRICS.map(metric => {
-      const found = text[metric.id]
+      // A text level stored on the older scale is not a fallback.
+      const found = text[metric.id]?.v === SCALE_VERSION ? text[metric.id] : undefined
       const level = averaged(metric.id) ?? found?.level ?? null
       return { id: metric.id, category: metric.category, level: level === null ? null : round1(level), evaluator: found?.evaluator ?? 'haiku', model: found?.model ?? 'haiku', at: found?.at ?? at }
     }),
@@ -253,8 +267,27 @@ export const buildProfile = (
     trend,
     potential,
     realToday,
+    escala: SCALE_VERSION,
     updatedAt: at,
   }
+}
+
+// The score log rebuilt on the current scale (0.8.0, after the one-time sweep): each past day read as if it were that day's close,
+// with only the use and the readings up to it. Today is left to the live log. Days without prompts are skipped.
+export const rebuildScoreLog = (usage: Usage, dayText: DayText, now: number, days: number = KEEP_DAYS): ScoreLog => {
+  const log: ScoreLog = {}
+  const today = dayKey(now)
+  const from = dayKey(now - days * DAY)
+  const upTo = <T,>(record: Record<string, T>, key: string) => Object.fromEntries(Object.entries(record).filter(([item]) => item <= key))
+  for (const key of Object.keys(usage).sort()) {
+    if (key < from || key >= today || (usage[key]?.prompts ?? 0) <= 0) continue
+    // 23:59:59 of that day in Mexico City (UTC-6).
+    const close = Date.parse(`${key}T00:00:00Z`) + 6 * 3_600_000 + DAY - 1
+    const built = buildProfile('', upTo(usage, key), upTo(dayText, key), {}, [], '', close)
+    log[key] = { real: built.potential?.score ?? built.score, actual: built.score, escala: SCALE_VERSION }
+  }
+
+  return log
 }
 
 export const metricName = (id: string) => ALL_METRICS.find(metric => metric.id === id)?.name ?? id
@@ -272,16 +305,18 @@ export const parseJson = (text: string): Record<string, unknown> | undefined => 
 }
 
 // ── Nivel real ────────────────────────────────────────────────────────────────────────────────────────
-// «Máximo recurrente» (0.5.0, regla de Tomás 2026-11-26): the highest level a person reached at least 4 times
-// in the last 45 days, with 2 of those times inside 10 consecutive days. Once reached it is remembered for
-// 120 days, so vacations or light weeks never pull it down. Light days (few prompts or tokens) never count.
+// 0.8.0 (regla de Tomás 2026-11-30): the highest level a person reached on at least 10 DAYS of the last 60, with at least 3
+// of those days inside one window of 15 calendar days. A «time» is a day on which the level was reached (once or ten times that
+// day counts one). Once reached it is remembered for 180 days, so vacations or light weeks never pull it down. Light days (few
+// prompts or tokens) never count. 0.5.0-0.7.x asked 4 times in 45 days, 2 of them within 10 days, memory 120.
 export const REAL = {
   minPrompts: 8, // a day with fewer prompts is a light day
   minTokens: 50_000, // …and so is one under the first «consumo» cut
-  window: 45, // days read
-  times: 4, // times the level must be reached
-  within: 10, // two of them inside this many consecutive days
-  memory: 120, // days a reached level is remembered
+  window: 60, // days read
+  times: 10, // days on which the level must be reached
+  within: 15, // …and some `spread` of them inside this many calendar days
+  spread: 3, // days that must fall inside one `within` window
+  memory: 180, // days a reached level is remembered
   fullDays: MINIMUMS.realFullDays, // substantive days for full confidence (advisor table: 10, was 8)
   crackScore: MINIMUMS.crackScore, // the Referente band
   crackConfidence: MINIMUMS.crackConfidence, // advisor table: 1, was 0.75
@@ -292,7 +327,7 @@ const PERIOD_METRICS = new Set(['adopcion', 'variedad'])
 
 export const isSubstantive = (day: Day | undefined): day is Day => day !== undefined && day.prompts >= REAL.minPrompts && day.tokens >= REAL.minTokens
 
-// Each day's recurrent maximum, per metric, for the 120-day memory (kept in the store as `realMemory`).
+// Each day's recurrent maximum, per metric, for the 180-day memory (kept in the store as `realMemory`).
 export type RealMemory = Record<string, Record<string, number>>
 
 // The Potential of types/index.d.ts plus what the spider, the memory and the audit need.
@@ -310,18 +345,29 @@ export type PotentialLevels = Potential & {
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n))
 const noonOf = (key: string) => Date.parse(`${key}T12:00:00Z`)
 
-// The highest level reached on `times` days, two of them less than `within` days apart; null when none qualifies.
-export const recurrentMax = (seen: readonly { key: string; level: number }[], times: number = REAL.times, within: number = REAL.within): number | null => {
+// The highest level reached on `times` different days, `spread` of them inside one window of `within` calendar days (a window
+// of 15 days spans day 1 to day 15: its ends are 14 days apart); null when none qualifies. A day counts once however many times
+// the level was reached in it.
+export const recurrentMax = (seen: readonly { key: string; level: number }[], times: number = REAL.times, within: number = REAL.within, spread: number = REAL.spread): number | null => {
   const candidates = [...new Set(seen.map(item => item.level))].sort((a, b) => b - a)
   for (const level of candidates) {
-    const days = seen.filter(item => item.level >= level).map(item => noonOf(item.key)).sort((a, b) => a - b)
+    const days = [...new Set(seen.filter(item => item.level >= level).map(item => item.key))].sort().map(noonOf)
     if (days.length < times) continue
-    if (days.some((ms, i) => i > 0 && ms - (days[i - 1] ?? ms) < within * DAY)) return level
+    if (days.some((ms, i) => i + spread - 1 < days.length && (days[i + spread - 1] as number) - ms <= (within - 1) * DAY)) return level
   }
   return null
 }
 
-// The memory's best level per metric over the last 120 days.
+// What the store keeps under `realMemory`: the days plus the scale they were computed on. A memory of another scale (or the bare
+// 0.7.x map) is forgotten: its levels were read on the softer scale and must not hold up the new one.
+export type RealMemoryStore = { escala: string; dias: RealMemory }
+export const memoryOf = (raw: unknown): RealMemory => {
+  const found = raw as Partial<RealMemoryStore> | null | undefined
+  return found !== null && typeof found === 'object' && found.escala === SCALE_VERSION && found.dias !== null && typeof found.dias === 'object' ? (found.dias as RealMemory) : {}
+}
+export const memoryStore = (dias: RealMemory): RealMemoryStore => ({ escala: SCALE_VERSION, dias })
+
+// The memory's best level per metric over the last 180 days.
 export const remembered = (memory: RealMemory, now: number): Record<string, number> => {
   const from = dayKey(now - REAL.memory * DAY)
   const best: Record<string, number> = {}
@@ -332,7 +378,7 @@ export const remembered = (memory: RealMemory, now: number): Record<string, numb
   return best
 }
 
-// Adds today's recurrent maxima to the memory and drops what is older than 120 days.
+// Adds today's recurrent maxima to the memory and drops what is older than 180 days.
 export const remember = (memory: RealMemory, now: number, today: Record<string, number>): RealMemory => {
   const from = dayKey(now - REAL.memory * DAY)
   const kept: RealMemory = Object.fromEntries(Object.entries(memory).filter(([key]) => key >= from))

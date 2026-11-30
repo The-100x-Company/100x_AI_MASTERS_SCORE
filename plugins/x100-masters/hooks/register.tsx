@@ -2,8 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import type { Category, Consumo, MastersProfile, Recommendation, Team, TeamTalent } from '../types'
 import { CATEGORIES, CATEGORY_NAMES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
-import { addReading, buildProfile, codeValues, dayKey, emptyDay, isAutomationCall, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, KEEP_DAYS, mergeLevel, parseJson, prune, remember, totals } from './score'
-import type { DayText, RealMemory, TextLevel, Usage } from './score'
+import { addReading, buildProfile, codeValues, dayKey, emptyDay, isAutomationCall, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, KEEP_DAYS, SCALE_VERSION, memoryOf, memoryStore, mergeLevel, parseJson, prune, rebuildScoreLog, remember, totals } from './score'
+import type { DayText, TextLevel, Usage } from './score'
 import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch, isScheduledRun } from './backfill'
 import type { Sample } from './backfill'
 import { BYLINE, PORTAL_NAME, TITLE, improvements, portalFiles, spider, webIcon } from './visuals'
@@ -31,20 +31,21 @@ import type { TalentStore } from './talent-score'
 import { applyAreaBaseline, areasDeep, areasObserve, areasPayload, readAreas } from './areas'
 import { AREA_BASELINE_E } from './areas-baseline'
 
-// areas: hilo E's b3 cuts (uniform bands, strong area from 20 % of Ocupación, Doctoral at 95). Module level, no `$`; the id travels in the package (areas.v = «r3.b3»).
+// areas: hilo E's b4 cuts (0.8.0) (uniform bands, strong area from 20 % of Ocupación, Doctoral at 95). Module level, no `$`; the id travels in the package (areas.v = «r4.b4»).
 applyAreaBaseline(AREA_BASELINE_E)
 
 // «Tu AI Score» by The 100x Co. Measures how well a person uses Claude on 41 metrics in four categories and
 // sends the scores, never the prompts and never the email (only its hash). Any company can use it: the server
 // knows which organizations and domains belong to which company, and hands each install a key on its first send.
-// On its first run it sweeps the person's last 45 days of local transcripts; after that, code counts every prompt
+// On its first run it sweeps the person's last 60 days of local transcripts; after that, code counts every prompt
 // and tool, Haiku reads each 10-prompt window and Sonnet does the full evaluation once a day.
 
 const PANE = 'x100-masters'
 const VERSION = '0.7.1'
 // The band speaks in first person; the portal keeps «Tu AI Score».
 const BAND_TITLE = 'Mi AI Score'
-const SWEEP = 'v4'
+// 0.8.0: the sweep reruns once per scale, so every day is read again on it (score.ts SCALE_VERSION).
+const SWEEP = `v4-${SCALE_VERSION}`
 const WINDOW = 10
 const DAY = 86_400_000
 // The doors into Supabase (100x-staging): checked RPCs. The publishable key is public by design; the functions,
@@ -278,8 +279,8 @@ const refreshNudge = async ($: EngineInterface, built: MastersProfile, usage: Us
   await update($, nudge, () => chosen)
   // Today's score and place, for tomorrow's celebrations (two weeks kept).
   const keep = (record: Record<string, unknown>, days = 14) => Object.keys(record).sort().slice(0, -days).forEach(day => delete record[day])
-  log[key] = { real: built.potential?.score ?? built.score, actual: built.score }
-  keep(log, KEEP_DAYS) // 0.7.0: 45 days, what the one-time resend of past days reads
+  log[key] = { real: built.potential?.score ?? built.score, actual: built.score, escala: SCALE_VERSION }
+  keep(log, KEEP_DAYS) // 60 days (0.8.0, was 45): what the one-time resend of past days reads
   await $.store.set('scoreLog', log)
   const at = (team?.personas ?? []).findIndex(person => person.yo)
   if (at >= 0) {
@@ -293,7 +294,7 @@ const refresh = async ($: EngineInterface) => {
   const now = Date.now()
   const { email } = await identity($)
   const usage = prune(await load<Usage>($, 'usage', {}), now)
-  const memory = await load<RealMemory>($, 'realMemory', {})
+  const memory = memoryOf(await load<unknown>($, 'realMemory', null))
   const built = buildProfile(
     email,
     usage,
@@ -304,7 +305,7 @@ const refresh = async ($: EngineInterface) => {
     now,
     memory,
   )
-  if (Object.keys(built.realToday).length > 0) await $.store.set('realMemory', remember(memory, now, built.realToday))
+  if (Object.keys(built.realToday).length > 0) await $.store.set('realMemory', memoryStore(remember(memory, now, built.realToday)))
   await update($, profile, () => built)
   await refreshNudge($, built, usage).catch(() => undefined)
 
@@ -358,11 +359,13 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
     combinado: await load<Combinado | null>($, 'combinadoPropio', null),
     aporte,
   })
-  // Once per install and company key: the score log's past days go too, so the ranking and 100x's copy have history.
+  // Once per install, company key and scale: the score log's past days go too, so the ranking and 100x's copy have history.
+  // 0.8.0: only days read on the current scale go; the mark carries the scale, so a new scale resends the whole window.
   const resent = await load<string[]>($, 'reenvio', [])
-  const first = !resent.includes(keys.actual.id)
+  const mark = `${keys.actual.id}@${SCALE_VERSION}`
+  const first = !resent.includes(mark)
   const log = await load<ScoreLog>($, 'scoreLog', {})
-  const past = first ? Object.entries(log).filter(([key]) => key < day && key >= dayKey(now - KEEP_DAYS * DAY)).map(([key, entry]) => armaSobrePasado(context, key, at, who.nombre, entry.actual)) : []
+  const past = first ? Object.entries(log).filter(([key, entry]) => key < day && key >= dayKey(now - KEEP_DAYS * DAY) && entry.escala === SCALE_VERSION).map(([key, entry]) => armaSobrePasado(context, key, at, who.nombre, entry.actual)) : []
   // Only sealed envelopes stay queued: plain 0.6.x packages (schemas /3 and /4) are dropped, never sent. Queued /5 ones
   // are kept (a day sent while offline is not rebuilt: the past-days resend runs once per key), and today's goes as /6.
   const queued = (await load<Sobre[]>($, 'outbox', [])).filter(entry => ESQUEMAS_VALIDOS.includes(entry.esquema))
@@ -384,7 +387,7 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
     }
   }
   await $.store.set('outbox', left)
-  if (first && !left.some(entry => past.includes(entry))) await $.store.set('reenvio', [...resent, keys.actual.id])
+  if (first && !left.some(entry => past.includes(entry))) await $.store.set('reenvio', [...resent, mark])
 }
 
 // The ranking with nobody in it, to say why: this computer has no key, or its key opens none of the rows.
@@ -567,7 +570,7 @@ const evaluateDaily = async ($: EngineInterface) => {
   await send($, 'diaria')
 }
 
-// First run (and once per new sweep version): rebuild the last 45 days from the person's local transcripts,
+// First run (and once per new sweep version or scale): rebuild the last 60 days from the person's local transcripts,
 // read one sample of each day with Haiku, then send. Runs once per person and machine, in the background.
 const sweep = async ($: EngineInterface) => {
   if (isSweeping || (await load<string>($, 'barrido', '')) === SWEEP) return
@@ -609,7 +612,7 @@ const sweep = async ($: EngineInterface) => {
     for (const [key, day] of Object.entries(swept)) usage[key] = { ...day, mobile: Math.max(day.mobile ?? 0, live[key]?.mobile ?? 0) }
     await $.store.set('usage', prune(usage, now))
     const done = await load<string[]>($, 'barridoLeidos', [])
-    for (const key of Object.keys(swept).sort().slice(-45)) {
+    for (const key of Object.keys(swept).sort().slice(-KEEP_DAYS)) {
       // A day already read by this sweep version is not read again (a sweep cut short resumes).
       if (done.includes(key)) continue
       const sample = pickPrompts(state.samples[key] ?? [])
@@ -621,6 +624,10 @@ const sweep = async ($: EngineInterface) => {
       done.push(key)
       await $.store.set('barridoLeidos', done)
     }
+    // 0.8.0: the past days of the score log, rebuilt on the current scale; entries of the live log of this scale stay.
+    const rebuilt = rebuildScoreLog(usage, await load<DayText>($, 'dayText', {}), now)
+    const current = Object.fromEntries(Object.entries(await load<ScoreLog>($, 'scoreLog', {})).filter(([, entry]) => entry.escala === SCALE_VERSION))
+    await $.store.set('scoreLog', { ...rebuilt, ...current })
     await $.store.set('barrido', SWEEP)
     await $.store.set('barridoLeidos', [])
     await send($, 'barrido')
@@ -983,7 +990,7 @@ export const register: Register = on => {
     })
     void refresh($).catch(() => undefined)
     void combinaPerfiles($).catch(() => undefined)
-    // areas: after the 45-day sweep, the deep business-area calculation over the whole history (once per rubric).
+    // areas: after the 60-day sweep, the deep business-area calculation over the whole history (once per rubric).
     void sweep($).catch(() => undefined).then(() => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
 
     return next(e)

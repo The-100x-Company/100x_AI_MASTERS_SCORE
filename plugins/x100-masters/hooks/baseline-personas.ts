@@ -6,7 +6,7 @@ import { ARCHETYPE_CUTS, COCREATION_CUTS, DIM_CUTS, PAIR_CUTS } from './baseline
 import type { Cuts } from './baseline-table'
 import { addTalent, emptyTalent, TALENT } from './talent-score'
 import type { TalentLabel, TalentStore } from './talent-score'
-import { dayKey } from './score'
+import { SCALE_VERSION, dayKey } from './score'
 import type { Day, DayText, Usage } from './score'
 import type { SeniorityId } from './baseline'
 
@@ -190,7 +190,7 @@ export const personaText = (spec: PersonaSpec, now: number = PERSONA_NOW): DayTe
     text[key] = Object.fromEntries(
       TEXT_METRICS.map((metric, j) => {
         const noise = (((i * 7 + j * 3) % 5) - 2) * 0.1
-        return [metric.id, { sum: Math.max(1, Math.min(5, spec.text + noise)), n: 1 }]
+        return [metric.id, { sum: Math.max(1, Math.min(5, spec.text + noise)), n: 1, v: SCALE_VERSION }]
       }),
     )
   })

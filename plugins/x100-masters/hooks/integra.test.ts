@@ -67,15 +67,15 @@ test('the hero names both scores with the display level, whatever name the profi
   expect(page.includes('>Competente<')).toBe(false)
 })
 
-test('the business areas run with the b3 cuts of hilo E, applied by register.tsx', () => {
-  expect(AREA_BASELINE.id).toBe('b3')
+test('the business areas run with the b4 cuts (0.8.0), applied by register.tsx', () => {
+  expect(AREA_BASELINE.id).toBe('b4')
   expect(AREA_BASELINE.strong).toBe(AREA_PROFILE.strong)
   expect(AREA_BASELINE.strong).toBe(20)
   expect(AREA_BASELINE.doctoral).toBe(DOCTORAL_CUT)
   for (const sub of SUBAREAS) {
     const cuts = SUB_CUTS[sub.id]
     const bands = AREA_BASELINE.subareas[sub.id]?.bands
-    expect(cuts).toEqual([5, 35, 57.5, 80])
+    expect(cuts).toEqual([10, 40, 62.5, 85])
     expect(bands?.map(([lo]) => lo).slice(1)).toEqual([...(cuts ?? [])])
   }
 })

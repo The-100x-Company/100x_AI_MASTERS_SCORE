@@ -55,8 +55,8 @@ export const TITLE = 'Tu AI Score'
 export const BYLINE = 'by The 100x Co'
 export const REAL_NAME = 'Nivel real'
 export const NOW_NAME = 'Momento actual'
-export const REAL_ABOUT = 'El nivel más alto que alcanzaste al menos 4 veces en 45 días, 2 de ellas en 10 días seguidos. Se queda 120 días: no baja si descansas ni por días de consultas sencillas.'
-export const REAL_UNSURE = 'Aún faltan días de trabajo para confirmar tu nivel real: cada nivel se confirma al repetirlo 4 veces.'
+export const REAL_ABOUT = 'El nivel más alto que alcanzaste al menos 10 días en los últimos 60, 3 de ellos dentro de 15 días seguidos. Se queda 180 días.'
+export const REAL_UNSURE = 'Aún faltan días de trabajo para confirmar tu nivel real: cada nivel se confirma al repetirlo 10 días.'
 export const NOW_ABOUT = 'Cómo usaste Claude en tus últimos 10 días de trabajo. Sube y baja con lo que haces cada día.'
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -722,8 +722,11 @@ const PORTAL_JS = String.raw`(() => {
   cols = [
     { key: 'pos', label: '#', num: true, fixed: true, get: p => rankOf.get(p) },
     { key: 'nombre', label: orgRows() ? 'Organización' : 'Persona', fixed: true, get: p => p.nombre || '' },
-    { key: 'real', label: 'Nivel real', num: true, def: true, nofilter: true, group: 'Base', info: 'Su nivel más alto, repetido 4 veces en 45 días\n2 de esas veces en 10 días seguidos\nSe queda 120 días', get: p => realOf(p), cell: p => lvCell(realOf(p), 'real') },
-    { key: 'now', label: 'Nivel momentáneo', num: true, def: true, nofilter: true, group: 'Base', info: 'Promedio de sus últimos 10 días de trabajo\nSube y baja con lo que hace cada día', get: p => p.puntaje, cell: p => lvCell(p.puntaje, 'now') },
+    { key: 'real', label: 'Nivel real', num: true, def: true, nofilter: true, group: 'Base', info: 'Su nivel más alto, alcanzado 10 días en los últimos 60
+3 de ellos dentro de 15 días seguidos
+Se queda 180 días', get: p => realOf(p), cell: p => lvCell(realOf(p), 'real') },
+    { key: 'now', label: 'Nivel momentáneo', num: true, def: true, nofilter: true, group: 'Base', info: 'Promedio de sus últimos 10 días de trabajo
+Sube y baja con lo que hace cada día', get: p => p.puntaje, cell: p => lvCell(p.puntaje, 'now') },
     { key: 'adn', label: 'ADN', def: true, group: 'Base', info: 'Su arquetipo principal y el par que forma con el segundo\nAparece cuando su radiografía está lista', get: p => adnText(p),
       cell: p => { const a = leadArch(p) ? ARCH[leadArch(p)] : null; return a ? '<td class="adn-c"><span class="adn-i">' + a[3] + '</span><span class="adn-t">' + esc(adnText(p)) + '</span></td>' : '<td class="adn-c dash">—</td>' } },
     { key: 'perfil', label: 'Perfil', def: true, group: 'Base', info: 'La forma de su expertise en las áreas de negocio\nI: una a fondo · T: una a fondo y base ancha\nPi: dos · Peine: tres o más · Generalista: varias a nivel medio', get: p => perfilText(p), cell: p => pfCell(p) },
