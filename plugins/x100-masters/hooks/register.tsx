@@ -4,7 +4,7 @@ import type { Category, Consumo, MastersProfile, Recommendation, Team, TeamTalen
 import { CATEGORIES, CATEGORY_NAMES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
 import { addReading, buildProfile, codeValues, dayKey, emptyDay, isAutomationCall, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, KEEP_DAYS, mergeLevel, parseJson, prune, remember, totals } from './score'
 import type { DayText, RealMemory, TextLevel, Usage } from './score'
-import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch } from './backfill'
+import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch, isScheduledRun } from './backfill'
 import type { Sample } from './backfill'
 import { BYLINE, PORTAL_NAME, TITLE, improvements, portalFiles, spider, webIcon } from './visuals'
 import { candadoIcon } from './icons'
@@ -44,7 +44,7 @@ const PANE = 'x100-masters'
 const VERSION = '0.7.1'
 // The band speaks in first person; the portal keeps «Tu AI Score».
 const BAND_TITLE = 'Mi AI Score'
-const SWEEP = 'v3'
+const SWEEP = 'v4'
 const WINDOW = 10
 const DAY = 86_400_000
 // The doors into Supabase (100x-staging): checked RPCs. The publishable key is public by design; the functions,
@@ -602,10 +602,10 @@ const sweep = async ($: EngineInterface) => {
       }
     }
     const swept = finishSweep(state)
-    // The sweep is the truth for the days it saw; phone use is only seen live, so it is kept.
+    // The sweep is the truth for the days it saw; phone use seen live (prompts that arrived by Remote Control) is kept too, once.
     const live = await load<Usage>($, 'usage', {})
     const usage: Usage = { ...live }
-    for (const [key, day] of Object.entries(swept)) usage[key] = { ...day, mobile: live[key]?.mobile ?? 0 }
+    for (const [key, day] of Object.entries(swept)) usage[key] = { ...day, mobile: Math.max(day.mobile ?? 0, live[key]?.mobile ?? 0) }
     await $.store.set('usage', prune(usage, now))
     const done = await load<string[]>($, 'barridoLeidos', [])
     for (const key of Object.keys(swept).sort().slice(-45)) {
@@ -1006,6 +1006,7 @@ export const register: Register = on => {
 
   // Observe only: the prompt goes on untouched.
   on('prompt.submit', async ($, e, next) => {
+    if (isScheduledRun(e.text)) await touchDay($, day => { day.cloud = (day.cloud ?? 0) + 1 }).catch(() => undefined)
     if (PERSON.has(e.origin.kind)) await observePrompt($, e.text, e.origin.kind === 'bridge' || surface === 'mobile').catch(() => undefined)
 
     return next(e)

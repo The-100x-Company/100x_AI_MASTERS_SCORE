@@ -193,7 +193,7 @@ export const GUIDE: Record<string, { measure: string; how: string[]; examples: s
     ],
   },
   movil: {
-    measure: 'Manejas tus sesiones de Claude desde el teléfono o la web con Remote Control.',
+    measure: 'Manejas sesiones desde el teléfono o la web con Remote Control; solo se ve su rastro en este equipo.',
     how: [
       'Escribe /remote-control en la sesión que quieres seguir fuera de tu escritorio.',
       'Abre la app de Claude en tu teléfono y toca Code para ver esa sesión.',
@@ -223,7 +223,7 @@ export const GUIDE: Record<string, { measure: string; how: string[]; examples: s
     ],
   },
   nube: {
-    measure: 'Mandas trabajo a correr en la nube, sin depender de tu computadora.',
+    measure: 'Mandas sesiones cloud, rutinas y tareas programadas desde este equipo. Lo hecho fuera de él no se ve.',
     how: [
       'Elige «Cloud» en el selector de entorno, debajo del cuadro de mensaje.',
       'Escribe /schedule para crear una tarea programada que corre en la nube.',
@@ -644,9 +644,9 @@ export const MEASURE_THEM: Record<string, string> = {
   conectores: 'Usa apps conectadas vía MCP en su día a día.',
   conduccion: 'Detiene a Claude y corrige el rumbo cuando ve que se desvía.',
   escritorio: 'Hace su trabajo en la app de escritorio de Claude.',
-  movil: 'Maneja sus sesiones de Claude desde el teléfono o la web con Remote Control.',
+  movil: 'Maneja sesiones de su equipo desde el teléfono o la web con Remote Control.',
   artefactos: 'Publica tableros, páginas y apps pequeñas como artefactos en claude.ai.',
-  nube: 'Manda trabajo a correr en la nube, sin depender de su computadora.',
+  nube: 'Manda a la nube o a una agenda sesiones, rutinas y tareas programadas desde su equipo.',
   delegacion: 'Le pide a Claude repartir el trabajo en agentes que avanzan al mismo tiempo.',
   automatizacion: 'Tiene tareas que Claude corre solo, sin pedirlas cada vez.',
   comandos: 'Arranca su trabajo repetido con comandos guardados que llama con /.',
