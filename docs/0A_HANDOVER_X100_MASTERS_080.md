@@ -1,5 +1,7 @@
 # x100-masters 0.8.0 · Traspaso (2026-11-30, hora de México)
 
+> Vigente: `docs/0A_HANDOVER_X100_MASTERS_090.md` (0.8.1 y 0.9.0). Este documento sigue valiendo para «dónde está todo» y «cómo se trabaja».
+
 Para el agente que continúa sin contexto. Léelo completo antes de tocar nada. Lo que no esté verificado dice
 «sin verificar». Este repo es PÚBLICO: nunca escribas aquí llaves, verificadores, correos ni hashes de personas.
 
