@@ -121,3 +121,10 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
 ## 0.7.1 (2026-11-29, rama `fix/x100-masters-071-tab-portal`)
 
 - [x] Comentario de Tomás (2026-11-29): «El tab 100x (todas las organizaciones) debe ser el tercer tab del portal HTML que abre /masters, junto a "Mi nivel" y "Ranking <empresa>"; no solo en el panel lateral». El portal gana `#100x` solo con `X100_SCORE_PRIVATE` (`portalFiles`, 7.º parámetro); URL como estado (`#100x?org=<id>&orden=media&dir=desc`). El panel lateral conserva su tab.
+- [x] Comentario de Tomás (2026-11-29): «el ranking de los clientes de 100x (tab 3) debería ser idéntico al ranking de empresa demo solo que agrega a nivel 3 la información y permite drill down hacia abajo». El tab «100x» ES el ranking de empresa (mismo panel y mismo script de `visuals.ts`, sin pantalla propia), un nivel arriba:
+  - Nivel 3 `#100x`: cada fila es una organización cliente (puntaje, nivel, categorías y métricas = media de sus personas con puntaje en 30 días; columna «Personas»).
+  - Nivel 2 `#100x?org=<id>`: el ranking de esa organización, sus personas como «Usuario NN».
+  - Nivel 1 `#100x?org=<id>&persona=<NN>`: la misma hoja de persona.
+  - `orden` y `dir` viajan en la URL; «←» en cada nivel.
+  - La copia anónima no trae nombre, nivel real, días, ADN, áreas, licencia, resumen, recomendaciones ni consumo: esas columnas, filtros, ejes y bloques NO se dibujan (nunca «en formación» ni un cero).
+  - Regla para lo que venga: lo nuevo del ranking de empresa llega solo al tab «100x»; no crear vistas propias en `global-portal.ts`.

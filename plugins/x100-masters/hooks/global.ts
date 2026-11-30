@@ -70,7 +70,8 @@ const median = (list: readonly number[]) => {
   return sorted.length % 2 === 1 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2
 }
 
-export type Persona = { usuario: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; dia: string; activa: boolean }
+// `niveles`: the level (1 to 5) of each metric in the person's latest copy.
+export type Persona = { usuario: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; activa: boolean }
 export type PuntoDia = { dia: string; media: number; categorias: Record<Category, number | null> }
 export type Organizacion = {
   id: string
@@ -133,7 +134,7 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
     const personas: Persona[] = seudos.map((seudo, i) => {
       const row = latest.get(seudo) as CopiaAbierta
 
-      return { usuario: `Usuario ${String(i + 1).padStart(width, '0')}`, seudo, puntaje: row.puntaje, nivel: row.nivel, categorias: row.categorias, dia: row.dia, activa: row.dia > desde30 }
+      return { usuario: `Usuario ${String(i + 1).padStart(width, '0')}`, seudo, puntaje: row.puntaje, nivel: row.nivel, categorias: row.categorias, niveles: row.niveles, dia: row.dia, activa: row.dia > desde30 }
     })
     const active = seudos.filter(seudo => (latest.get(seudo) as CopiaAbierta).dia > desde30)
     const scores = active.map(seudo => (latest.get(seudo) as CopiaAbierta).puntaje)

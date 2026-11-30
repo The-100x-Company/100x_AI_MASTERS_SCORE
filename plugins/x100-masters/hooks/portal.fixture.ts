@@ -6,6 +6,7 @@ import { talentProfile } from './talent-score'
 import type { TalentStore } from './talent-score'
 import { AREAS, SUBAREAS } from './areas'
 import type { AreasPayload, Category, MastersProfile, Team, TeamPerson } from '../types'
+import type { CopiaAbierta } from './global'
 
 // A small deterministic generator, so every run draws the same team.
 const rng = (seed: number) => () => {
@@ -130,4 +131,30 @@ export const syntheticTalent = () => {
   for (let d = 0; d < 12; d++)
     store.days[`2026-11-${String(10 + d).padStart(2, '0')}`] = { w: { builder: 5, strategist: 4, data: 2, planner: 1.5, creative: 1, connector: 0.8 }, total: 14, n: 20, c: 9 }
   return talentProfile(store)
+}
+
+// Invented client organizations for the «100x» tab, as global.ts has them once opened: per person a copy from five
+// weeks ago and one from two days ago (score, categories and one level per metric; never a name). Deterministic.
+export const SYNTHETIC_ORGS: [string, number][] = [['Acme Zorros', 14], ['Beta Delfines', 9], ['Gamma Halcones', 6]]
+export const syntheticCopias = (hoy: string, orgs: [string, number][] = SYNTHETIC_ORGS): CopiaAbierta[] => {
+  const day = (back: number) => new Date(Date.parse(`${hoy}T00:00:00Z`) - back * 86_400_000).toISOString().slice(0, 10)
+  const hex = (n: number) => n.toString(16).padStart(32, '0')
+  return orgs.flatMap(([org, size], o) => {
+    const next = rng(o * 104729 + 17)
+    const empresa = `00000000-0000-4000-8000-${String(o + 1).padStart(12, '0')}`
+    return Array.from({ length: size }, (_, k) => {
+      const skill = 0.2 + o * 0.08 + next() * 0.6
+      return [35, 2].map((back, at) => {
+        const niveles: Record<string, number> = {}
+        for (const metric of ALL_METRICS) niveles[metric.id] = Math.max(1, Math.min(5, round1(1 + (skill + at * 0.05) * 4 * (0.6 + next() * 0.6))))
+        const cat = (c: Category) => {
+          const ids = ALL_METRICS.filter(metric => metric.category === c).map(metric => niveles[metric.id] ?? 1)
+          return Math.round(((ids.reduce((t, v) => t + v, 0) / ids.length - 1) / 4) * 100)
+        }
+        const categorias = Object.fromEntries(CATEGORIES.map(c => [c, cat(c)])) as Record<Category, number | null>
+        const puntaje = Math.round(CATEGORIES.reduce((t, c) => t + (categorias[c] ?? 0), 0) / 4)
+        return { empresa, org, seudo: hex((o + 1) * 100000 + k * 7919 + 13), puntaje, nivel: tierOf(puntaje), categorias, niveles, dia: day(back) }
+      })
+    }).flat()
+  })
 }
