@@ -99,7 +99,7 @@ test('M1: the portal escapes the spend, the real level and the archetype scores 
   const team = syntheticTeam(4, true)
   const page = portalFiles(syntheticProfile(team), team, syntheticTalent())[0]?.content ?? ''
   expect(page).toContain("esc(fmtTok(tok(p)))")
-  expect(page).toContain("'\">real ' + esc(realValue)")
+  expect(page).toContain("esc(fm(T('realShort'), { n: realValue }))")
   expect(page).toContain("esc(t.puntajes[id] || 0) + '</tspan>")
 })
 

@@ -1,4 +1,4 @@
-# Línea base por seniority «Tu Claude Score» (x100-masters)
+# Línea base por seniority «Tu AI Score» (x100-masters)
 
 Hilo E, 2026-11-28. Código: `plugins/x100-masters/hooks/baseline.ts` (escala, curva, cortes, `BASELINE`), `baseline-personas.ts` y `baseline-areas-fixtures.ts` (personas sintéticas), `baseline.test.ts` (prueba).
 Versión de línea base: `e1-2026-11-28+mesa-2026-11-28`. Cortes: `hooks/baseline-table.ts`, generado por la mesa de asesores (sección 4); es la única fuente para el motor, la prueba y este documento.

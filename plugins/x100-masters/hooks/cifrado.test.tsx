@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { b64u, parseLlave, personaK, pruebaDe } from './cripto'
 import { personaOf } from './hash'
@@ -176,6 +176,7 @@ test('0.8: a 0.7.x registration (persona in plain, no persona_k) registers again
 })
 
 test('0.8: a key that is not the company\'s is refused at registration: clear message, nothing saved, ranking says it does not match', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const h = harness($, on, { key: false, refuse: 'llave de empresa no coincide' })
   const writes: string[] = []
   on('fs.write', (_$, e) => {

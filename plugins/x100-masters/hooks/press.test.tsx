@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test, mock } from 'claude-code/testing'
 
 const BAND = {
   component: 'AbovePrompt',
@@ -31,6 +31,7 @@ test('pressing the band writes the portal and opens it', async ($, on) => {
 })
 
 test('a refused write falls back to the next folder and a refused open says where the page is', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const seen: string[] = []
   const toasts: string[] = []
   on('store.get', () => ({ value: undefined }))
@@ -51,7 +52,7 @@ test('a refused write falls back to the next folder and a refused open says wher
   on('http.fetch', () => ({ deny: 'offline' }))
   const band = await $.ui.mount({ plugin: 'x100-masters', surface: 'desktop', ...BAND })
   await band.press({ key: 'masters-open' })
-  expect(seen.length).toBe(1)
+  expect(seen.filter(path => /tu-ai-score\.html$/.test(path)).length).toBe(1)
   expect(toasts.some(t => t.includes('ábrelo desde ahí'))).toBe(true)
   await band.unmount()
 })

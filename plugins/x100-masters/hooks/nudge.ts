@@ -4,6 +4,7 @@
 import type { MastersProfile, Team } from '../types'
 import type { Usage } from './score'
 import { SCALE_VERSION, dayKey } from './score'
+import { fmt, nombreParaModelo, t } from './i18n'
 
 export type Nudge = { icon: string; text: string; tip?: boolean }
 // `escala` (0.8.0): the scale that day's scores were read on (score.ts SCALE_VERSION); a day without it is of the older scale.
@@ -12,20 +13,7 @@ export type ScoreLog = Record<string, { real: number; actual: number; escala?: s
 const level = (profile: MastersProfile, id: string) => profile.metrics.find(metric => metric.id === id)?.level ?? null
 const value = (profile: MastersProfile, id: string) => profile.metrics.find(metric => metric.id === id)?.value ?? 0
 
-// Tools worth celebrating the first time, in plain words.
-const NEW_TOOLS: Record<string, string> = {
-  Artifact: 'tu primer artefacto',
-  CronCreate: 'una tarea programada',
-  ScheduleWakeup: 'un loop que trabaja solo',
-  Monitor: 'un monitor',
-  RemoteTrigger: 'un disparador remoto',
-  Agent: 'un subagente',
-  Workflow: 'un workflow de agentes',
-  Skill: 'una skill',
-  AskUserQuestion: 'una entrevista antes de construir',
-  ExitPlanMode: 'un plan antes de construir',
-  'mcp:scheduled-tasks': 'una tarea programada',
-}
+// Tools worth celebrating the first time, in plain words (the words live in the dictionary: nudge.herramientas).
 
 const isWeekend = (key: string) => {
   const weekday = new Date(`${key}T12:00:00Z`).getUTCDay()
@@ -67,17 +55,17 @@ export const celebrations = (profile: MastersProfile, usage: Usage, log: ScoreLo
   const before = Object.keys(log).filter(key => key < today && log[key]?.escala === SCALE_VERSION).sort().pop()
   const prev = before === undefined ? undefined : log[before]
   const real = profile.potential?.score ?? profile.score
-  if (prev !== undefined && real > prev.real) out.push({ icon: '🎉', text: `Subiste ${real - prev.real} puntos en tu AI Score` })
-  else if (prev !== undefined && profile.score > prev.actual) out.push({ icon: '📈', text: `Tu momento actual subió ${profile.score - prev.actual} puntos` })
+  if (prev !== undefined && real > prev.real) out.push({ icon: '🎉', text: fmt(real - prev.real === 1 ? t().nudge.subisteUno : t().nudge.subiste, { n: real - prev.real }) })
+  else if (prev !== undefined && profile.score > prev.actual) out.push({ icon: '📈', text: fmt(profile.score - prev.actual === 1 ? t().nudge.momentoUno : t().nudge.momento, { n: profile.score - prev.actual }) })
   const rank = rankOf(team)
-  if (rank !== null && lastRank !== null && rank < lastRank) out.push({ icon: '🏆', text: `Subiste al lugar ${rank} del ${team?.ranking ?? 'ranking'}` })
+  if (rank !== null && lastRank !== null && rank < lastRank) out.push({ icon: '🏆', text: fmt(t().nudge.lugar, { lugar: rank, ranking: team?.ranking ?? t().nudge.rankingGenerico }) })
   const days = streak(usage, now)
-  if (days >= 3) out.push({ icon: '🔥', text: `Racha de ${days} días seguidos con Claude` })
+  if (days >= 3) out.push({ icon: '🔥', text: fmt(t().nudge.racha, { n: days }) })
   const todayTools = Object.keys(usage[today]?.tools ?? {})
   const earlier = new Set(Object.entries(usage).filter(([key]) => key < today).flatMap(([, day]) => Object.keys(day.tools)))
-  const fresh = todayTools.find(tool => NEW_TOOLS[tool] !== undefined && !earlier.has(tool))
-  if (fresh !== undefined) out.push({ icon: '✨', text: `Estrenaste ${NEW_TOOLS[fresh]}` })
-  if (profile.potential?.crack === true) out.push({ icon: '💎', text: 'Eres crack: nivel real de 80 o más' })
+  const fresh = todayTools.find(tool => t().nudge.herramientas[tool] !== undefined && !earlier.has(tool))
+  if (fresh !== undefined) out.push({ icon: '✨', text: fmt(t().nudge.estrenaste, { algo: t().nudge.herramientas[fresh] ?? '' }) })
+  if (profile.potential?.crack === true) out.push({ icon: '💎', text: t().nudge.crack })
   return out
 }
 
@@ -88,16 +76,16 @@ export const ruleTips = (profile: MastersProfile): Nudge[] => {
     const found = level(profile, id)
     return found === null || found < under
   }
-  if (low('criterios')) tips.push({ icon: '✅', text: 'Antes de pedir, di cómo se ve «terminado»: 3 criterios que Claude pueda probar' })
-  if (low('verificacion')) tips.push({ icon: '🔍', text: 'Pide evidencia: «muéstrame la salida que prueba que funciona»' })
-  if (value(profile, 'artefactos') === 0) tips.push({ icon: '🧩', text: 'Nunca has hecho un artefacto: pide «hazme un tablero con estos datos»' })
-  if (low('memoria')) tips.push({ icon: '🧠', text: 'Guarda en memoria lo que aprendiste hoy: «recuerda que…» o una nota en MEMORY.md' })
-  if (low('automatizacion')) tips.push({ icon: '⏰', text: 'Programa una tarea: «cada lunes a las 8 revisa esto y mándame el resumen»' })
-  if (low('loops')) tips.push({ icon: '🎯', text: 'Usa /goal para que Claude trabaje hasta terminar algo' })
-  if (value(profile, 'nube') === 0) tips.push({ icon: '☁️', text: 'Manda una tarea larga a la nube y sigue con lo tuyo' })
-  if (value(profile, 'movil') === 0) tips.push({ icon: '📱', text: 'Prueba manejar tu sesión desde la app móvil' })
-  if (low('precision')) tips.push({ icon: '🎯', text: 'Sé preciso: nombra el archivo, el dato y la cifra exacta' })
-  if (low('edge_cases')) tips.push({ icon: '🧪', text: 'Lista los casos raros antes de construir y pide probarlos uno por uno' })
+  if (low('criterios')) tips.push({ icon: '✅', text: t().nudge.reglas.criterios })
+  if (low('verificacion')) tips.push({ icon: '🔍', text: t().nudge.reglas.verificacion })
+  if (value(profile, 'artefactos') === 0) tips.push({ icon: '🧩', text: t().nudge.reglas.artefactos })
+  if (low('memoria')) tips.push({ icon: '🧠', text: t().nudge.reglas.memoria })
+  if (low('automatizacion')) tips.push({ icon: '⏰', text: t().nudge.reglas.automatizacion })
+  if (low('loops')) tips.push({ icon: '🎯', text: t().nudge.reglas.loops })
+  if (value(profile, 'nube') === 0) tips.push({ icon: '☁️', text: t().nudge.reglas.nube })
+  if (value(profile, 'movil') === 0) tips.push({ icon: '📱', text: t().nudge.reglas.movil })
+  if (low('precision')) tips.push({ icon: '🎯', text: t().nudge.reglas.precision })
+  if (low('edge_cases')) tips.push({ icon: '🧪', text: t().nudge.reglas.edgeCases })
   return tips
 }
 
@@ -110,3 +98,8 @@ export const parseNudges = (raw: unknown): Nudge[] =>
 
 // One nudge at a time: celebrations first, then tips; it changes every 3 prompts.
 export const pickNudge = (list: readonly Nudge[], promptsToday: number): Nudge | null => (list.length === 0 ? null : (list[Math.floor(promptsToday / 3) % list.length] ?? null))
+
+// What the model is told so the text people read (advice, summary, nudges) comes back in their language. The prompts
+// themselves stay in Spanish; only this closing line names the language.
+export const instruccionConsejos = () => `Escribe los consejos en ${nombreParaModelo()}.`
+export const instruccionDiaria = () => `Escribe el resumen, las recomendaciones y los empujones en ${nombreParaModelo()}.`

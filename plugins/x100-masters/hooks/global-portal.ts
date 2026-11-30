@@ -6,12 +6,14 @@
 // it the page carries neither the tab nor one byte of global data. Pure: no `$`, no clock, no key.
 import type { Team, TeamPerson } from '../types'
 import { calculaMedias } from './equipo'
+import { fmt, t } from './i18n'
 import type { Global, Organizacion, Persona } from './global'
 import { etiquetaPerfil } from './perfil'
 import { levelName } from './rubric'
 
 export const TAB_100X = '100x'
-export const RANKING_100X = 'Ranking 100x'
+// The title of the organizations' ranking, in the language in force (read when drawn, never at import).
+export const ranking100x = () => t().global.ranking100x
 
 // The tab's state lives in the URL hash: `#100x?org=<id>&persona=<NN>&orden=<column>&dir=asc|desc`. The level is what
 // the hash names: nothing = the organizations, `org` = that organization's ranking, `org` + `persona` = that person's
@@ -122,13 +124,13 @@ export const equiposGlobal = (global: Global): Equipos100x => {
     .filter(org => org.activos > 0 && org.media !== null)
     .map(org => {
       const personas = org.personas.filter(person => person.activa).map(usuarioDe).sort(byScore)
-      const team: Team = { empresa: org.org, ranking: `Ranking ${org.org}`, admin: true, anonimo: true, corte: '', personas, ...calculaMedias(personas) }
+      const team: Team = { empresa: org.org, ranking: fmt(t().global.rankingOrg, { org: org.org }), admin: true, anonimo: true, corte: '', personas, ...calculaMedias(personas) }
 
       return { id: org.id, fila: filaDe(org), team }
     })
     .sort((a, b) => byScore(a.fila, b.fila))
   const filas = orgs.map(item => item.fila)
-  const raiz: Team = { empresa: '100x', ranking: RANKING_100X, admin: true, anonimo: true, organizaciones: true, corte: '', personas: filas, ...calculaMedias(filas), ...(global.omitidas > 0 ? { omitidas: global.omitidas } : {}) }
+  const raiz: Team = { empresa: '100x', ranking: ranking100x(), admin: true, anonimo: true, organizaciones: true, corte: '', personas: filas, ...calculaMedias(filas), ...(global.omitidas > 0 ? { omitidas: global.omitidas } : {}) }
 
   return { raiz, orgs }
 }

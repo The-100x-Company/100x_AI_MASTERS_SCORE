@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { b64u, parseLlave, personaK } from './cripto'
 import { personaOf } from './hash'
@@ -145,6 +145,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
 const keysFile = (h: ReturnType<typeof harness>) => JSON.parse(h.files.get('x100-score-keys.json') ?? '{}') as Record<string, { X100_SCORE_KEY?: string; X100_SCORE_KEY_PREV?: string }>
 
 test('/masters-llave saves the key under the active organization, rotates to PREV and leaves the key nowhere else', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const h = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme' })
   const first = await h.command(K1)
   expect(first.text).toBe('Llave k1 guardada para Acme SA')
@@ -164,6 +165,7 @@ test('/masters-llave saves the key under the active organization, rotates to PRE
 })
 
 test('/masters-llave rejects malformed keys and accounts of no registered company, and writes nothing', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const options: Options = { email: 'luz.paz@acme.com', org: 'org-acme' }
   const h = harness($, on, options)
   for (const bad of ['k1.corta', 'hola', 'k1', `x.${b64u(new Uint8Array(31))}`, `K1.${b64u(new Uint8Array(32))}`])
@@ -178,6 +180,7 @@ test('/masters-llave rejects malformed keys and accounts of no registered compan
 })
 
 test('/masters-llave with no argument says where the key is read from, never its value', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const options: Options = { email: 'luz.paz@acme.com', org: 'org-acme' }
   const h = harness($, on, options)
   expect((await h.command('')).text).toMatch(/Sin llave/)
@@ -199,6 +202,7 @@ test('/masters-llave with no argument says where the key is read from, never its
 })
 
 test('a key saved for one organization is not used by the account of another', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const h = harness($, on, { email: 'luz.paz@otra.com', org: 'org-otra', files: [['x100-score-keys.json', JSON.stringify({ 'org-acme': { X100_SCORE_KEY: K1 } })]] })
   await h.openPanel()
   await new Promise(resolve => setTimeout(resolve, 100))

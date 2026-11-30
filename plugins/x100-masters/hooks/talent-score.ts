@@ -4,6 +4,7 @@ import { ARCHETYPES, PAIRS } from './talent'
 import type { Archetype, ArchetypeId, Pair } from './talent'
 import { dayKey } from './score'
 import { MINIMUMS, talentSeniority } from './baseline'
+import { t } from './i18n'
 import type { Seniority } from './baseline'
 
 // One prompt as Haiku labels it: h = higiene (formato, ortografía, traducir, resumir), d = delegación, c = co-creación.
@@ -95,7 +96,7 @@ export type TalentProfile = {
 const pairOf = (a: ArchetypeId, b: ArchetypeId): Pair => {
   const order = ARCHETYPES.map(item => item.id)
   const [first, second] = order.indexOf(a) < order.indexOf(b) ? [a, b] : [b, a]
-  return PAIRS[`${first}+${second}`] ?? { name: 'Perfil en formación', line: 'Aún reunimos evidencia de tu estilo.', fiction: '', real: '' }
+  return PAIRS[`${first}+${second}`] ?? { name: t().perfil.enFormacion.nombre, line: t().perfil.enFormacion.linea, fiction: '', real: '' }
 }
 
 export const talentProfile = (store: TalentStore): TalentProfile => {

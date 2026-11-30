@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test, mock } from 'claude-code/testing'
 
 const BAND = {
   component: 'AbovePrompt',
@@ -19,6 +19,7 @@ test('the band keeps what others draw and adds one tiny button', async ($, on) =
 })
 
 test('/masters builds the profile and opens the panel', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   // Stand for the host: an empty store, a verified group account and a placed pane.
   on('store.get', () => ({ value: undefined }))
   on('store.set', () => ({ value: undefined }))
