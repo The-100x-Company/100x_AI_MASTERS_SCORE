@@ -31,7 +31,37 @@ auditado (paulmillr/noble-hashes, noble-ciphers, noble-curves; licencia MIT, se 
 | `X100_SCORE_KEY_PREV` | opcional, durante una rotación | igual |
 | `X100_SCORE_PRIVATE` | solo equipos de 100x | base64url de 32 bytes (X25519) |
 
-El mod las lee de `~/.claude/remote-settings.json` → `env`, y si no están, de `~/.claude/settings.json` → `env`.
+**0.7.1: la llave es por organización, no por equipo.** Una computadora puede usar cuentas de dos empresas; cada cuenta cifra
+con la llave de su organización. Clave de organización = `organizationUuid` de la cuenta activa (`~/.claude.json` →
+`oauthAccount`, o `session.identity`) o, si no hay, el dominio del correo. Almacén local del mod:
+`~/.claude/x100-score-keys.json`, `{ "<clave de organización>": { "X100_SCORE_KEY": "k1.…", "X100_SCORE_KEY_PREV": "…"? },
+"_settings": "<clave de organización>"? }`; lo escribe solo el comando `/masters-llave` (y la nota `_settings`).
+
+Orden de lectura para la cuenta activa (la primera fuente con llave válida gana; nunca se mezclan variables de fuentes distintas):
+
+1. `env` de `~/.claude/remote-settings.json` (Managed settings de la organización activa).
+2. La entrada de ESA organización en `x100-score-keys.json`.
+3. `env` de `~/.claude/settings.json`, solo como respaldo de la **primera** organización que lo usó: la primera vez que se
+   usa, el mod anota `_settings: <clave de organización>` en el almacén; cualquier otra organización lo ignora. Es la regla más
+   segura para no cifrar con la llave de otra empresa (una llave escrita una vez en `settings.json` jamás se usa en silencio para
+   una empresa a la que no estaba destinada). Una cuenta sin organización ni dominio no reclama nada.
+
+`X100_SCORE_PRIVATE` se considera solo si el alta de la cuenta activa (`alta.interna`, de la persona actual) es de la empresa
+interna (100x); en una cuenta de cliente se trata como ausente y el tab 100x no aparece. Se lee de Managed settings o, si no, de
+`settings.json`.
+
+Comando `/masters-llave <llave>`: valida con `parseLlave`, registra la instalación con esa llave (si la cuenta no es de una
+empresa registrada responde «Esta cuenta no pertenece a una empresa registrada» y no guarda nada), la guarda bajo la organización
+activa (si ya había otra con id distinto, esa pasa a `X100_SCORE_KEY_PREV`), borra el alta anterior y dispara envío y refresco del
+ranking; responde «Llave k1 guardada para <empresa>» o «Llave no válida». Sin argumento dice de dónde lee la llave la cuenta
+activa (Managed settings, este equipo, `settings.json`, ninguna) y su id, nunca el valor. El hook responde por sí mismo (sin
+`next`) y con `isTextDisplayOnly`; la llave no va al store del mod, a logs, a paquetes ni a los evaluadores (`cleanPromptText` borra
+cualquier llave y descarta la línea del comando). El motor no permite ocultar los argumentos de un comando: la línea tecleada queda
+en el historial de la conversación [?: cuánto de él lee el modelo no se verificó].
+
+Registro: `registro2` rota el token de instalación en el servidor (guarda 5). Por eso el registro es de una sola vuelo por
+(persona, id de llave) y se espera 2 minutos tras un intento que no cuajó; las altas se guardan por persona (`altas`) para que
+cambiar de cuenta y volver no registre de nuevo. Solo se registra cuando no hay alta válida para la persona y el id de llave actuales.
 Sin `X100_SCORE_KEY` el mod no envía nada y el panel local sigue funcionando; el tab Equipo dice que falta la llave.
 La llave pública de 100x es una constante en el código (`X100_PUBLIC`, base64url).
 
@@ -149,9 +179,29 @@ Límite declarado: 100x ve la actividad (contadores, no prompts) de las cuentas 
 
 ## 8. Instalación (docs 0C y 0D, es y en)
 
-- Prompt B (admin): genera `X100_SCORE_KEY` con el aleatorio del sistema, respalda settings anteriores, arma el
-  JSON de Managed settings (`env` + marketplace + plugin), convierte los correos de «individuos aceptados» en
-  hashes SHA-256 en esa computadora, y deja dos textos listos: el mensaje de alta para 100x (nombre, dominios,
-  id de organización, hashes; nunca la llave ni correos) y el Prompt A relleno. Pide guardar la llave en el
-  gestor de contraseñas. INFO declara la copia anónima para 100x.
-- Prompt A (cuenta personal): escribe la llave recibida en `~/.claude/settings.json` → `env` e instala el plugin.
+Nombres: los dos tipos de instalación son **Organización** (en inglés Organization) e **Individuo** (Individual). No hay
+«modo» ni «prompt» A o B. Hay **un solo prompt** que se pega en Claude (el mismo para el admin y para cada persona).
+
+Protocolo de preguntas (obligatorio, antes de tocar nada). El agente primero lee, sin preguntar, `~/.claude.json` →
+`oauthAccount` (correo, organización, `organizationRole`, `seatTier`, tipo de cuenta/plan). Luego pregunta con el módulo de
+preguntas (`AskUserQuestion`; si la superficie no lo tiene, en texto con las mismas opciones), con la recomendada primero:
+
+1. Tipo de instalación: Organización (recomendada con cuenta Team/Enterprise y rol owner o primary_owner; reparte plugin y llave
+   por Managed settings) / Individuo (recomendada con Pro/Max/personal o miembro sin rol de owner; necesita la línea
+   `/masters-llave …` de su admin) / «Ya tengo la llave de mi empresa».
+2. Dominios de la empresa (solo Organización): el dominio del correo de la cuenta como opción marcada, más otros (multiSelect + Otro).
+3. Individuos aceptados (solo Organización): correos de personas fuera de esos dominios; «Ninguno por ahora» primero; se
+   convierten en hash en el equipo (`sha256("x100-masters:" + correo en minúsculas)`), nunca se envían correos.
+4. Confirmación final con el resumen. Después ejecuta sin más preguntas.
+
+Organización: genera `X100_SCORE_KEY` con el aleatorio del sistema (id siguiente si ya había una o es reposición), respalda los
+settings anteriores, arma el JSON de Managed settings (`env` + marketplace + plugin) y deja tres textos en un archivo local: el
+JSON para pegar en claude.ai, el mensaje de alta para 100x (nombre, dominios, id de organización, hashes; nunca llave ni correos)
+y la línea `/masters-llave <llave>` para el equipo. Pide guardar la llave en el gestor de contraseñas. INFO declara la copia
+anónima para 100x. La bajada de `env` a cada equipo puede tardar (se consulta al arrancar y cada hora); si el ranking dice que
+falta la llave, se pega la línea.
+
+Individuo: instala el plugin si falta y le pide a la persona pegar ella misma `/masters-llave …` en el cuadro de mensaje. El
+agente no la pide en el chat ni la escribe en archivos ni en `settings.json`.
+
+Guía de recuperación de la llave: 0C, sección «Recuperar la llave».

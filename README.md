@@ -42,6 +42,9 @@ Carga en las sesiones nuevas, o con `/reload-plugins` en una abierta.
 `deploy/managed-settings.ism-mods.json` declara este repo como marketplace (`github`, rama `release`,
 `autoUpdate: true`) y activa `x100-masters@ism-mods`. **No lleva version ni hash y no cambia nunca.**
 
+`x100-masters` (AI Score) se instala con un solo prompt que el agente resuelve preguntando si es instalacion de **Organizacion** o de **Individuo**
+(`docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md`); el JSON de abajo es lo que el agente arma para la organizacion, con la llave de la empresa.
+
 Una sola vez: un Owner de la organizacion de claude.ai pega el JSON en
 **Organization settings > Claude Code > Managed settings**, **fusionado** con lo que ya haya ahi.
 Por defecto gana una sola fuente administrada: una clave servida desde claude.ai anula las del
