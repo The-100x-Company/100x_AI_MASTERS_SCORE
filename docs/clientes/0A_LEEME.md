@@ -9,6 +9,7 @@ Archivos listos para copiar y pegar. Ninguno lleva llaves ni secretos. Se basan 
 | 2R Travel | `03_PROMPT_ORG_2RTRAVEL.md` | Organización | Dominios `[?]` (el prompt los pregunta); alta en `x100_masters.empresas` y carga del verificador que trae el mensaje de alta |
 | Felipe Escalera (ISMO) | `04_PROMPT_IND_FELIPE_ESCALERA.md` | Individuo | Que Tomás envíe por canal seguro la línea `/masters-llave` con `ISM_SCORE_KEY`; verificador de ISMO cargado; su correo, para saber si va a `aceptados` |
 | Holman Jimenez (100x) | `05_PROMPT_IND_HOLMAN_JIMENEZ.md` | Individuo | Que Tomás envíe por canal seguro la línea `/masters-llave` con `X100_SCORE_KEY`; verificador de 100x cargado; su correo, para saber si va a `aceptados` |
+| Daniel Echeverry (WarnerBros) | `06_PROMPT_IND_DANIEL_ECHEVERRY.md` | Individuo | Que WarnerBros esté dada de alta con su verificador; que el admin de WarnerBros le envíe la línea `/masters-llave`; su correo, para saber si va a `aceptados` |
 
 **Verificador (0.8).** La base solo registra a quien demuestra tener la llave de su empresa, y para eso necesita el verificador de esa llave en `x100_masters.empresas.verificadores`. En las organizaciones nuevas lo calcula el agente (Paso 4b de `docs/0D_AGENTE_INSTALAR_X100_MASTERS.md`) y viaja en el mensaje de alta; en ISMO ya lo calculó 100x. Sin verificador cargado, nadie de esa empresa puede registrarse. El verificador no es la llave y no abre nada.
 
