@@ -36,7 +36,7 @@ const chevron = '<svg class="ar-chev" viewBox="0 0 24 24" width="16" height="16"
 
 // One bar: the light one (apto) behind, the solid one (hace) in front, and a tall ◆ marker where apto ends.
 const bar = (hace: number, apto: number, k: number) =>
-  `<span class="ar-bar" style="--k:${k}" role="img" aria-label="${esc(`${HACE} ${hace}, ${PIENSA} ${apto}`)}"><i class="p" style="width:${pct(apto)}%"></i><i class="h" style="width:${pct(hace)}%"></i>${apto > 0 ? `<i class="t" style="left:${pct(apto)}%"></i>` : ''}</span>`
+  `<span class="ar-bar" style="--k:${k}" role="img" aria-label="${esc(`${HACE} ${hace}, ${PIENSA} ${apto}`)}"><i class="h" style="width:${pct(hace)}%"></i>${apto > 0 ? `<i class="t" style="left:${pct(apto)}%"></i>` : ''}</span>`
 
 const values = (hace: number, apto: number) => `<span class="ar-v"><b data-tip="${HACE}">${pct(hace)}</b><em data-tip="${PIENSA}"><i class="dm"></i>${pct(apto)}</em></span>`
 
@@ -184,8 +184,8 @@ export const AREAS_CSS = `
 .ar-all{background:none;border:1px solid var(--hair2);border-radius:99px;color:var(--ink2);font:inherit;font-size:12.5px;padding:5px 12px;cursor:pointer;transition:color 180ms,border-color 180ms}.ar-all:hover,.ar-all:focus-visible{color:var(--ink);border-color:var(--ink3);outline:none}
 .ar-lg{align-items:center}.ar-lg>span{display:inline-flex;align-items:center;gap:7px;color:var(--ink2)}.ar-lg b{font-weight:500;color:var(--ink)}
 .ar-lg i.h,.ar-lg i.p{position:relative;display:inline-block;width:26px;height:8px;border-radius:4px}
-.ar-lg i.h{background:var(--ink2)}.ar-lg i.p{background:rgba(169,173,177,.42)}
-.ar-lg i.p i.t{position:absolute;right:-1px;top:-4px;bottom:-4px;width:3px;border-radius:2px;background:var(--ink)}
+.ar-lg i.h{background:var(--ink2)}.ar-lg i.p{width:8px;background:none}
+.ar-lg i.p i.t{position:absolute;left:50%;margin-left:-1.5px;top:-4px;bottom:-4px;width:3px;border-radius:2px;background:var(--ink)}
 .ar-lg i.p i.t::before{content:'';position:absolute;left:50%;top:-4px;width:7px;height:7px;margin-left:-3.5px;background:var(--ink);transform:rotate(45deg)}
 .ar-list{border-top:1px solid var(--hair)}
 .ar-row{border-bottom:1px solid var(--hair)}
@@ -199,7 +199,6 @@ export const AREAS_CSS = `
 .ar-row[open] .ar-chev{transform:rotate(90deg)}
 .ar-bar{position:relative;display:block;height:10px;border-radius:5px;background:var(--hair)}
 .ar-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;animation:ar-grow 560ms cubic-bezier(.16,1,.30,1) both;animation-delay:calc(var(--k,0)*45ms)}
-.ar-bar i.p{background:var(--c);opacity:.42}
 .ar-bar i.h{background:var(--c);opacity:.92}
 .ar-bar i.t{top:-5px;bottom:-5px;width:3px;margin-left:-1.5px;background:var(--ink);border-radius:2px;animation-name:ar-fade}
 .ar-bar i.t::before{content:'';position:absolute;left:50%;top:-4px;width:8px;height:8px;margin-left:-4px;background:var(--ink);transform:rotate(45deg)}
@@ -297,7 +296,7 @@ export const AREAS_JS = String.raw`(() => {
   const PERFIL = { especialista: 'Especialista', generalista: 'Generalista', 'en formación': 'En formación' }
   const bubble = t => '<i class="info" tabindex="0">i<em><ul class="tb">' + String(t || '').split('\n').filter(Boolean).map(l => '<li>' + esc(l) + '</li>').join('') + '</ul></em></i>'
   const chev = '<svg class="ar-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
-  const bar = (h, p, k) => '<span class="ar-bar" style="--k:' + k + '" role="img" aria-label="' + esc(HACE + ' ' + h + ', ' + PIENSA + ' ' + p) + '"><i class="p" style="width:' + pct(p) + '%"></i><i class="h" style="width:' + pct(h) + '%"></i>' + (p > 0 ? '<i class="t" style="left:' + pct(p) + '%"></i>' : '') + '</span>'
+  const bar = (h, p, k) => '<span class="ar-bar" style="--k:' + k + '" role="img" aria-label="' + esc(HACE + ' ' + h + ', ' + PIENSA + ' ' + p) + '"><i class="h" style="width:' + pct(h) + '%"></i>' + (p > 0 ? '<i class="t" style="left:' + pct(p) + '%"></i>' : '') + '</span>'
   const vals = (h, p) => '<span class="ar-v"><b data-tip="' + HACE + '">' + pct(h) + '</b><em data-tip="' + PIENSA + '"><i class="dm"></i>' + pct(p) + '</em></span>'
   const lvl = (score, sub) => { const b = BANDS[sub] || BAND; const at = b.findIndex((x, i) => score >= x[0] && (score < x[1] || i === 4)); return at < 0 ? 0 : at }
   const subRows = rows => rows.map((r, k) => '<div class="ar-sub' + (r.h === 0 && r.p === 0 ? ' z' : '') + '"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '><span class="ar-n">' + esc(r.name) + '</span>' + (r.viz || bar(r.h, r.p, k)) + vals(r.h, r.p) + (r.extra || '') + '</div>').join('')

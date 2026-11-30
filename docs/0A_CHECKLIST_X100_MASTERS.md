@@ -111,4 +111,9 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
 - [x] Renombre a «Ocupación» y «Expertise»; ADN en 3.ª persona en la hoja de otra persona; áreas del equipo con toda la población (barras superpuestas y marcas por persona).
 - [x] Las áreas r2 no viajan al portal: el equipo solo mezcla lecturas r3. Cada persona reaparece tras su recálculo (≈ USD 0,1–0,2 por instalación, una vez).
 - [x] M10 (`offHours: 1`). 64 pruebas, tsc y validate en verde.
-- [ ] 0.6.3: M1–M2 (métricas de tiempo/volumen y pesos, decisión de Tomás), M12 → M3–M7, M8, M9, M11.
+- [ ] 0.6.4 (antes 0.6.3): M1–M2 (métricas de tiempo/volumen y pesos, decisión de Tomás), M12 → M3–M7, M8, M9, M11.
+
+## 0.6.3 (2026-11-30)
+
+- [x] «Tus áreas de negocio» (Mi nivel): una sola barra de color sólida hasta la Ocupación y la línea vertical con ◆ en el Expertise. Sin barra translúcida adicional, ni en el área ni en las subáreas. Prueba nueva en `areas.test.ts`.
+- [x] Los pendientes M1–M12 pasan de 0.6.3 a 0.6.4.

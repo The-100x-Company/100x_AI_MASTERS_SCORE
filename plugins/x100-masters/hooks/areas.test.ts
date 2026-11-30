@@ -340,6 +340,15 @@ test('every 50 prompts the queue is classified, only after the deep calculation'
   expect(levelOf(sent.a.ingenieria?.[1] ?? 0)).toBe(1)
 })
 
+test('0.6.3: the bar is one solid fill up to Ocupación plus the Expertise marker, with no translucent second bar', () => {
+  const css = areasAssets().css
+  expect(css).not.toMatch(/\.ar-bar i\.p\b/)
+  const html = areasSection(synthetic().personas[0]?.areas ?? null)
+  expect(html).not.toMatch(/<span class="ar-bar"[^>]*><i class="p"/)
+  expect(html).toMatch(/<span class="ar-bar"[^>]*><i class="h"/)
+  expect(AREAS_JS).not.toContain('<i class="p"')
+})
+
 test('0.6.1: both bars draw without waiting for an observer, and «Expertise» (0.6.2, before «piensa como esta área») has a ◆ marker, a value and a legend', () => {
   const css = areasAssets().css
   expect(css).not.toMatch(/animation-play-state:paused/)
