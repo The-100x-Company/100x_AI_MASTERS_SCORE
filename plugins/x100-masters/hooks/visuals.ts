@@ -508,6 +508,8 @@ const noComments = (code: string) => code.replace(/^[ \t]*\/\/.*\r?\n/gm, '')
 const PORTAL_JS = String.raw`(() => {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
   const NL = String.fromCharCode(10)
+  const navEl = document.querySelector('.tabs'), setTabsH = () => document.documentElement.style.setProperty('--tabs-h', (navEl ? navEl.offsetHeight : 0) + 'px')
+  setTabsH(); addEventListener('resize', setTabsH)
   const $ = s => document.querySelector(s)
   const J = id => { try { return JSON.parse(document.getElementById(id).textContent || 'null') } catch (e) { return null } }
   // 0.8.0: every text the page writes comes from the dictionary of the page's language (tag «i18n»): T('key'), fm('{x}', { x }).
@@ -616,7 +618,7 @@ const PORTAL_JS = String.raw`(() => {
   const T0 = team, P0 = people
   const [X3, XG] = __X100_DATA__
   const X_TAB = '100x', XO = Object.create(null), XR = []
-  XG.forEach(e => { const o = XO[e.o] = XO[e.o] || { f: null, people: [] }; if (e.f) { o.f = e.f; XR.push(e.r) } else if (e.p) o.people.push(e.p) })
+  XG.forEach(e => { const o = XO[e.o] = XO[e.o] || { f: null, people: [] }; if (e.f) { o.f = e.f; XR.push(e.r) } else if (e.p) { e.p.nombre = fm(T('userN'), { n: e.p.nn }); o.people.push(e.p) } })
   ${HASH_JS}
   let cur = 'rank'
   // Built from the anonymous copies: what they do not carry is not drawn.
@@ -727,7 +729,8 @@ const PORTAL_JS = String.raw`(() => {
   const tok = p => p.consumo ? (p.consumo.entrada || 0) + (p.consumo.salida || 0) : null
   const nf = new Intl.NumberFormat(LOC)
   const fmtTok = n => n === null ? '–' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n)
-  const adnText = p => { const t = p.talento; if (!t || !t.listo || !t.top || !t.top[0]) return ''; return t.par || t.top.map(id => (ARCH[id] || [id])[0]).join(' + ') }
+  const PAIRS = J('pairs') || {}
+  const adnText = p => { const t = p.talento; if (!t || !t.listo || !t.top || !t.top[0]) return ''; if (t.par) { const o = Object.keys(ARCH), a = t.top[0], b = t.top[1]; if (b) { const k = o.indexOf(a) < o.indexOf(b) ? a + '+' + b : b + '+' + a; if (PAIRS[k]) return PAIRS[k] } return t.top.slice(0, 2).map(id => (ARCH[id] || [id])[0]).join(' + ') } return t.top.map(id => (ARCH[id] || [id])[0]).join(' + ') }
   const leadArch = p => { const t = p.talento; return t && t.listo && t.top && t.top[0] ? t.top[0] : null }
   const lvCell = (v, cls) => v == null ? '<td class="lv-c dash">—</td>' : '<td class="lv-c ' + cls + '" data-tip="' + esc(String(v)) + '">' + esc(levelOnly(v)) + '</td>'
   const pfCell = p => { const t = perfilText(p); return t ? '<td class="pf-c" data-tip="' + esc(t) + '">' + esc(t) + '</td>' : '<td class="pf-c dash">—</td>' }
@@ -906,7 +909,7 @@ const PORTAL_JS = String.raw`(() => {
   }
   const buildLevels = () => {
     const el = $('#f-lvl'); if (!el) return
-    el.innerHTML = '<option value="">' + esc(T('all')) + '</option>' + LEVELS.map((n, i) => ({ n, v: i + 1 })).reverse().map(x => '<option value="' + x.v + '">' + esc(x.n) + '</option>').join('')
+    el.innerHTML = '<option value="">' + esc(T('allLevels')) + '</option>' + LEVELS.map((n, i) => ({ n, v: i + 1 })).reverse().map(x => '<option value="' + x.v + '">' + esc(x.n) + '</option>').join('')
   }
   const buildFilters = () => {
     const host = $('#f-x'); if (!host) return
@@ -921,6 +924,7 @@ const PORTAL_JS = String.raw`(() => {
   }
   const syncBar = () => {
     sel.value = measure
+    const tg = $('#f-tog'); if (tg) tg.classList.toggle('on', lvSel !== null || seg !== 'all' || measure !== 'total' || Object.keys(pick).some(k => pick[k]))
     const lv = $('#f-lvl'); if (lv) { lv.value = lvSel === null ? '' : String(lvSel); lv.classList.toggle('on', lvSel !== null) }
     document.querySelectorAll('#f-seg button').forEach(b => b.classList.toggle('on', b.dataset.s === seg))
     document.querySelectorAll('.switch button[data-by]').forEach(x => x.classList.toggle('on', x.dataset.by === by))
@@ -944,6 +948,7 @@ const PORTAL_JS = String.raw`(() => {
   if (sel) {
     sel.onchange = () => { measure = sel.value; sort.key = null; limit = STEP; redraw() }
     document.querySelectorAll('#f-seg button').forEach(b => b.onclick = () => { seg = b.dataset.s; limit = STEP; redraw() })
+    const tog = $('#f-tog'); if (tog) tog.onclick = () => { const o = $('#fbar').classList.toggle('open'); tog.setAttribute('aria-expanded', o ? 'true' : 'false') }
     const lvEl = $('#f-lvl'); if (lvEl) lvEl.onchange = () => { lvSel = lvEl.value === '' ? null : +lvEl.value; limit = STEP; redraw() }
     document.querySelectorAll('.switch button[data-by]').forEach(b => b.onclick = () => { by = b.dataset.by; redraw() })
     // Column chooser.
@@ -1291,7 +1296,7 @@ const PORTAL_JS = String.raw`(() => {
     const head = '<h2 class="adn-title">' + esc(fm(T('adnOf'), { name: p.nombre })) + infoT(T('adnOfInfo')) + '</h2>'
     if (!t || !t.listo || !t.top || !t.top[0] || !ARCH[t.top[0]]) return '<section class="talent"><div class="adn"><div class="adn-head"><div>' + head + '<h3 class="adn-name" style="color:#84888E">' + esc(T('forming')) + '</h3></div></div><div class="adn-duo"><div><b>' + esc(T('forming')) + '</b><p>' + esc(T('adnForming')) + '</p></div></div></div></section>'
     const a = ARCH[t.top[0]], b = ARCH[t.top[1]] || null
-    const name = t.par || (b ? a[1] + ' + ' + b[1] : a[1])
+    const name = t.par ? adnText(p) : (b ? a[1] + ' + ' + b[1] : a[1])
     const low = Object.keys(ARCH).filter(id => typeof t.puntajes[id] === 'number').sort((x, y) => t.puntajes[x] - t.puntajes[y]).slice(0, 2).map(id => ARCH[id])
     const roles = Array.from(new Set((a[8] || []).concat(b ? b[8] || [] : []))).slice(0, 4)
     return '<section class="talent"><div class="adn"><div class="adn-head"><span class="adn-ic">' + a[3] + (b ? b[3] : '') + '</span><div>' + head +
@@ -1399,6 +1404,7 @@ const PORTAL_JS = String.raw`(() => {
     document.getElementById('pane-me').hidden = isRank || isX
     pane.hidden = !isRank && !isX
     document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (isRank ? 'rank' : isX ? 'x' : 'me')))
+    if (navEl) { const on = navEl.querySelector('a.on'); if (on) navEl.scrollLeft = on.offsetLeft - (navEl.clientWidth - on.offsetWidth) / 2 }
     if (wasMe === (isRank || isX)) enter(isRank || isX ? pane : document.getElementById('pane-me'))
     if (!isRank && !isX) return
     use(isRank ? 'rank' : st.org && XO[st.org] && XO[st.org].f ? 'x:' + st.org : 'x')
@@ -1540,6 +1546,7 @@ const renderPortal = (cx: PortalContext, lang: Idioma): string => {
   const catNames = json(Object.fromEntries(CATEGORIES.map(category => [category, [catName(category), catAbout(category)]])))
   const guideJson = json(Object.fromEntries(ALL_METRICS.map(metric => { const g = guideOf(metric.id); return [metric.id, [c().guiaAjena[metric.id] ?? g.measure, g.how, g.examples]] })))
   const archJson = json(Object.fromEntries(ARCHETYPES.map(item => { const a = arch(item.id); return [item.id, [a.nombre, a.alias, ARCHETYPE_COLOR[item.id], archetypeIcon(item.id, 18), a.them.talent, a.them.genius, a.them.kryptonite, a.gives, a.roles, a.them.xray]] })))
+  const pairsJson = json(Object.fromEntries(Object.entries(c().pares).map(([key, pair]) => [key, pair.name])))
   const mineJson = json({ metricas: Object.fromEntries(profile.metrics.map(metric => [metric.id, [metric.level, metric.potential ?? metric.level]])), talento: talent !== null && talent.ready ? talent.scores : null })
   const sections = CATEGORIES.map(category => {
     const tips = improvements(profile, category)
@@ -1562,16 +1569,16 @@ ${tips.length === 0 ? '' : `<h3>${esc(PG.climb)}</h3><ul>${tips.map(tip => `<li>
   const paintSwitch = (cls: string, main: [string, string][], more: [string, string][]) =>
     `<span class="pctl ${cls}"><span class="switch" role="group" aria-label="${esc(PG.color)}">${main.map(([id, name], i) => `<button data-pf="${id}"${i === 0 ? ' class="on"' : ''}>${esc(name)}</button>`).join('')}</span><select data-pf aria-label="${esc(PG.moreColors)}"><option value="">${esc(PG.moreColors)}</option>${more.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select></span>`
 
-  const page = `<!doctype html><html lang="${localeDe(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  const page = `<!doctype html><html lang="${localeDe(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark">
 <script>${langScript}</script>
 <title>${esc(title())} ${esc(byline())}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist+Mono&family=Host+Grotesk:wght@300..600&display=swap" rel="stylesheet">
 <style>
 :root{--paper:${PAPER};--ink:${INK};--ink2:${INK_2};--ink3:${INK_3};--hair:${HAIR};--hair2:${HAIR_2};--accent:${ACCENT};--warm:${WARM};color-scheme:dark}
-*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font:380 16px/1.5 ${SANS};overflow-x:hidden}
+*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-padding-top:calc(var(--tabs-h,78px) + 12px)}body{margin:0;background:var(--paper);color:var(--ink);font:380 16px/1.5 ${SANS};overflow-x:hidden}
 canvas#field{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;opacity:.5}
-.tabs{position:sticky;top:0;z-index:20;display:flex;gap:10px;justify-content:center;padding:16px 16px 22px;background:linear-gradient(var(--paper) 75%,transparent)}
-.tabs a{color:var(--ink3);text-decoration:none;font-size:clamp(17px,2.2vw,22px);font-weight:470;letter-spacing:-.01em;padding:14px clamp(22px,4vw,44px);border:1px solid var(--hair);border-radius:99px;transition:color .2s,border-color .2s,background .2s}
+.tabs{position:sticky;top:0;z-index:20;display:flex;gap:10px;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:16px 16px 22px;background:linear-gradient(var(--paper) 75%,transparent)}
+.tabs::-webkit-scrollbar{display:none}.tabs a:first-child{margin-left:auto}.tabs a:last-child{margin-right:auto}.tabs a{flex:none;white-space:nowrap;color:var(--ink3);text-decoration:none;font-size:clamp(17px,2.2vw,22px);font-weight:470;letter-spacing:-.01em;padding:14px clamp(22px,4vw,44px);border:1px solid var(--hair);border-radius:99px;transition:color .2s,border-color .2s,background .2s}
 .tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--ink);border-color:var(--hair2);background:#15171A}
 .wrap{position:relative;max-width:1240px;margin:0 auto;padding:0 clamp(16px,3.2vw,48px) clamp(16px,3.2vw,48px)}
 .hero{min-height:calc(100vh - 60px);display:flex;flex-direction:column;justify-content:center;gap:16px;padding-bottom:24px}
@@ -1630,7 +1637,7 @@ footer{border-top:1px solid var(--hair);padding:28px 0 56px;color:var(--ink3);fo
 .switch button.on,.seg-sw button.on{background:#1C1F24;color:var(--ink)}
 .fbar{position:sticky;top:var(--tabs-h,78px);z-index:15;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:22px 0 16px;padding:10px 0;background:var(--paper);border-bottom:1px solid var(--hair)}.fbar>*{flex:none}
 .fb-m{display:flex;align-items:center;gap:8px;color:var(--ink3);font:11px ${MONO};letter-spacing:.1em;text-transform:uppercase}
-select{appearance:none;-webkit-appearance:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23A9ADB1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 13px center;color:var(--ink);border:1px solid var(--hair2);border-radius:99px;padding:7px 34px 7px 15px;font:inherit;font-family:${SANS};font-size:13px;max-width:240px;text-overflow:ellipsis;text-transform:none;letter-spacing:0;cursor:pointer;transition:border-color .2s}select:hover,select:focus-visible{border-color:var(--ink3);outline:none}select option,select optgroup{background:#15171A;color:var(--ink)}
+select{appearance:none;-webkit-appearance:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23A9ADB1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 13px center;color:var(--ink);border:1px solid var(--hair2);border-radius:99px;padding:7px 34px 7px 15px;font:inherit;font-family:${SANS};font-size:13px;max-width:min(100%,340px);text-overflow:ellipsis;text-transform:none;letter-spacing:0;cursor:pointer;transition:border-color .2s}select:hover,select:focus-visible{border-color:var(--ink3);outline:none}select option,select optgroup{background:#15171A;color:var(--ink)}
 .f-th,.mono{font:12px ${MONO};color:var(--ink3)}
 .fb-r{display:flex;gap:8px;margin-left:auto;align-items:center}.cp-wrap{position:relative}
 .btn{background:none;border:1px solid var(--hair2);border-radius:99px;color:var(--ink2);font:inherit;font-size:13px;padding:7px 14px;cursor:pointer;transition:color .2s,border-color .2s}.btn:hover{color:var(--ink);border-color:var(--ink3)}
@@ -1639,7 +1646,7 @@ select{appearance:none;-webkit-appearance:none;background:transparent url("data:
 .cp-g label{display:inline-block;width:48%;font-size:13px;color:var(--ink2);padding:2px 0;cursor:pointer}.cp-g input{accent-color:${ACCENT}}
 .cp-reset{background:none;border:1px solid var(--hair2);border-radius:99px;color:var(--ink2);font:inherit;font-size:12px;padding:5px 12px;cursor:pointer}
 .tbl-wrap{position:relative;--s0:56px;--s1:300px}
-.scroller{overflow:hidden;scrollbar-width:none}.scroller::-webkit-scrollbar{display:none}
+.scroller{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.scroller::-webkit-scrollbar{display:none}
 .edge{position:absolute;top:0;bottom:0;z-index:6;width:34px;display:flex;align-items:flex-start;justify-content:center;background:linear-gradient(90deg,transparent,rgba(13,14,17,.92) 45%);border:0;color:var(--ink2);cursor:pointer;padding:0;transition:color .2s}.edge.l{background:linear-gradient(270deg,transparent,rgba(13,14,17,.92) 45%)}.edge svg{position:sticky;top:46vh;margin-top:56px;animation:nudgeX 2.4s cubic-bezier(.16,1,.3,1) infinite}.edge.l svg{animation-name:nudgeXl}@keyframes nudgeX{0%,100%{transform:translateX(0)}50%{transform:translateX(3px)}}@keyframes nudgeXl{0%,100%{transform:translateX(0)}50%{transform:translateX(-3px)}}@media (prefers-reduced-motion:reduce){.edge svg{animation:none}}
 .edge:hover{color:var(--ink)}.edge.l{left:calc(var(--s0) + var(--s1));border-radius:0 4px 4px 0}.edge.r{right:0;border-radius:4px 0 0 4px}
 table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
@@ -1711,7 +1718,7 @@ a.pp:hover .pp-n{color:var(--accent)}
 .member .ax,.msc{cursor:help}.member .ax:hover .lbl{fill:var(--ink)}
 .back{color:var(--ink3);text-decoration:none;font-size:14px}.back:hover{color:var(--ink)}.msum{max-width:760px;color:var(--ink2)}
 td.n{font-family:${MONO};text-align:left}
-.lv-c{white-space:nowrap;color:var(--ink)}.lv-c.real{color:var(--warm)}.lv-c.dash,.pf-c.dash{color:var(--ink3)}.pf-c{white-space:nowrap;color:var(--ink2);font-size:13.5px}
+.lv-c{white-space:nowrap;min-width:190px;color:var(--ink)}.lv-c.real{color:var(--warm)}.lv-c.dash,.pf-c.dash{color:var(--ink3)}.pf-c{white-space:nowrap;color:var(--ink2);font-size:13.5px}
 tr.me td{background:rgba(233,210,91,.06)}tr.me td.s0,tr.me td.s1{background:#1A1A15}tr.me td.s0{border-left:2px solid var(--warm)}
 tbody tr{opacity:0;transition:opacity .6s}
 .shown tbody tr{opacity:1}
@@ -1732,8 +1739,8 @@ td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:
 @keyframes rise{to{opacity:1;transform:none}}@keyframes fade{to{opacity:1}}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}@keyframes blink{0%,100%{opacity:.3}50%{opacity:1}}
 @keyframes nudge{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(5px);opacity:1}}
-@media (max-width:720px){.tbl-wrap{--s0:44px;--s1:170px}.nm{max-width:110px}.fb-r{margin-left:0}.fbar{position:static}}
-@media (prefers-reduced-motion:no-preference){
+.f-tog{display:none}.f-tog.on{border-color:var(--accent);color:var(--ink)}@media (max-width:720px){.tbl-wrap{--s0:36px;--s1:150px}td.s1{white-space:normal}.nm{display:inline;max-width:none;overflow:visible;white-space:normal}.tag{display:inline-block;margin:4px 8px 0 0}.fb-r{margin-left:0}.fbar{position:static;gap:8px}.f-tog{display:inline-flex}.fbar:not(.open)>:not(.f-tog):not(.fb-r){display:none}canvas#field{opacity:.12}.tabs{gap:8px;padding:10px 16px 12px}.tabs a{font-size:16px;padding:10px 20px}}
+@media (prefers-reduced-motion:no-preference){ html{scroll-behavior:smooth}
 @keyframes mi-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes mi-row{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 #pane-me.mi-enter,#pane-rank.mi-enter{animation:mi-in 180ms cubic-bezier(.16,1,.30,1) both}
@@ -1769,7 +1776,7 @@ ${areasSection(areas?.view ?? null, areas?.evidence ?? {}) /* areas: end of «Mi
 ${company || x100 ? `<section id="pane-rank" class="rank" hidden>
 <div id="rank-main">
 ${x100 ? `<a class="back" id="rank-back" href="#${TAB_100X}" hidden></a>` : ''}<h2>${esc(company ? rankName : ranking100x())}${omitMark}</h2>
-<div class="fbar" id="fbar">
+<div class="fbar" id="fbar"><button type="button" class="btn f-tog" id="f-tog" aria-expanded="false" aria-controls="fbar">${esc(PG.filters)}</button>
 <span class="fx"><select id="f-measure" aria-label="${esc(PG.measureBy)}"></select><i class="info" id="f-info" tabindex="0">i<em></em></i></span>
 <span class="fx"><span class="seg-sw" id="f-seg" role="group" aria-label="${esc(PG.performance)}"><button data-s="all" class="on">${esc(W().all)}</button><button data-s="top">${esc(W().seg.top)}</button><button data-s="mid">${esc(W().seg.mid)}</button><button data-s="low">${esc(W().seg.low)}</button></span>${bubble(PG.segInfo)}</span>
 <span class="fx"><select id="f-lvl" class="f-sel" aria-label="${esc(PG.level)}"></select></span>
@@ -1796,6 +1803,7 @@ ${equipos === null ? '' : `<script type="application/json" id="g100x">${json(fra
 <script type="application/json" id="cats">${catNames}</script>
 <script type="application/json" id="guide">${guideJson}</script>
 <script type="application/json" id="arch">${archJson}</script>
+<script type="application/json" id="pairs">${pairsJson}</script>
 <script type="application/json" id="multi">${json(variasCuentasIcon(16))}</script>
 <script type="application/json" id="lock">${json(omitted > 0 || (equipos?.raiz.omitidas ?? 0) > 0 ? omitOpen : '')}</script>
 <script type="application/json" id="mine">${mineJson}</script>

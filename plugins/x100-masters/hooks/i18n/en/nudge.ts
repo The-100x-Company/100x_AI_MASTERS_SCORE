@@ -23,7 +23,7 @@ export const nudge: Textos['nudge'] = {
   rankingGenerico: 'ranking',
   racha: '{n}-day streak with Claude',
   estrenaste: 'You tried {algo} for the first time',
-  crack: 'You are a crack: real level of 80 or more',
+  crack: 'You are a standout: real level of 80 or more',
   reglas: {
     criterios: 'Before you ask, say what «done» looks like: 3 criteria Claude can test',
     verificacion: 'Ask for evidence: «show me the output that proves it works»',
