@@ -8,6 +8,7 @@ import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isClou
 import type { Sample } from './backfill'
 import { BYLINE, PORTAL_NAME, TITLE, improvements, portalFiles, spider, webIcon } from './visuals'
 import { nameOf, personaOf } from './hash'
+import { cleanPromptText, clipPrompt, fitBudget, sanitizeEntries } from './prompt-text'
 import { celebrations, parseNudges, pickNudge, ruleTips } from './nudge'
 import type { Nudge, ScoreLog } from './nudge'
 import { addTalent, emptyTalent, parseLabels, talentProfile } from './talent-score'
@@ -26,7 +27,7 @@ applyAreaBaseline(AREA_BASELINE_E)
 // and tool, Haiku reads each 10-prompt window and Sonnet does the full evaluation once a day.
 
 const PANE = 'x100-masters'
-const VERSION = '0.6.2'
+const VERSION = '0.6.4'
 // The band speaks in first person; the portal keeps «Tu Claude Score».
 const BAND_TITLE = 'Mi Claude Score'
 const SWEEP = 'v3'
@@ -333,7 +334,8 @@ const evaluateDaily = async ($: EngineInterface) => {
   const built = await refresh($)
   if (built.prompts < 5) return
   await $.store.set('daily', key)
-  const excerpts = await load<Excerpt[]>($, 'excerpts', [])
+  // Old excerpts may hold system notices: cleaned again; the budget keeps the most recent ones.
+  const excerpts = fitBudget(sanitizeEntries(await load<Excerpt[]>($, 'excerpts', [])))
   const usage = await load<Usage>($, 'usage', {})
   const yesterday = dayKey(Date.now() - DAY)
   const day = usage[yesterday]
@@ -424,8 +426,10 @@ const sweep = async ($: EngineInterface) => {
 }
 
 // Counts a person's prompt and queues it for the next Haiku window. Never blocks the prompt.
-const observePrompt = async ($: EngineInterface, text: string, fromPhone: boolean) => {
+const observePrompt = async ($: EngineInterface, raw: string, fromPhone: boolean) => {
   const now = Date.now()
+  // Everything below reads what the person wrote, not the system notices the app puts around it.
+  const text = cleanPromptText(raw)
   await touchDay($, day => {
     if (day.prompts > 0) {
       day.gaps += 1
@@ -437,11 +441,15 @@ const observePrompt = async ($: EngineInterface, text: string, fromPhone: boolea
     if (mentionsPlan(text)) day.plans += 1
     if (surface === 'desktop') day.desktop += 1
     if (fromPhone) day.mobile = (day.mobile ?? 0) + 1
-    if (text.trimStart().startsWith('/')) day.commands = (day.commands ?? 0) + 1
+    if (text.startsWith('/') || raw.includes('<command-name>')) day.commands = (day.commands ?? 0) + 1
   })
-  // Windows from 0.4 and older hold bare strings: they get the current time.
-  const window = [...(await load<(Sample | string)[]>($, 'window', [])).map(entry => (typeof entry === 'string' ? { at: now, text: entry } : entry)), { at: now, text: text.slice(0, 1_500) }]
-  const excerpts = [...(await load<Excerpt[]>($, 'excerpts', [])), { at: now, text: text.slice(0, 500) }].slice(-30)
+  // A prompt with nothing of the person's own words counts in the day and goes no further.
+  if (text === '') return
+  const clipped = clipPrompt(text)
+  // Windows from 0.4 and older hold bare strings: they get the current time. Stored text is cleaned again.
+  const stored = (await load<(Sample | string)[]>($, 'window', [])).map(entry => (typeof entry === 'string' ? { at: now, text: entry } : entry))
+  const window = [...sanitizeEntries(stored), { at: now, text: clipped }]
+  const excerpts = [...sanitizeEntries(await load<Excerpt[]>($, 'excerpts', [])), { at: now, text: clipped }].slice(-30)
   await $.store.set('excerpts', excerpts)
   void areasObserve($, text).catch(() => undefined) // areas: queue the phrase; every 50, classify
   if (window.length >= WINDOW) {

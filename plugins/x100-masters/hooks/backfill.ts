@@ -2,6 +2,7 @@
 // daily counters the live hooks would have kept. Pure: the caller feeds it lines, file by file.
 import { dayKey, emptyDay, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, AUTOMATION_SKILLS, AUTOMATION_TOOLS } from './score'
 import type { Usage } from './score'
+import { cleanPromptText, clipPrompt } from './prompt-text'
 
 export const SWEEP_DAYS = 45
 const SAMPLE = 40
@@ -70,6 +71,7 @@ export const scanLine = (sweep: Sweep, line: string) => {
       day(sweep, ms).steer += 1
       return
     }
+    const clean = cleanPromptText(text) // the person's words, without the app's system notices
     const origin = entry.origin as { kind?: string } | null | undefined
     if (origin?.kind !== 'human' || entry.isMeta === true) return
     const counters = day(sweep, ms)
@@ -81,12 +83,12 @@ export const scanLine = (sweep: Sweep, line: string) => {
       sweep.sessions.add(session)
       counters.sessions += 1
     }
-    if (mentionsFile(text)) counters.files += 1
-    if (mentionsPlan(text)) counters.plans += 1
+    if (mentionsFile(clean)) counters.files += 1
+    if (mentionsPlan(clean)) counters.plans += 1
     if (entry.entrypoint === 'claude-desktop') counters.desktop += 1
-    if (text.trimStart().startsWith('/') || text.includes('<command-name>')) counters.commands = (counters.commands ?? 0) + 1
+    if (clean.startsWith('/') || text.includes('<command-name>')) counters.commands = (counters.commands ?? 0) + 1
     const sample = (sweep.samples[key] ??= [])
-    if (sample.length < SAMPLE) sample.push({ at: ms, text: text.slice(0, 1_500) })
+    if (clean !== '' && sample.length < SAMPLE) sample.push({ at: ms, text: clipPrompt(clean) })
     return
   }
 

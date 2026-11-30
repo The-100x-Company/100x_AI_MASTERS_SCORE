@@ -1,0 +1,55 @@
+// What the person typed, without what the app wraps around it. Pure: no `$`, no store, no clock.
+// The desktop app prepends `<system-reminder>` blocks (thousands of characters of system notices) to the prompt
+// text; cutting the raw text kept the notice and not the person's words, and the evaluators read noise.
+
+// Per prompt: up to PROMPT_MAX characters. A longer one keeps its start and its end (the definition of done
+// usually closes a well-structured prompt): the first PROMPT_HEAD, a mark, the last PROMPT_TAIL.
+export const PROMPT_MAX = 4_000
+export const PROMPT_HEAD = 3_000
+export const PROMPT_TAIL = 1_000
+export const CUT_MARK = ' […] '
+// Per Sonnet call: no more than this many characters of excerpts, most recent first, to keep the cost flat.
+export const EXCERPTS_BUDGET = 60_000
+
+// Blocks dropped with their content. An unclosed opening tag takes everything to the end of the text.
+const DROPPED = ['system-reminder', 'local-command-caveat', 'command-name', 'command-message', 'command-args', 'local-command-stdout']
+const BLOCKS = DROPPED.map(tag => new RegExp(String.raw`<${tag}(?:\s[^>]*)?>[\s\S]*?</${tag}>`, 'gi'))
+const UNCLOSED = DROPPED.map(tag => new RegExp(String.raw`<${tag}(?:\s[^>]*)?>[\s\S]*$`, 'i'))
+// Tags removed, content kept.
+const TAGS_ONLY = /<\/?pasted_content(?:\s[^>]*)?>/gi
+
+export const cleanPromptText = (text: string): string => {
+  let out = text
+  for (const block of BLOCKS) out = out.replace(block, ' ')
+  for (const open of UNCLOSED) out = out.replace(open, ' ')
+  return out
+    .replace(TAGS_ONLY, ' ')
+    .replace(/[ \t\f\v ]+/g, ' ')
+    .replace(/ ?\r?\n ?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+// Head and tail of a long text. Applying it twice gives the same text.
+export const clipPrompt = (text: string): string =>
+  text.length <= PROMPT_MAX ? text : `${text.slice(0, PROMPT_HEAD)}${CUT_MARK}${text.slice(-PROMPT_TAIL)}`
+
+// Clean, then clip; '' when nothing the person wrote is left.
+export const promptExcerpt = (text: string): string => clipPrompt(cleanPromptText(text))
+
+// Stored entries (any older version): cleaned again, the empty ones dropped. Strings are bare prompts from 0.4.
+export const sanitizeEntries = <T extends { text: string }>(entries: readonly T[]): T[] =>
+  entries.map(entry => ({ ...entry, text: promptExcerpt(entry.text) })).filter(entry => entry.text !== '')
+
+// Oldest first in, oldest first out; when the total passes the budget the oldest are the ones left out.
+export const fitBudget = <T extends { text: string }>(entries: readonly T[], budget = EXCERPTS_BUDGET): T[] => {
+  const kept: T[] = []
+  let used = 0
+  for (let i = entries.length - 1; i >= 0; i -= 1) {
+    const entry = entries[i] as T
+    if (used + entry.text.length > budget) break
+    used += entry.text.length
+    kept.unshift(entry)
+  }
+  return kept
+}
