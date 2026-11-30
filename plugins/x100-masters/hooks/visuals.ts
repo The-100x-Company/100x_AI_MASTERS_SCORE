@@ -12,6 +12,7 @@ import { ARCHETYPE_COLOR, archetypeIcon, candadoIcon, variasCuentasIcon } from '
 import type { TalentProfile } from './talent-score'
 // areas: business-area bars and the team's consolidated view (hooks/areas-view.ts); the filter registers from register.tsx.
 import { HASH_JS, RANKING_100X, TAB_100X, equiposGlobal } from './global-portal'
+import { PERFIL_ES, nivelesDe, perfilDe } from './perfil'
 import type { Global } from './global'
 import { areasAssets, areasPortalFilter, areasSection, areasTeamSection, clip, tipList } from './areas-view'
 import type { AreasPayload } from './areas'
@@ -450,7 +451,8 @@ const slim = (person: TeamPerson, admin: boolean) => {
   const { nivel: realNivel, ...potencial } = base.potencial ?? {}
   void nivel, realNivel
   // 0.7.0: of the combined profile the page needs the score (it orders by it) and the account count (the icon).
-  const rest = { ...base, potencial: base.potencial === null || base.potencial === undefined ? null : potencial, ...(combinado === null || combinado === undefined ? {} : { combinado: { puntaje: combinado.puntaje, cuentas: combinado.cuentas } }) }
+  const perfil = base.perfil !== undefined && base.perfil !== null ? base.perfil : (() => { const found = nivelesDe(base.areas); return perfilDe(found.niveles, found.puntajes) })()
+  const rest = { ...base, perfil, potencial: base.potencial === null || base.potencial === undefined ? null : potencial, ...(combinado === null || combinado === undefined ? {} : { combinado: { puntaje: combinado.puntaje, cuentas: combinado.cuentas } }) }
   const fx = Object.fromEntries(PORTAL_FILTERS.map(filter => [filter.id, filter.values(person)]).filter(([, v]) => Object.keys(v as object).length > 0))
   const mx = Object.fromEntries(PORTAL_FILTERS.filter(filter => filter.measureValues !== undefined).map(filter => [filter.id, filter.measureValues?.(person) ?? {}]).filter(([, v]) => Object.keys(v as object).length > 0))
   const extra = Object.keys(mx).length > 0 ? { fx, mx } : { fx }
@@ -600,12 +602,14 @@ const PORTAL_JS = String.raw`(() => {
   const orgRows = () => !!team && !!team.organizaciones
   const unit = n => orgRows() ? (n === 1 ? 'organización' : 'organizaciones') : (n === 1 ? 'persona' : 'personas')
   // Where a row leads: a person's sheet or, among organizations, that organization's ranking. And the way back.
+  // 0.8.0: the level filter (lvSel: null = all, else the rank number 1-10) and the order travel in every address.
+  const dirName = () => sort.key === null ? '' : sort.dir > 0 ? 'asc' : 'desc'
   const memberHref = k => {
-    if (cur === 'rank') return '#ranking/m-' + k
-    const p = people[k], st = parseHash(location.hash)
-    return cur === 'x' ? serHash({ tab: X_TAB, org: p.org, persona: null, orden: null, dir: '' }) : serHash({ tab: X_TAB, org: cur.slice(2), persona: p.nn, orden: st.orden, dir: st.dir })
+    if (cur === 'rank') return serRank({ member: String(k), nivel: lvSel === null ? null : String(lvSel), orden: sort.key, dir: dirName() })
+    const p = people[k]
+    return cur === 'x' ? serHash({ tab: X_TAB, org: p.org, persona: null, orden: null, dir: '', nivel: null }) : serHash({ tab: X_TAB, org: cur.slice(2), persona: p.nn, orden: sort.key, dir: dirName(), nivel: lvSel === null ? null : String(lvSel) })
   }
-  const backHref = () => { if (cur === 'rank') return '#ranking'; const st = parseHash(location.hash); return serHash({ tab: X_TAB, org: cur.slice(2), persona: null, orden: st.orden, dir: st.dir }) }
+  const backHref = () => cur === 'rank' ? serRank({ member: null, nivel: lvSel === null ? null : String(lvSel), orden: sort.key, dir: dirName() }) : serHash({ tab: X_TAB, org: cur.slice(2), persona: null, orden: sort.key, dir: dirName(), nivel: lvSel === null ? null : String(lvSel) })
   // 0.7.0: a person with a combined profile (several accounts) is ranked by it; the icon marks it.
   const realOf = p => (p.combinado && typeof p.combinado.puntaje === 'number') ? p.combinado.puntaje : (p.potencial && typeof p.potencial.puntaje === 'number') ? p.potencial.puntaje : null
   const MULTI = J('multi') || ''
@@ -615,6 +619,10 @@ const PORTAL_JS = String.raw`(() => {
   const LEVELS = J('levels') || []
   const levelNo = v => Math.max(1, Math.min(10, Math.floor(v / 10) + 1))
   const levelLabel = v => typeof v !== 'number' || !isFinite(v) ? '–' : 'Nivel ' + levelNo(v) + ' · ' + (LEVELS[levelNo(v) - 1] || '')
+  // 0.8.0: the ranking's level columns show the rank's name and nothing else («Aprendiz», never «Nivel 3 · Aprendiz»).
+  const levelOnly = v => typeof v !== 'number' || !isFinite(v) ? '' : (LEVELS[levelNo(v) - 1] || '')
+  const PDIC = J('perfildic') || {}
+  const perfilText = p => p.perfil && p.perfil.forma ? etiquetaPerfil(p.perfil, PDIC) : ''
   // 0.6.1: everyone opens everyone's full sheet (summary and advice stay admin-only: the server filters them).
   const hasMember = k => !!team && k >= 0 && k < people.length
   const LOCK = J('lock') || ''
@@ -635,7 +643,7 @@ const PORTAL_JS = String.raw`(() => {
 
   // The ranking shows STEP rows at first; «Mostrar más» adds STEP, «Mostrar todo» shows the rest, «Mostrar menos» goes back.
   const STEP = 10
-  let by = 'real', measure = 'total', seg = 'all', limit = STEP
+  let by = 'real', measure = 'total', seg = 'all', lvSel = null, limit = STEP
   const sort = { key: null, dir: -1 }
   const filters = {}
   const openF = new Set()
@@ -699,31 +707,35 @@ const PORTAL_JS = String.raw`(() => {
   const fmtTok = n => n === null ? '–' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n)
   const adnText = p => { const t = p.talento; if (!t || !t.listo || !t.top || !t.top[0]) return ''; return t.par || t.top.map(id => (ARCH[id] || [id])[0]).join(' + ') }
   const leadArch = p => { const t = p.talento; return t && t.listo && t.top && t.top[0] ? t.top[0] : null }
-  const barCell = (v, cls) => '<td><span class="bar ' + cls + '"><i data-w="' + (v == null ? 0 : v) + '"></i></span><span class="n">' + (v == null ? '–' : v) + '</span>' + (v == null ? '' : '<span class="lvn ' + cls + '">' + esc(levelLabel(v)) + '</span>') + '</td>'
+  const lvCell = (v, cls) => v == null ? '<td class="lv-c dash">—</td>' : '<td class="lv-c ' + cls + '" data-tip="' + esc(String(v)) + '">' + esc(levelOnly(v)) + '</td>'
+  const pfCell = p => { const t = perfilText(p); return t ? '<td class="pf-c" data-tip="' + esc(t) + '">' + esc(t) + '</td>' : '<td class="pf-c dash">—</td>' }
   const numCell = v => '<td class="n">' + (v == null ? '–' : num1(v)) + '</td>'
   let cols = [], colBy = {}, order = []
   const vis = new Set()
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
   const filled = get => people.some(p => { const v = get(p); return v !== null && v !== undefined && v !== '' })
   const FX = () => anon() ? FILTERS.filter(F => people.some(p => p.fx && p.fx[F.id])) : FILTERS
+  // A copy carries which archetypes a person has but not their intensity: those are filters, not measures.
+  const FXM = () => FX().filter(F => F.measure && !(anon() && F.id === 'arquetipo'))
   const buildCols = () => {
   hasCons = people.some(p => p.consumo)
   cols = [
     { key: 'pos', label: '#', num: true, fixed: true, get: p => rankOf.get(p) },
     { key: 'nombre', label: orgRows() ? 'Organización' : 'Persona', fixed: true, get: p => p.nombre || '' },
-    { key: 'real', label: 'Nivel real', num: true, def: true, group: 'Base', info: 'Su nivel más alto, repetido 4 veces en 45 días\n2 de esas veces en 10 días seguidos\nSe queda 120 días', get: p => realOf(p), cell: p => barCell(realOf(p), 'real') },
-    { key: 'now', label: 'Nivel momentáneo', num: true, def: true, group: 'Base', info: 'Promedio de sus últimos 10 días de trabajo\nSube y baja con lo que hace cada día', get: p => p.puntaje, cell: p => barCell(p.puntaje, 'now') },
+    { key: 'real', label: 'Nivel real', num: true, def: true, nofilter: true, group: 'Base', info: 'Su nivel más alto, repetido 4 veces en 45 días\n2 de esas veces en 10 días seguidos\nSe queda 120 días', get: p => realOf(p), cell: p => lvCell(realOf(p), 'real') },
+    { key: 'now', label: 'Nivel momentáneo', num: true, def: true, nofilter: true, group: 'Base', info: 'Promedio de sus últimos 10 días de trabajo\nSube y baja con lo que hace cada día', get: p => p.puntaje, cell: p => lvCell(p.puntaje, 'now') },
     { key: 'adn', label: 'ADN', def: true, group: 'Base', info: 'Su arquetipo principal y el par que forma con el segundo\nAparece cuando su radiografía está lista', get: p => adnText(p),
       cell: p => { const a = leadArch(p) ? ARCH[leadArch(p)] : null; return a ? '<td class="adn-c"><span class="adn-i">' + a[3] + '</span><span class="adn-t">' + esc(adnText(p)) + '</span></td>' : '<td class="adn-c dash">—</td>' } },
+    { key: 'perfil', label: 'Perfil', def: true, group: 'Base', info: 'La forma de su expertise en las áreas de negocio\nI: una a fondo · T: una a fondo y base ancha\nPi: dos · Peine: tres o más · Generalista: varias a nivel medio', get: p => perfilText(p), cell: p => pfCell(p) },
   ]
-  CAT_IDS.forEach(c => cols.push({ key: 'cat:' + c, label: CAT_SHORT[c], num: true, def: true, group: 'Categorías', infoHtml: catInfo(c), get: p => catVal(p, c), cell: p => numCell(catVal(p, c)) }))
-  cols.push({ key: 'dias', label: 'Días', num: true, def: true, group: 'Base', info: 'Días de trabajo detrás de su nivel momentáneo\nMás días: dato más firme', get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
+  CAT_IDS.forEach(c => cols.push({ key: 'cat:' + c, label: CAT_SHORT[c], num: true, group: 'Categorías', infoHtml: catInfo(c), get: p => catVal(p, c), cell: p => numCell(catVal(p, c)) }))
+  cols.push({ key: 'dias', label: 'Días', num: true, group: 'Base', info: 'Días de trabajo detrás de su nivel momentáneo\nMás días: dato más firme', get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
   if (orgRows()) cols.push({ key: 'activos', label: 'Personas', num: true, def: true, group: 'Base', info: 'Personas con puntaje en los últimos 30 días' + NL + 'Los valores de la fila son la media de ellas', get: p => p.activos, cell: p => '<td class="n">' + nf.format(p.activos) + '</td>' })
   if (hasCons) cols.push({ key: 'consumo', label: 'Consumo', num: true, group: 'Base', info: 'Tokens que el mod gastó al evaluarla, últimos 30 días\nEntrada + salida, para vigilar costo\nSolo lo ven owners y admins', get: p => tok(p),
     cell: p => { const c = p.consumo; return c ? '<td class="n" data-tip="' + esc('Entrada ' + nf.format(c.entrada || 0) + NL + 'Salida ' + nf.format(c.salida || 0) + NL + 'Caché leída ' + nf.format(c.cache_leida || 0) + NL + 'Caché escrita ' + nf.format(c.cache_escrita || 0) + NL + 'Llamadas ' + nf.format(c.llamadas || 0) + NL + 'Últimos ' + (c.dias || 30) + ' días') + '">' + fmtTok(tok(p)) + '</td>' : '<td class="n">–</td>' } })
   DIMS.forEach(id => cols.push({ key: 'dim:' + id, label: NAMES[id][0], num: true, group: 'Dimensiones · ' + (CATS[NAMES[id][1]] || [NAMES[id][1]])[0], infoHtml: guideInfo(id), get: p => metricVal(p, id), cell: p => numCell(metricVal(p, id)) }))
   // Every top-level option of a measurable filter is also a hidden column (Áreas de negocio, arquetipos).
-  FX().filter(F => F.measure).forEach(F => F.options.forEach(o => {
+  FXM().forEach(F => F.options.forEach(o => {
     const key = 'fx:' + F.id + ':' + o.id
     cols.push({ key, label: o.label.split(' · ')[0], num: true, group: F.label + (F.unit ? ' · ' + F.unit : ''), info: F.label + ' › ' + o.label + NL + (F.unit || 'Intensidad') + ' de 0 a 100', get: p => fxMeasureOf(p, F.id, o), cell: p => numCell(fxMeasureOf(p, F.id, o)) })
   }))
@@ -744,7 +756,7 @@ const PORTAL_JS = String.raw`(() => {
     }
     return true
   }
-  const inScope = p => (seg === 'all' || segOf(p) === seg) && passesFx(p) && passes(p)
+  const inScope = p => (seg === 'all' || segOf(p) === seg) && (lvSel === null || levelNo(totalVal(p)) === lvSel) && passesFx(p) && passes(p)
 
   const box = $('#rank-table'), sc = $('#rank-sc'), moreBox = $('#rank-more')
   const arrow = k => sort.key === k ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''
@@ -756,8 +768,8 @@ const PORTAL_JS = String.raw`(() => {
       const cls = (k === 'pos' ? 's0 ' : k === 'nombre' ? 's1 ' : '') + (k === measure ? 'hl ' : '') + (c.num ? 'tn' : '')
       const infoMark = c.infoHtml ? info(c.infoHtml) : c.info ? infoT(c.info) : ''
       return '<th class="' + cls + '" data-k="' + esc(k) + '"><div class="th-in"><span class="th-lab" data-k="' + esc(k) + '"' + (c.fixed ? '' : ' draggable="true"') + '>' + esc(c.label) + arrow(k) + '</span>' + infoMark +
-        (k === 'pos' ? '' : '<button class="th-f' + (f !== '' ? ' on' : '') + '" data-k="' + esc(k) + '" aria-label="Filtrar ' + esc(c.label) + '">' + funnel + '</button>') + '</div>' +
-        (open && k !== 'pos' ? '<input class="fi" data-k="' + esc(k) + '" value="' + esc(f) + '" placeholder="' + (c.num ? 'mín.' : 'contiene') + '" aria-label="Filtro de ' + esc(c.label) + '">' : '') + '</th>'
+        (k === 'pos' || c.nofilter ? '' : '<button class="th-f' + (f !== '' ? ' on' : '') + '" data-k="' + esc(k) + '" aria-label="Filtrar ' + esc(c.label) + '">' + funnel + '</button>') + '</div>' +
+        (open && k !== 'pos' && !c.nofilter ? '<input class="fi" data-k="' + esc(k) + '" value="' + esc(f) + '" placeholder="' + (c.num ? 'mín.' : 'contiene') + '" aria-label="Filtro de ' + esc(c.label) + '">' : '') + '</th>'
     }).join('') + '</tr>'
     const head = $('#rank-head')
     head.querySelectorAll('.th-lab').forEach(el => el.onclick = () => {
@@ -777,12 +789,19 @@ const PORTAL_JS = String.raw`(() => {
     })
     edges()
   }
-  // 0.7.1: in the «100x» tab the order of the table lives in the URL (replaced in place: «atrás» walks the levels).
+  // The table's order and the level filter live in the URL (replaced in place: «atrás» walks the levels). A reload or a
+  // shared link opens the same view. 0.8.0: the company's ranking too, not only the «100x» tab.
   const syncSort = () => {
-    if (cur === 'rank') return
-    const st = parseHash(location.hash)
-    if (st.tab !== X_TAB || st.persona) return
-    const next = serHash({ tab: X_TAB, org: cur === 'x' ? null : cur.slice(2), persona: null, orden: sort.key, dir: sort.key === null ? '' : sort.dir > 0 ? 'asc' : 'desc' })
+    let next
+    if (cur === 'rank') {
+      const rs = parseRank(location.hash)
+      if (!rs || rs.member !== null) return
+      next = serRank({ member: null, nivel: lvSel === null ? null : String(lvSel), orden: sort.key, dir: dirName() })
+    } else {
+      const st = parseHash(location.hash)
+      if (st.tab !== X_TAB || st.persona) return
+      next = serHash({ tab: X_TAB, org: cur === 'x' ? null : cur.slice(2), persona: null, orden: sort.key, dir: dirName(), nivel: lvSel === null ? null : String(lvSel) })
+    }
     if (next !== location.hash) history.replaceState(null, '', next)
   }
   const nameCell = p => {
@@ -792,7 +811,6 @@ const PORTAL_JS = String.raw`(() => {
       (p === crownReal ? '<span class="crown" data-tip="N.º 1 en Nivel real">👑</span>' : '') + (p === crownNow ? '<span class="crown" data-tip="N.º 1 en Nivel momentáneo">👑</span>' : '') +
       (p.yo ? '<span class="tag">tú</span>' : '') + (p.potencial && p.potencial.puntaje >= 80 && (p.potencial.confianza || 0) >= .75 ? '<span class="tag crack">crack</span>' : '') + '</td>'
   }
-  const chevD = d => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>'
   const drawBody = () => {
     hideTip()
     const keys = effKeys()
@@ -823,12 +841,10 @@ const PORTAL_JS = String.raw`(() => {
       if (hasMember(k)) location.hash = memberHref(k)
     })
     const left = rows.length - limit
-    // «Mostrar más» carries the animated double chevron (the old cue under the table); no link, no hash.
-    const cueIcon = '<svg class="cue-ic" viewBox="0 0 28 34" width="20" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8l8 8 8-8"/><path d="M6 18l8 8 8-8"/></svg>'
+    // 0.8.0: compact text buttons, no arrows, same width.
     moreBox.innerHTML = left > 0 ?
-      '<button type="button" class="more-b" data-m="more">' + cueIcon + '<span>Mostrar más</span></button>' +
-      '<button type="button" class="more-b" data-m="all">' + chevD('M6 6l6 6 6-6M6 18h12') + '<span>Mostrar todo</span></button>' :
-      rows.length > STEP ? '<button type="button" class="more-b less" data-m="less">' + chevD('M6 15l6-6 6 6') + '<span>Mostrar menos</span></button>' : ''
+      '<button type="button" class="more-b" data-m="more">Mostrar más</button><button type="button" class="more-b" data-m="all">Mostrar todo</button>' :
+      rows.length > STEP ? '<button type="button" class="more-b less" data-m="less">Mostrar menos</button>' : ''
     moreBox.querySelectorAll('.more-b').forEach(b => b.onclick = () => {
       const m = b.dataset.m
       limit = m === 'all' ? rows.length : m === 'less' ? STEP : limit + STEP
@@ -863,8 +879,12 @@ const PORTAL_JS = String.raw`(() => {
     let h = '<option value="total">Puntaje total</option><optgroup label="Categoría › dimensión">'
     CAT_IDS.forEach(c => { h += '<option value="cat:' + c + '">' + esc((CATS[c] || [c])[0]) + '</option>' + DIMS.filter(id => NAMES[id][1] === c).map(id => '<option value="dim:' + id + '">' + indent(1) + esc(NAMES[id][0]) + '</option>').join('') })
     h += '</optgroup>'
-    FX().filter(F => F.measure).forEach(F => { h += '<optgroup label="' + esc(F.label + (F.unit ? ' · ' + F.unit : '')) + '">' + flat(F).map(o => '<option value="' + esc('fx:' + F.id + ':' + o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</optgroup>' })
+    FXM().forEach(F => { h += '<optgroup label="' + esc(F.label + (F.unit ? ' · ' + F.unit : '')) + '">' + flat(F).map(o => '<option value="' + esc('fx:' + F.id + ':' + o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</optgroup>' })
     sel.innerHTML = h
+  }
+  const buildLevels = () => {
+    const el = $('#f-lvl'); if (!el) return
+    el.innerHTML = '<option value="">Todos</option>' + LEVELS.map((n, i) => ({ n, v: i + 1 })).reverse().map(x => '<option value="' + x.v + '">' + esc(x.n) + '</option>').join('')
   }
   const buildFilters = () => {
     const host = $('#f-x'); if (!host) return
@@ -879,6 +899,7 @@ const PORTAL_JS = String.raw`(() => {
   }
   const syncBar = () => {
     sel.value = measure
+    const lv = $('#f-lvl'); if (lv) { lv.value = lvSel === null ? '' : String(lvSel); lv.classList.toggle('on', lvSel !== null) }
     document.querySelectorAll('#f-seg button').forEach(b => b.classList.toggle('on', b.dataset.s === seg))
     document.querySelectorAll('.switch button[data-by]').forEach(x => x.classList.toggle('on', x.dataset.by === by))
     document.querySelectorAll('#f-x .f-sel').forEach(s => { s.value = pick[s.dataset.f] || ''; s.classList.toggle('on', !!s.value) })
@@ -901,6 +922,7 @@ const PORTAL_JS = String.raw`(() => {
   if (sel) {
     sel.onchange = () => { measure = sel.value; sort.key = null; limit = STEP; redraw() }
     document.querySelectorAll('#f-seg button').forEach(b => b.onclick = () => { seg = b.dataset.s; limit = STEP; redraw() })
+    const lvEl = $('#f-lvl'); if (lvEl) lvEl.onchange = () => { lvSel = lvEl.value === '' ? null : +lvEl.value; limit = STEP; redraw() }
     document.querySelectorAll('.switch button[data-by]').forEach(b => b.onclick = () => { by = b.dataset.by; redraw() })
     // Column chooser.
     const pop = $('#cols-pop'), btn = $('#cols-btn')
@@ -913,7 +935,7 @@ const PORTAL_JS = String.raw`(() => {
     }
     btn.onclick = e => { e.stopPropagation(); pop.hidden = !pop.hidden; if (!pop.hidden) drawPop() }
     document.addEventListener('click', e => { if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) pop.hidden = true })
-    $('#f-clear').onclick = () => { for (const k in filters) delete filters[k]; for (const k in pick) delete pick[k]; openF.clear(); seg = 'all'; measure = 'total'; sort.key = null; limit = STEP; redraw() }
+    $('#f-clear').onclick = () => { for (const k in filters) delete filters[k]; for (const k in pick) delete pick[k]; openF.clear(); seg = 'all'; lvSel = null; measure = 'total'; sort.key = null; limit = STEP; redraw() }
   }
 
   // 0.6.1 groupings, for the color of the team's web and of the bell: every family is a way to group the team.
@@ -1332,7 +1354,7 @@ const PORTAL_JS = String.raw`(() => {
   }
   const memberHtml = k => {
     const p = people[k], real = realOf(p)
-    return '<section class="member" id="m-' + k + '"><a class="back" href="' + esc(backHref()) + '">← ' + esc(team.ranking || 'Ranking') + '</a>' +
+    return '<section class="member" id="m-' + k + '"><a class="back" href="' + esc(backHref()) + '">' + esc(team.ranking || 'Ranking') + '</a>' +
       '<h2>' + (p.licencia === 'premium' ? '<i class="prem" data-tip="Licencia premium" aria-label="Licencia premium"></i>' : '') + esc(p.nombre) + multiMark(p) + '</h2>' +
       '<p class="sub msub">' + (real === null ? '' : '<span>Nivel real <b style="color:#E9D25B">' + real + '</b> <span class="lvs r">' + esc(levelLabel(real)) + '</span></span>') + '<span>Momento actual <b>' + p.puntaje + '</b> <span class="lvs">' + esc(levelLabel(p.puntaje)) + '</span></span>' + (typeof p.dias === 'number' ? '<span>' + p.dias + ' días</span>' : '') + '</p>' +
       (p.resumen ? '<p class="msum">' + esc(p.resumen) + '</p>' : '') +
@@ -1352,17 +1374,18 @@ const PORTAL_JS = String.raw`(() => {
     if (!pane) return
     const st = parseHash(location.hash)
     const isX = !!X3 && st.tab === X_TAB
-    const isRank = !isX && !!T0 && location.hash.indexOf('#ranking') === 0
+    const isRank = !isX && !!T0 && !!parseRank(location.hash)
     document.getElementById('pane-me').hidden = isRank || isX
     pane.hidden = !isRank && !isX
     document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (isRank ? 'rank' : isX ? 'x' : 'me')))
     if (!isRank && !isX) return
     use(isRank ? 'rank' : st.org && XO[st.org] && XO[st.org].f ? 'x:' + st.org : 'x')
     let member = null
-    if (isRank) { const m = (location.hash.match(/^#ranking[/]m-([0-9]+)$/) || [])[1]; member = m !== undefined && hasMember(+m) ? +m : null }
+    if (isRank) { const rs = parseRank(location.hash); member = rs && rs.member !== null && hasMember(+rs.member) ? +rs.member : null }
     else if (cur !== 'x' && st.persona) { const k = people.findIndex(p => +p.nn === +st.persona); member = k >= 0 ? k : null }
-    // The order named by the URL; a column that is not on screen comes on.
-    if (isX) { if (st.orden && own(colBy, st.orden)) { sort.key = st.orden; sort.dir = st.dir === 'asc' ? 1 : -1; vis.add(st.orden) } else sort.key = null }
+    // The order and the level named by the URL; a column that is not on screen comes on.
+    const want = isRank ? parseRank(location.hash) : st
+    if (want) { if (want.orden && own(colBy, want.orden)) { sort.key = want.orden; sort.dir = want.dir === 'asc' ? 1 : -1; vis.add(want.orden) } else sort.key = null; lvSel = want.nivel ? +want.nivel : null }
     document.getElementById('rank-main').hidden = member !== null
     document.getElementById('members').innerHTML = member === null ? '' : memberHtml(member)
     scrollTo(0, 0)
@@ -1375,7 +1398,7 @@ const PORTAL_JS = String.raw`(() => {
     ready = cur = key
     if (key === 'rank') { team = T0; people = P0 } else if (key === 'x') { team = X3; people = XR } else { team = XO[key.slice(2)].f; people = XO[key.slice(2)].people }
     dataLost = (key === 'rank' && !!window.__x100x) || people.length < (team.n || 0)
-    by = anon() ? 'now' : 'real'; measure = 'total'; seg = 'all'; limit = STEP; sort.key = null; sort.dir = -1
+    by = 'real'; measure = 'total'; seg = 'all'; lvSel = null; limit = STEP; sort.key = null; sort.dir = -1
     for (const k in filters) delete filters[k]
     for (const k in pick) delete pick[k]
     openF.clear(); picked.clear(); gpick = null; axesBy = 'cat'; paintBy = 'person'; gview = 'bell'; gpaint = 'seg'
@@ -1386,7 +1409,7 @@ const PORTAL_JS = String.raw`(() => {
     const om = Math.max(0, Math.floor(+team.omitidas || 0))
     $('#rank-main h2').innerHTML = esc(team.ranking || 'Ranking') + (om > 0 && LOCK ? LOCK + '<b>' + om + '</b></span>' : '')
     const back = $('#rank-back')
-    if (back) { back.hidden = key === 'rank' || key === 'x'; back.textContent = '← ' + ((X3 && X3.ranking) || '') }
+    if (back) { back.hidden = key === 'rank' || key === 'x'; back.textContent = (X3 && X3.ranking) || '' }
     const byBox = $('#f-by'); if (byBox) byBox.hidden = anon()
     pane.querySelectorAll('.adm').forEach(el => { el.hidden = !team.admin })
     const at = document.getElementById('areas-team'); if (at) at.hidden = !team.admin || anon()
@@ -1395,7 +1418,7 @@ const PORTAL_JS = String.raw`(() => {
     note.hidden = !none
     note.textContent = !none ? '' : key !== 'rank' ? 'Aún no llegan copias de ninguna organización.' : team.estado === 'sin-llave' ? 'Falta la llave de la empresa en este equipo. Pídela a tu administrador.' : team.estado === 'no-coincide' ? 'La llave de este equipo no coincide con la de la empresa. Pide la vigente a tu administrador.' : dataLost ? 'No se pudieron leer los datos del ranking. Vuelve a abrir el portal desde Claude.' : 'El ranking aparece cuando tu cuenta ya envió su primer puntaje. Vuelve a abrir el portal en unos minutos.'
     $('#rank-wrap').hidden = none; $('#fbar').hidden = none; moreBox.hidden = none
-    if (!none) { buildMeasure(); buildFilters(); syncBar(); refresh() }
+    if (!none) { buildMeasure(); buildLevels(); buildFilters(); syncBar(); refresh() }
   }
   drawBuddies()
   addEventListener('hashchange', show); show()
@@ -1614,7 +1637,6 @@ a.pp:hover .pp-n{color:var(--accent)}
 .g-lg b{font-weight:400;color:var(--ink3)}.chip-more{color:var(--ink3);font:12px ${MONO};align-self:center}a.chip{text-decoration:none}
 .g-list .gl-h{display:flex;align-items:center;gap:14px;margin:16px 0 10px;color:var(--ink2);font-size:14px}.gl-b{display:flex;flex-wrap:wrap;gap:8px}.g-list .chip b{font-weight:400;color:var(--ink3);margin-left:4px}
 .g-bin{cursor:pointer}.g-bin:hover{fill:rgba(109,146,214,.07)}
-.more-b .cue-ic{animation:bob 1.6s ease-in-out infinite}.more-b .cue-ic path:nth-child(2){animation:blink 1.6s ease-in-out infinite}.more-b.less svg{animation:none}
 .omit{display:inline-flex;align-items:center;gap:5px;margin-left:12px;vertical-align:middle;color:var(--ink3);font:12px ${MONO}}.omit b{font-weight:400}.omit .lock{width:14px;height:14px}
 .multi-w{display:inline-flex;margin-left:7px;vertical-align:middle;opacity:.85}.multi-w .multi{width:16px;height:16px}
 .prem{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--warm);opacity:.8;margin-right:7px;vertical-align:middle}
@@ -1631,6 +1653,7 @@ a.pp:hover .pp-n{color:var(--accent)}
 .member .ax,.msc{cursor:help}.member .ax:hover .lbl{fill:var(--ink)}
 .back{color:var(--ink3);text-decoration:none;font-size:14px}.back:hover{color:var(--ink)}.msum{max-width:760px;color:var(--ink2)}
 td.n{font-family:${MONO};text-align:left}
+.lv-c{white-space:nowrap;color:var(--ink)}.lv-c.real{color:var(--warm)}.lv-c.dash,.pf-c.dash{color:var(--ink3)}.pf-c{white-space:nowrap;color:var(--ink2);font-size:13.5px}
 tr.me td{background:rgba(233,210,91,.06)}tr.me td.s0,tr.me td.s1{background:#1A1A15}tr.me td.s0{border-left:2px solid var(--warm)}
 tbody tr{opacity:0;transition:opacity .6s}
 .shown tbody tr{opacity:1}
@@ -1646,8 +1669,8 @@ td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:
 .tag.crack{color:var(--accent);border-color:rgba(109,146,214,.5)}
 .empty{color:var(--ink3);padding:40px 0;font-size:15px}
 .more{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:14px;min-height:8px;flex-wrap:wrap}
-.more-b{background:none;border:1px solid var(--hair2);border-radius:99px;color:var(--ink2);cursor:pointer;display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:13.5px;padding:8px 18px 8px 14px;transition:color .2s,border-color .2s}.more-b:hover{border-color:var(--ink3)}
-.more-b:hover{color:var(--ink)}.more-b svg{animation:nudge 2.2s ease-in-out infinite}
+.more-b{background:none;border:1px solid var(--hair2);border-radius:99px;color:var(--ink2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-width:112px;font:inherit;font-size:13px;padding:6px 14px;transition:color .2s,border-color .2s}.more-b:hover{border-color:var(--ink3)}
+.more-b:hover{color:var(--ink)}
 @keyframes rise{to{opacity:1;transform:none}}@keyframes fade{to{opacity:1}}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}@keyframes blink{0%,100%{opacity:.3}50%{opacity:1}}
 @keyframes nudge{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(5px);opacity:1}}
@@ -1679,6 +1702,7 @@ ${x100 ? `<a class="back" id="rank-back" href="#${TAB_100X}" hidden></a>` : ''}<
 <div class="fbar" id="fbar">
 <span class="fx"><select id="f-measure" aria-label="Medir por"></select><i class="info" id="f-info" tabindex="0">i<em></em></i></span>
 <span class="fx"><span class="seg-sw" id="f-seg" role="group" aria-label="Desempeño"><button data-s="all" class="on">Todos</button><button data-s="top">Top</button><button data-s="mid">Mid</button><button data-s="low">Low</button></span>${bubble('Sobre el nivel real\nTop: desde 57,5 · Low: menos de 30 · Mid: el resto\nCortes fijos: no cambian con la medida ni con el equipo')}</span>
+<span class="fx"><select id="f-lvl" class="f-sel" aria-label="Nivel"></select></span>
 <span id="f-x" class="fx-host"></span>
 <div class="switch" id="f-by" role="group" aria-label="Nivel"><button data-by="real" class="on">Nivel real</button><button data-by="now">Nivel momentáneo</button></div>
 <div class="fb-r"><div class="cp-wrap"><button class="btn" id="cols-btn">Columnas</button><div class="cols-pop" id="cols-pop" hidden></div></div><button class="btn" id="f-clear">Limpiar filtros</button></div>
@@ -1710,6 +1734,7 @@ ${equipos === null ? '' : `<script type="application/json" id="g100x">${json(fra
 <script type="application/json" id="titles">${json(SPIDER_TITLES_THEM)}</script>
 ${areasKit.head /* areas: the page renderer (X100_AREAS), before PORTAL_JS */}
 <script type="application/json" id="levels">${json(LEVELS)}</script>
+<script type="application/json" id="perfildic">${json(PERFIL_ES)}</script>
 <script type="application/json" id="base">${json(baselineForPage())}</script>
 ${peopleFiles.map(file => `<script src="${file.name}?v=${stamp}" onerror="window.__x100x=1"></script>`).join('')}${orgFiles.map(file => `<script src="${file.name}?v=${stamp}"></script>`).join('')}
 <script>

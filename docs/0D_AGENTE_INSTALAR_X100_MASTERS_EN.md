@@ -202,4 +202,4 @@ Whether the CLI installed the plugin or the settings fallback was used, git, fil
 
 ## Privacy (tell the person in one line)
 
-The mod never sends prompts. Everything it sends leaves encrypted with the company key: neither the database nor 100x can read names, scores or texts. Separately, 100x receives an anonymous copy (organization, pseudonym, score, categories and level per metric); no name, summary, recommendations or consumption.
+The mod never sends prompts. Everything it sends leaves encrypted with the company key: neither the database nor 100x can read names, scores or texts. Separately, 100x receives an anonymous copy (organization, pseudonym, score, categories, level per metric, real level, DNA and expertise level per business area); no name, email, summary, recommendations or consumption.

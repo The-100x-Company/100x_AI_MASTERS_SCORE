@@ -15,6 +15,7 @@ const MONO = `'Geist Mono',ui-monospace,Consolas,monospace`
 export const CATEGORY_TONE: Record<Category, string> = { herramienta: '#84888E', estructura: '#A9ADB1', sistema: '#4FD1A5', valor: '#B58F6A' }
 
 const f = (n: number) => String(Math.round(n * 10) / 10)
+const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 // Integers have no decimals; the mean has one; empty is «–».
 export const entero = (value: number | null | undefined) => (value === null || value === undefined || !Number.isFinite(value) ? '–' : Math.round(value).toLocaleString('es-MX'))
@@ -75,9 +76,16 @@ export const evolucion = (serie: readonly PuntoDia[], w = 560, h = 150): string 
   const categories = CATEGORIES.map(category => line(serie.map(point => point.categorias[category]), CATEGORY_TONE[category], 1)).join('')
   const first = serie[0] as PuntoDia
   const last = serie[serie.length - 1] as PuntoDia
+  // A change of scale is marked in place: a thin dashed line and its name, over the day it starts (point.escala).
+  const marks = serie.flatMap((point, i) => (point.escala !== undefined && point.escala !== '' && point.escala !== serie[i - 1]?.escala ? [{ i, text: `escala ${point.escala}` }] : [])).map(mark => {
+    const x = 30 + path(serie.map(() => 0), area.w, area.h, 2).x(mark.i)
+    const anchor = x > w - 70 ? 'end' : 'start'
+
+    return `<line x1="${f(x)}" y1="12" x2="${f(x)}" y2="${h - 18}" stroke="${INK_3}" stroke-width=".75" stroke-dasharray="2 3"/><text x="${f(anchor === 'end' ? x - 4 : x + 4)}" y="10" text-anchor="${anchor}" font-size="9.5" fill="${INK_3}" font-family="${MONO}">${esc(mark.text)}</text>`
+  }).join('')
   const dot = serie.length === 1 ? `<circle cx="${f(30 + area.w / 2)}" cy="${f(path([first.media], area.w, area.h, 2).y(first.media))}" r="2.5" fill="${ACCENT}"/>` : ''
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Evolución de la media por día"><rect width="${w}" height="${h}" fill="${PAPER}"/>${grid}${shifted(categories + line(serie.map(point => point.media), ACCENT, 1.8))}${dot}<text x="30" y="${h - 4}" font-size="10" fill="${INK_3}" font-family="${SANS}">${shortDay(first.dia)}</text><text x="${w - 8}" y="${h - 4}" text-anchor="end" font-size="10" fill="${INK_3}" font-family="${SANS}">${shortDay(last.dia)}</text></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Evolución de la media por día"><rect width="${w}" height="${h}" fill="${PAPER}"/>${grid}${shifted(categories + line(serie.map(point => point.media), ACCENT, 1.8))}${marks}${dot}<text x="30" y="${h - 4}" font-size="10" fill="${INK_3}" font-family="${SANS}">${shortDay(first.dia)}</text><text x="${w - 8}" y="${h - 4}" text-anchor="end" font-size="10" fill="${INK_3}" font-family="${SANS}">${shortDay(last.dia)}</text></svg>`
 }
 
 // Vertical bars with the count above each one.

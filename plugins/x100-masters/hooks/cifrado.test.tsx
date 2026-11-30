@@ -86,7 +86,7 @@ test('round trip: the mod registers with its public key, sends sealed envelopes 
   // Sending: today's full envelope plus the three past days, once per install and key.
   const today = dayKey(Date.now())
   expect(h.sobres.map(sobre => sobre.dia).sort()).toEqual([...past, today].sort())
-  expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/5' && sobre.herramienta === 'claude-code' && sobre.llave_id === 'k1')).toBe(true)
+  expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/6' && sobre.herramienta === 'claude-code' && sobre.llave_id === 'k1')).toBe(true)
   expect(h.sobres.find(sobre => sobre.dia === today)?.cifrado_admin).toMatch(/^s1\./)
   expect(h.sobres.find(sobre => sobre.dia === past[0])?.cifrado_admin).toBeUndefined()
   expect(h.mem.get('reenvio')).toEqual(['k1'])
@@ -149,7 +149,7 @@ test('plain 0.6.x packages left in the queue are dropped, never sent', async ($,
   await h.tenPrompts()
   await wait(() => h.sobres.length >= 1)
   expect(h.calls.every(call => !call.body.includes('Ana Ruiz') && !call.body.includes('x100-masters/4'))).toBe(true)
-  expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/5')).toBe(true)
+  expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/6')).toBe(true)
 })
 
 test('the ranking says why it is empty: key missing or key that does not match; a combined profile shows the icon', () => {

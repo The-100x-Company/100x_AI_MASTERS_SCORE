@@ -13,7 +13,7 @@ import { cleanPromptText, clipPrompt, fitBudget, sanitizeEntries } from './promp
 import { celebrations, parseNudges, pickNudge, ruleTips } from './nudge'
 import { conLlave, cuentaActiva, escribeAlmacen, homeOf, leeAlmacen, llaves, origenTexto, separatorOf } from './llaves'
 import type { Llaves } from './llaves'
-import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMA } from './sobres'
+import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMAS_VALIDOS } from './sobres'
 import type { Combinado, Contexto, Sobre } from './sobres'
 import { construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
@@ -363,8 +363,9 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   const first = !resent.includes(keys.actual.id)
   const log = await load<ScoreLog>($, 'scoreLog', {})
   const past = first ? Object.entries(log).filter(([key]) => key < day && key >= dayKey(now - KEEP_DAYS * DAY)).map(([key, entry]) => armaSobrePasado(context, key, at, who.nombre, entry.actual)) : []
-  // Only sealed envelopes of this version stay queued: plain 0.6.x packages (schemas /3 and /4) are dropped, never sent.
-  const queued = (await load<Sobre[]>($, 'outbox', [])).filter(entry => entry.esquema === ESQUEMA)
+  // Only sealed envelopes stay queued: plain 0.6.x packages (schemas /3 and /4) are dropped, never sent. Queued /5 ones
+  // are kept (a day sent while offline is not rebuilt: the past-days resend runs once per key), and today's goes as /6.
+  const queued = (await load<Sobre[]>($, 'outbox', [])).filter(entry => ESQUEMAS_VALIDOS.includes(entry.esquema))
   const byRow = new Map<string, Sobre>()
   for (const entry of [...queued, ...past, sealed]) byRow.set(`${entry.herramienta}|${entry.dia}`, entry)
   const all = [...byRow.values()].slice(-60)
