@@ -88,7 +88,7 @@ The key is `X100_SCORE_KEY`, in the format `k1.` plus 43 characters. 100x **cann
 
 **Individual installation without Managed settings.** Copy it from a computer that still has it: in `~/.claude/x100-score-keys.json` (Windows: `%USERPROFILE%\.claude\x100-score-keys.json`), the entry of its organization, field `X100_SCORE_KEY`. On computers installed before 0.7.1 it may be in `~/.claude/settings.json` → `env.X100_SCORE_KEY`. It is handed out with the `/masters-llave <key>` line, over a private channel.
 
-**Total loss** (it is nowhere any more). Generate a new key `k2` (paste the prompt again, pick Organization and tell the agent it is replacing a lost key: it uses `k2` and never reuses an id), hand it out as usual and each computer resends its last 45 days with it. **The server's previous history is lost**: what was encrypted with `k1` cannot be opened. Computers keep their own 45-day local history, which is what gets resent.
+**Total loss** (it is nowhere any more). Generate a new key `k2` (paste the prompt again, pick Organization and tell the agent it is replacing a lost key: it uses `k2` and never reuses an id), hand it out as usual and each computer resends its last 60 days with it. **The server's previous history is lost**: what was encrypted with `k1` cannot be opened. Computers keep their own 45-day local history, which is what gets resent.
 
 ## What to know about the deployment
 

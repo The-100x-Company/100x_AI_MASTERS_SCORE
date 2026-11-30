@@ -1,4 +1,4 @@
-# Checklist «Tu Claude Score» (x100-masters) — comentarios de Tomás
+# Checklist «Tu AI Score» (x100-masters) — comentarios de Tomás
 
 Fuente única de lo que Tomás pidió para la pantalla. Cada subagente la lee completa antes de tocar código.
 Mod en desarrollo: `plugins/x100-masters/` (espejo del dev-mod local).
@@ -12,7 +12,7 @@ Mod en desarrollo: `plugins/x100-masters/` (espejo del dev-mod local).
 - Nombre de ranking automático por empresa («Ranking ISMO Motors»).
 - La pestaña Ranking es IDÉNTICA para todos. Solo admins (owner, primary_owner, admin; por rol, nunca por nombre) ven, DEBAJO de la tabla, el Spiderweb del equipo y pueden hacer clic en una fila para ver el detalle de esa persona.
 - Coronita 👑 a licencia premium.
-- Banner arriba del prompt: [telaraña grande] [↗] «Tu Claude Score» [ícono con celebración o consejo].
+- Banner arriba del prompt: [telaraña grande] [↗] «Tu AI Score» [ícono con celebración o consejo].
 - Consejos (empujones) con Sonnet una vez al día sobre lo de ayer; empuje fuerte a criterios de verificación y definición de terminado, artefactos, tareas programadas y automatizaciones.
 - Radiografía de talento: 10 arquetipos + Learner; evita 4 sesgos (delegación, rutina, Learner, fuera de horario); gamificación (superpoder híbrido, referentes, zona de genio vs punto ciego, socio ideal, rutina, roles 2027).
 

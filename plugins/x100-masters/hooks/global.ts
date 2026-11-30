@@ -4,18 +4,20 @@
 import type { Category } from '../types'
 import { abreCon } from './cripto'
 import { CATEGORIES, LEVELS, levelName } from './rubric'
+import { fmt, t } from './i18n'
 import { perfilDe } from './perfil'
 import type { CopiaAreas, Perfil } from './perfil'
+import { SCALE_VERSION, scaleOfVersion } from './score'
 import { aadCopia, HERRAMIENTA } from './sobres'
 import type { CopiaPotencial, CopiaTalento } from './sobres'
 
 // A row of `x100_masters_global`: `empresa` is the company's uuid, the person never comes.
-export type FilaGlobal = { empresa: string; herramienta?: string; dia: string; copia_100x: string }
+export type FilaGlobal = { empresa: string; herramienta?: string; dia: string; copia_100x: string; version?: string }
 export type RespuestaGlobal = { filas?: FilaGlobal[] }
 
 // What a copy carries once opened (sobres.ts `Copia`), plus the company's uuid it came under. A copy /5 has no real level,
 // DNA nor areas: those three are null and the tab shows «—» for them.
-export type CopiaAbierta = { empresa: string; org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; potencial: CopiaPotencial | null; talento: CopiaTalento | null; areas: CopiaAreas | null }
+export type CopiaAbierta = { empresa: string; org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; potencial: CopiaPotencial | null; talento: CopiaTalento | null; areas: CopiaAreas | null; escala?: string }
 
 // Opened copies are remembered in memory (never in the store) so a refresh opens only the new rows: opening one is a
 // curve multiplication in pure TypeScript.
@@ -76,7 +78,7 @@ export const abreFilas = (privada: Uint8Array, filas: readonly FilaGlobal[], mem
       memo.set(key, copia)
     }
     if (copia === null) omitidas += 1
-    else copias.push(copia)
+    else copias.push(typeof fila.version === 'string' && fila.version !== '' ? { ...copia, escala: scaleOfVersion(fila.version) } : copia)
   }
 
   return { copias, omitidas }
@@ -164,7 +166,7 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
     const personas: Persona[] = seudos.map((seudo, i) => {
       const row = latest.get(seudo) as CopiaAbierta
 
-      return { usuario: `Usuario ${String(i + 1).padStart(width, '0')}`, seudo, puntaje: row.puntaje, nivel: row.nivel, categorias: row.categorias, niveles: row.niveles, dia: row.dia, activa: row.dia > desde30, potencial: row.potencial ?? null, talento: row.talento ?? null, perfil: perfilDe(row.areas?.a ?? {}) }
+      return { usuario: fmt(t().global.usuario, { n: String(i + 1).padStart(width, '0') }), seudo, puntaje: row.puntaje, nivel: row.nivel, categorias: row.categorias, niveles: row.niveles, dia: row.dia, activa: row.dia > desde30, potencial: row.potencial ?? null, talento: row.talento ?? null, perfil: perfilDe(row.areas?.a ?? {}) }
     })
     const active = seudos.filter(seudo => (latest.get(seudo) as CopiaAbierta).dia > desde30)
     const scores = active.map(seudo => (latest.get(seudo) as CopiaAbierta).puntaje)
@@ -181,7 +183,11 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
     const serie: PuntoDia[] = days.map(dia => {
       const of = rows.filter(row => row.dia === dia)
 
-      return { dia, media: Math.round((mean(of.map(row => row.puntaje)) as number) * 10) / 10, categorias: meanCategories(of) }
+      // 0.8.0: the scale of the day (from the envelope's version); the newest of the rows when they differ.
+      const escalas = [...new Set(of.flatMap(row => (row.escala === undefined ? [] : [row.escala])))]
+      const escala = escalas.includes(SCALE_VERSION) ? SCALE_VERSION : escalas[0]
+
+      return { dia, media: Math.round((mean(of.map(row => row.puntaje)) as number) * 10) / 10, categorias: meanCategories(of), ...(escala === undefined ? {} : { escala }) }
     })
     const levelRows = active.map(seudo => latest.get(seudo) as CopiaAbierta)
     const ids = new Set(levelRows.flatMap(row => Object.keys(row.niveles)))

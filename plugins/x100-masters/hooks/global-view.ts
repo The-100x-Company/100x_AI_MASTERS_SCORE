@@ -1,6 +1,7 @@
-// Drawing helpers of the «100x» tab: number formats (es-MX, one scale per table, empty as «–»), the SVGs (mini line,
+// Drawing helpers of the «100x» tab: number formats (the language's locale, one scale per table, empty as «–»), the SVGs (mini line,
 // evolution, bars) and the average profile the Spiderweb Chart is drawn from. Pure strings and numbers: no `$`.
 import type { Category, MastersProfile } from '../types'
+import { fmt, localeDe, numero, t } from './i18n'
 import { ALL_METRICS, CATEGORIES, levelName } from './rubric'
 import type { Bin, Organizacion, PuntoDia } from './global'
 
@@ -18,14 +19,14 @@ const f = (n: number) => String(Math.round(n * 10) / 10)
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 // Integers have no decimals; the mean has one; empty is «–».
-export const entero = (value: number | null | undefined) => (value === null || value === undefined || !Number.isFinite(value) ? '–' : Math.round(value).toLocaleString('es-MX'))
-export const decimal = (value: number | null | undefined) => (value === null || value === undefined || !Number.isFinite(value) ? '–' : value.toLocaleString('es-MX', { minimumFractionDigits: 1, maximumFractionDigits: 1 }))
+export const entero = (value: number | null | undefined) => (value === null || value === undefined || !Number.isFinite(value) ? '–' : numero(Math.round(value)))
+export const decimal = (value: number | null | undefined) => (value === null || value === undefined || !Number.isFinite(value) ? '–' : numero(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }))
 // A signed whole change: +3, −2, 0.
 export const cambio = (value: number | null | undefined) => {
   if (value === null || value === undefined || !Number.isFinite(value)) return '–'
   const whole = Math.round(value)
 
-  return whole === 0 ? '0' : `${whole > 0 ? '+' : '−'}${Math.abs(whole).toLocaleString('es-MX')}`
+  return whole === 0 ? '0' : `${whole > 0 ? '+' : '−'}${numero(Math.abs(whole))}`
 }
 
 const shortDay = (dia: string) => {
@@ -59,7 +60,7 @@ export const miniLinea = (serie: readonly PuntoDia[], w = 72, h = 18): string =>
   const { d, x, y } = path(serie.map(point => point.media), w, h, 2)
   const last = serie[serie.length - 1] as PuntoDia
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Media diaria, últimos 30 días"><path d="${d}" fill="none" stroke="${ACCENT}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${f(x(serie.length - 1))}" cy="${f(y(last.media))}" r="2" fill="${ACCENT}"/></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(t().global.mediaDiaria)}"><path d="${d}" fill="none" stroke="${ACCENT}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${f(x(serie.length - 1))}" cy="${f(y(last.media))}" r="2" fill="${ACCENT}"/></svg>`
 }
 
 // The organization's evolution: the daily mean and, thinner, each category's. Scale 0-100, declared in the title by the caller.
@@ -77,7 +78,7 @@ export const evolucion = (serie: readonly PuntoDia[], w = 560, h = 150): string 
   const first = serie[0] as PuntoDia
   const last = serie[serie.length - 1] as PuntoDia
   // A change of scale is marked in place: a thin dashed line and its name, over the day it starts (point.escala).
-  const marks = serie.flatMap((point, i) => (point.escala !== undefined && point.escala !== '' && point.escala !== serie[i - 1]?.escala ? [{ i, text: `escala ${point.escala}` }] : [])).map(mark => {
+  const marks = serie.flatMap((point, i) => (point.escala !== undefined && point.escala !== '' && point.escala !== serie[i - 1]?.escala ? [{ i, text: fmt(t().global.escala, { x: point.escala }) }] : [])).map(mark => {
     const x = 30 + path(serie.map(() => 0), area.w, area.h, 2).x(mark.i)
     const anchor = x > w - 70 ? 'end' : 'start'
 
@@ -85,7 +86,7 @@ export const evolucion = (serie: readonly PuntoDia[], w = 560, h = 150): string 
   }).join('')
   const dot = serie.length === 1 ? `<circle cx="${f(30 + area.w / 2)}" cy="${f(path([first.media], area.w, area.h, 2).y(first.media))}" r="2.5" fill="${ACCENT}"/>` : ''
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Evolución de la media por día"><rect width="${w}" height="${h}" fill="${PAPER}"/>${grid}${shifted(categories + line(serie.map(point => point.media), ACCENT, 1.8))}${marks}${dot}<text x="30" y="${h - 4}" font-size="10" fill="${INK_3}" font-family="${SANS}">${shortDay(first.dia)}</text><text x="${w - 8}" y="${h - 4}" text-anchor="end" font-size="10" fill="${INK_3}" font-family="${SANS}">${shortDay(last.dia)}</text></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(t().global.evolucion)}"><rect width="${w}" height="${h}" fill="${PAPER}"/>${grid}${shifted(categories + line(serie.map(point => point.media), ACCENT, 1.8))}${marks}${dot}<text x="30" y="${h - 4}" font-size="10" fill="${INK_3}" font-family="${SANS}">${shortDay(first.dia)}</text><text x="${w - 8}" y="${h - 4}" text-anchor="end" font-size="10" fill="${INK_3}" font-family="${SANS}">${shortDay(last.dia)}</text></svg>`
 }
 
 // Vertical bars with the count above each one.
@@ -102,9 +103,9 @@ export const barras = (items: readonly { label: string; n: number }[], w = 560, 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${aria}"><rect width="${w}" height="${h}" fill="${PAPER}"/>${bars}</svg>`
 }
 
-export const histogramaSvg = (bins: readonly Bin[]) => barras(bins.map(bin => ({ label: String(bin.desde), n: bin.n })), 560, 130, 'Personas por tramo de puntaje')
+export const histogramaSvg = (bins: readonly Bin[]) => barras(bins.map(bin => ({ label: String(bin.desde), n: bin.n })), 560, 130, t().global.histograma)
 // People per level 1 to 10 (the names are in the table).
-export const distribucionSvg = (org: Organizacion) => barras(org.distribucion.map((item, i) => ({ label: String(i + 1), n: item.n })), 560, 110, 'Personas por nivel')
+export const distribucionSvg = (org: Organizacion) => barras(org.distribucion.map((item, i) => ({ label: String(i + 1), n: item.n })), 560, 110, t().global.distribucion)
 
 // The organization's average as a profile the Spiderweb Chart draws: each metric at its mean level over the active people.
 export const perfilPromedio = (org: Organizacion): MastersProfile => {
@@ -131,7 +132,7 @@ export const perfilPromedio = (org: Organizacion): MastersProfile => {
 
 // The organizations ordered by a column (names A to Z by default; a number column starts from the highest); empty values last.
 export const orderedOrgs = (organizations: readonly Organizacion[], col: string, desc: boolean): Organizacion[] => {
-  const value = (org: Organizacion): number | string | null => (col === 'org' ? org.org.toLocaleLowerCase('es-MX') : ((org as unknown as Record<string, number | null>)[col] ?? null))
+  const value = (org: Organizacion): number | string | null => (col === 'org' ? org.org.toLocaleLowerCase(localeDe()) : ((org as unknown as Record<string, number | null>)[col] ?? null))
   const sign = desc ? -1 : 1
 
   return [...organizations].sort((a, b) => {

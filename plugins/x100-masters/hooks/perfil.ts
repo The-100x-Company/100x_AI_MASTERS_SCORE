@@ -21,6 +21,8 @@
 // the eight areas.
 import type { AreasPayload } from '../types'
 import { AREAS, SUBAREAS, isDoctoral, levelOf } from './areas'
+import { c, idiomaActual, t } from './i18n'
+import type { Idioma } from './i18n'
 
 export const PILAR_MIN = 3
 export const BASE_MIN = 2
@@ -81,12 +83,30 @@ export const perfilDe = (niveles: NivelesAreas, puntajes: Record<string, number>
 // when there is no shape. Each language supplies its own dictionary.
 export type DiccionarioPerfil = { areas: Record<string, string>; formas: Record<Forma, string>; union: string; sin: string }
 
-// Spanish dictionary (the default). The other languages bring their own object of the same shape.
+// The dictionary of a language (the current one by default), built from the `perfil` texts and the short area names of
+// `c().areas`. The portal embeds this object (`perfildic`) and the page script reads it through `etiquetaPerfil`.
+export const diccionarioPerfil = (idioma: Idioma = idiomaActual()): DiccionarioPerfil => ({
+  areas: Object.fromEntries(AREAS.map(area => [area.id, c(idioma).areas[area.id]?.corto ?? area.short])),
+  formas: { ...t(idioma).perfil.formas },
+  union: t(idioma).perfil.union,
+  sin: t(idioma).perfil.sin,
+})
+
+// The Spanish dictionary, read when used (never at import). Kept for callers that still import it; new code calls
+// `diccionarioPerfil()`. The getters are enumerable, so `JSON.stringify(PERFIL_ES)` gives the same object as before.
 export const PERFIL_ES: DiccionarioPerfil = {
-  areas: Object.fromEntries(AREAS.map(area => [area.id, area.short])),
-  formas: { I: 'Especialista en {areas}', T: 'T: {areas}', Pi: 'Pi: {areas}', Peine: 'Peine: {areas}', Generalista: 'Generalista' },
-  union: ' + ',
-  sin: '—',
+  get areas() {
+    return diccionarioPerfil('es').areas
+  },
+  get formas() {
+    return diccionarioPerfil('es').formas
+  },
+  get union() {
+    return diccionarioPerfil('es').union
+  },
+  get sin() {
+    return diccionarioPerfil('es').sin
+  },
 }
 
 // Self-contained on purpose: the page script receives this function's text (like parseHash), so it uses nothing outside

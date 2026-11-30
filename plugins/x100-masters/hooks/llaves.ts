@@ -13,6 +13,7 @@ import type { EngineInterface } from 'claude-code'
 import { deB64u, parseLlave } from './cripto'
 import type { Llave } from './cripto'
 import { personaOf } from './hash'
+import { fmt, t } from './i18n'
 
 // 100x's public key (X25519, base64url): the copy and the contribution envelopes are sealed to it.
 export const X100_PUBLIC = 'Ypq-gpdwHmBDFCL6XoJ-7T9fC38xTJPgwx4b8wVzbyw'
@@ -175,12 +176,12 @@ export const origenTexto = (llaves: Llaves): string => {
   const id = llaves.actual?.id
   switch (llaves.origen) {
     case 'managed':
-      return `Llave ${id} leída de Managed settings (la entrega la organización de Claude).`
+      return fmt(t().panel.llave.origenManaged, { id: id ?? '' })
     case 'equipo':
-      return `Llave ${id} guardada en este equipo con /masters-llave.`
+      return fmt(t().panel.llave.origenEquipo, { id: id ?? '' })
     case 'settings':
-      return `Llave ${id} leída de ~/.claude/settings.json (respaldo de la primera organización que la usó).`
+      return fmt(t().panel.llave.origenSettings, { id: id ?? '' })
     default:
-      return 'Sin llave para esta cuenta. Pega la línea /masters-llave que te dio tu admin.'
+      return t().panel.llave.origenNinguna
   }
 }

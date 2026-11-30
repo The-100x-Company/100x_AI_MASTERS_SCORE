@@ -381,7 +381,7 @@ export const areasPayload = (store: AreasStore, now = Date.now()): AreasPayload 
 }
 
 // ── Transcript scan for the deep calculation ───────────────────────────────────────────────────────────
-// Same reading as the 45-day sweep (backfill.ts), without the date limit: every human prompt ever typed.
+// Same reading as the 60-day sweep (backfill.ts), without the date limit: every human prompt ever typed.
 const textOf = (content: unknown): string | undefined => {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return undefined

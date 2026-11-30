@@ -88,7 +88,7 @@ La llave es `X100_SCORE_KEY`, con formato `k1.` más 43 caracteres. 100x **no pu
 
 **Instalación Individuo sin Managed settings.** Se copia de un equipo que aún la tenga: en `~/.claude/x100-score-keys.json` (Windows: `%USERPROFILE%\.claude\x100-score-keys.json`), la entrada de su organización, campo `X100_SCORE_KEY`. En equipos instalados antes de 0.7.1 puede estar en `~/.claude/settings.json` → `env.X100_SCORE_KEY`. Se reparte con la línea `/masters-llave <llave>`, por un canal privado.
 
-**Pérdida total** (ya no está en ningún lado). Se genera una llave nueva `k2` (se vuelve a pegar el prompt, se elige Organización y se le dice al agente que repone una llave perdida: usa `k2`, nunca repite un id), se reparte como siempre y cada equipo reenvía sus últimos 45 días con ella. **Se pierde la historia anterior del servidor**: lo cifrado con `k1` no se puede abrir. Los equipos conservan su propia historia local de 45 días, que es lo que se reenvía.
+**Pérdida total** (ya no está en ningún lado). Se genera una llave nueva `k2` (se vuelve a pegar el prompt, se elige Organización y se le dice al agente que repone una llave perdida: usa `k2`, nunca repite un id), se reparte como siempre y cada equipo reenvía sus últimos 60 días con ella. **Se pierde la historia anterior del servidor**: lo cifrado con `k1` no se puede abrir. Los equipos conservan su propia historia local de 60 días, que es lo que se reenvía.
 
 ## Qué hay que saber del despliegue
 

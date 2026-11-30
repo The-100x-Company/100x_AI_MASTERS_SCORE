@@ -1,16 +1,19 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import type { Category, Consumo, MastersProfile, Recommendation, Team, TeamTalent } from '../types'
-import { CATEGORIES, CATEGORY_NAMES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
+import { CATEGORIES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
 import { addReading, buildProfile, codeValues, dayKey, emptyDay, isAutomationCall, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, KEEP_DAYS, SCALE_VERSION, memoryOf, memoryStore, mergeLevel, parseJson, prune, rebuildScoreLog, remember, totals } from './score'
 import type { DayText, TextLevel, Usage } from './score'
 import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch, isScheduledRun } from './backfill'
 import type { Sample } from './backfill'
-import { BYLINE, PORTAL_NAME, TITLE, improvements, portalFiles, spider, webIcon } from './visuals'
+import { PORTAL_NAME, improvements, portalFiles, spider, webIcon } from './visuals'
 import { candadoIcon } from './icons'
 import { nameOf, personaOf } from './hash'
 import { cleanPromptText, clipPrompt, fitBudget, sanitizeEntries } from './prompt-text'
-import { celebrations, parseNudges, pickNudge, ruleTips } from './nudge'
+import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pickNudge, ruleTips } from './nudge'
+import { c, fmt, numero, t } from './i18n'
+import { leeIdioma } from './i18n/deteccion'
+import { nivelNombre } from './i18n/nivel'
 import { conLlave, cuentaActiva, escribeAlmacen, homeOf, leeAlmacen, llaves, origenTexto, separatorOf } from './llaves'
 import type { Llaves } from './llaves'
 import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMAS_VALIDOS } from './sobres'
@@ -42,8 +45,7 @@ applyAreaBaseline(AREA_BASELINE_E)
 
 const PANE = 'x100-masters'
 const VERSION = '0.7.1'
-// The band speaks in first person; the portal keeps «Tu AI Score».
-const BAND_TITLE = 'Mi AI Score'
+// The band speaks in first person (panel.banda.titulo); the portal keeps «Tu AI Score».
 // 0.8.0: the sweep reruns once per scale, so every day is read again on it (score.ts SCALE_VERSION).
 const SWEEP = `v4-${SCALE_VERSION}`
 const WINDOW = 10
@@ -265,6 +267,14 @@ const llavesListas = async ($: EngineInterface): Promise<Llaves> => {
 
 const today = () => dayKey(Date.now())
 
+// The language is detected once (hooks/i18n/deteccion.ts: Claude Code's `language` setting, then the system's) and fixed for
+// the module (fijaIdioma). `session.start` reads it first; any entry point that draws or answers before that awaits the same read.
+let idiomaListo: Promise<unknown> | null = null
+const asegura = async ($: EngineInterface): Promise<void> => {
+  idiomaListo ??= leeIdioma($).catch(() => undefined)
+  await idiomaListo
+}
+
 const refreshNudge = async ($: EngineInterface, built: MastersProfile, usage: Usage) => {
   const now = Date.now()
   const key = today()
@@ -391,7 +401,7 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
 }
 
 // The ranking with nobody in it, to say why: this computer has no key, or its key opens none of the rows.
-const withoutRows = (company: string, estado: 'sin-llave' | 'no-coincide'): Team => ({ empresa: company, ranking: `Ranking ${company}`, admin: false, corte: '', personas: [], metricas: {}, categorias: {} as Team['categorias'], estado })
+const withoutRows = (company: string, estado: 'sin-llave' | 'no-coincide'): Team => ({ empresa: company, ranking: fmt(t().panel.ranking, { empresa: company }), admin: false, corte: '', personas: [], metricas: {}, categorias: {} as Team['categorias'], estado })
 
 // The company's ranking for the portal and the panel: the server hands back sealed rows, this computer opens them with the
 // company key and rebuilds the ranking (hooks/equipo.ts). Cached for ten minutes; a refusal leaves the last one.
@@ -497,7 +507,7 @@ const combinaPerfiles = async ($: EngineInterface): Promise<void> => {
 
 // Haiku reads 10 prompts against the fixed rubric and labels each one for the talent X-ray.
 const readPrompts = async ($: EngineInterface, prompts: readonly Sample[]) => {
-  const result = await ask($, { model: 'haiku', system: HAIKU_SYSTEM, prompt: prompts.map((sample, i) => `### Prompt ${i + 1}\n${sample.text}`).join('\n\n'), maxTokens: 1_600, timeoutMs: 60_000 }).catch(() => undefined)
+  const result = await ask($, { model: 'haiku', system: HAIKU_SYSTEM, prompt: `${prompts.map((sample, i) => `### Prompt ${i + 1}\n${sample.text}`).join('\n\n')}\n\n${instruccionConsejos()}`, maxTokens: 1_600, timeoutMs: 60_000 }).catch(() => undefined)
 
   return result?.isAnswered === true ? parseJson(result.text) : undefined
 }
@@ -553,6 +563,8 @@ const evaluateDaily = async ($: EngineInterface) => {
     `Ayer (${yesterday}): ${day === undefined ? 'sin uso' : JSON.stringify({ prompts: day.prompts, sesiones: day.sessions, herramientas: day.tools, artefactos: day.artifacts ?? 0, nube: day.cloud ?? 0, movil: day.mobile ?? 0, automatizaciones: day.auto ?? 0, especificaciones: day.plans })}`,
     'Extractos de prompts recientes:',
     ...excerpts.map(excerpt => `- ${excerpt.text}`),
+    '',
+    instruccionDiaria(),
   ].join('\n')
   const result = await ask($, { model: 'sonnet', system: SONNET_SYSTEM, prompt, maxTokens: 2_800, timeoutMs: 120_000 }).catch(() => undefined)
   const parsed = result?.isAnswered === true ? parseJson(result.text) : undefined
@@ -674,7 +686,7 @@ const openPane = async ($: EngineInterface) => {
   await refresh($)
   void fetchTeam($).catch(() => undefined)
   void actualiza100x($).catch(() => undefined)
-  await $.ui.open({ id: PANE, title: `${TITLE} ${BYLINE}` })
+  await $.ui.open({ id: PANE, title: t().panel.tituloPanel })
 }
 
 // The portal: a page and its data files (each under the host's 4 MB write limit), written next to the person's Claude
@@ -705,7 +717,7 @@ const openReport = async ($: EngineInterface) => {
         path = `${folder}${sep}${base}.html`
         break
       } catch (x) {
-        failed.push(`escribir: ${reason(x)}`)
+        failed.push(fmt(t().panel.portal.fallaEscribir, { motivo: reason(x) }))
       }
     }
     if (path === null) throw new Error(failed.join(' · '))
@@ -716,12 +728,12 @@ const openReport = async ($: EngineInterface) => {
 
         return
       } catch (x) {
-        failed.push(`abrir: ${reason(x)}`)
+        failed.push(fmt(t().panel.portal.fallaAbrir, { motivo: reason(x) }))
       }
     }
-    $.ui.toast(`Mi AI Score: el portal está en ${path}, ábrelo desde ahí (${failed.join(' · ')})`)
+    $.ui.toast(fmt(t().panel.portal.ubicacion, { ruta: path, fallos: failed.join(' · ') }))
   } catch (x) {
-    $.ui.toast(`Mi AI Score no pudo abrir el portal: ${reason(x)}`)
+    $.ui.toast(fmt(t().panel.portal.noAbrio, { motivo: reason(x) }))
   }
 }
 
@@ -731,8 +743,8 @@ const openReport = async ($: EngineInterface) => {
 export type PaneTab = { id: string; label: string; visible: (keys: Llaves) => boolean }
 const X100_TAB_READY = true
 export const PANE_TABS: PaneTab[] = [
-  { id: 'mi-nivel', label: 'Mi nivel', visible: () => true },
-  { id: '100x', label: '100x', visible: keys => X100_TAB_READY && keys.privada100x !== null },
+  { id: 'mi-nivel', get label() { return t().panel.tabs.miNivel }, visible: () => true },
+  { id: '100x', get label() { return t().panel.tabs.x100 }, visible: keys => X100_TAB_READY && keys.privada100x !== null },
 ]
 // The tab state of the panel, for the modules that add tabs.
 export { paneTab }
@@ -750,24 +762,24 @@ const panelMiNivel = async ($: EngineInterface, e: Parameters<EngineInterface['u
   return (
     <Box flexDirection="column" gap={1} paddingX={1}>
       <Box key="head" flexDirection="row" justifyContent="space-between">
-        <Text bold>{shown.potential === null ? `${TITLE} ${BYLINE} · ${shown.score} · ${shown.tier}` : `${TITLE} ${BYLINE} · real ${shown.potential.score} · hoy ${shown.score}`}</Text>
-        <Button key="masters-report" plain label="Abrir el portal" onPress={() => openReport($)}>
+        <Text bold>{shown.potential === null ? fmt(t().panel.mi.cabeza, { puntaje: shown.score, nivel: nivelNombre(shown.score) }) : fmt(t().panel.mi.cabezaReal, { real: shown.potential.score, hoy: shown.score })}</Text>
+        <Button key="masters-report" plain label={t().panel.mi.abrirPortal} onPress={() => openReport($)}>
           <Text color="#6D92D6">↗</Text>
         </Button>
       </Box>
       {CATEGORIES.map(category => (
         <Box key={`cat-${category}`} flexDirection="column">
           {Svg ? (
-            <Svg source={spider(shown, category, 560, team)} alt={`${CATEGORY_NAMES[category]}: ${shown.categories[category] ?? 'sin datos'}`} width={560} isInteractive />
+            <Svg source={spider(shown, category, 560, team)} alt={`${c().categorias[category].nombre}: ${shown.categories[category] ?? t().panel.mi.sinDatos}`} width={560} isInteractive />
           ) : (
-            <Text bold>{`${CATEGORY_NAMES[category]} · ${shown.categories[category] ?? '—'}`}</Text>
+            <Text bold>{`${c().categorias[category].nombre} · ${shown.categories[category] ?? '—'}`}</Text>
           )}
           {improvements(shown, category).map((tip, i) => (
             <Text key={`r-${category}-${i}`} color="#E6E8EA">{`• ${tip}`}</Text>
           ))}
         </Box>
       ))}
-      <Text key="count" color="#84888E">{`${shown.prompts.toLocaleString('es-MX')} prompts analizados · últimos ${shown.days} días de uso`}</Text>
+      <Text key="count" color="#84888E">{fmt(t().panel.mi.conteo, { n: numero(shown.prompts), dias: shown.days })}</Text>
     </Box>
   )
 }
@@ -786,22 +798,22 @@ const pad = (text: string, width: number, align: Column['align']) => {
   return align === 'flex-end' ? cut.padStart(width) : cut.padEnd(width)
 }
 const ORG_COLUMNS: Column[] = [
-  { id: 'org', label: 'Organización', width: 24, align: 'flex-start' },
-  { id: 'activos', label: 'Activos', width: 9, align: 'flex-end' },
-  { id: 'media', label: 'Media', width: 9, align: 'flex-end' },
-  { id: 'mediana', label: 'Mediana', width: 9, align: 'flex-end' },
-  { id: 'mejor', label: 'Mejor', width: 9, align: 'flex-end' },
-  { id: 'cambio', label: 'Cambio', width: 9, align: 'flex-end' },
+  { id: 'org', get label() { return t().panel.x100.cols.org }, width: 24, align: 'flex-start' },
+  { id: 'activos', get label() { return t().panel.x100.cols.activos }, width: 9, align: 'flex-end' },
+  { id: 'media', get label() { return t().panel.x100.cols.media }, width: 9, align: 'flex-end' },
+  { id: 'mediana', get label() { return t().panel.x100.cols.mediana }, width: 9, align: 'flex-end' },
+  { id: 'mejor', get label() { return t().panel.x100.cols.mejor }, width: 9, align: 'flex-end' },
+  { id: 'cambio', get label() { return t().panel.x100.cols.cambio }, width: 9, align: 'flex-end' },
 ]
 const PEOPLE_COLUMNS: Column[] = [
-  { id: 'usuario', label: 'Persona', width: 12, align: 'flex-start' },
-  { id: 'puntaje', label: 'Puntaje', width: 9, align: 'flex-end' },
-  { id: 'nivel', label: 'Nivel', width: 27, align: 'flex-start' },
-  { id: 'herramienta', label: 'Herr.', width: 7, align: 'flex-end' },
-  { id: 'estructura', label: 'Estr.', width: 7, align: 'flex-end' },
-  { id: 'sistema', label: 'Sist.', width: 7, align: 'flex-end' },
-  { id: 'valor', label: 'Valor', width: 7, align: 'flex-end' },
-  { id: 'dia', label: 'Día', width: 8, align: 'flex-end' },
+  { id: 'usuario', get label() { return t().panel.x100.cols.usuario }, width: 12, align: 'flex-start' },
+  { id: 'puntaje', get label() { return t().panel.x100.cols.puntaje }, width: 9, align: 'flex-end' },
+  { id: 'nivel', get label() { return t().panel.x100.cols.nivel }, width: 27, align: 'flex-start' },
+  { id: 'herramienta', get label() { return t().panel.x100.cols.herramienta }, width: 7, align: 'flex-end' },
+  { id: 'estructura', get label() { return t().panel.x100.cols.estructura }, width: 7, align: 'flex-end' },
+  { id: 'sistema', get label() { return t().panel.x100.cols.sistema }, width: 7, align: 'flex-end' },
+  { id: 'valor', get label() { return t().panel.x100.cols.valor }, width: 7, align: 'flex-end' },
+  { id: 'dia', get label() { return t().panel.x100.cols.dia }, width: 8, align: 'flex-end' },
 ]
 
 // Ten minutes of cache and at most one try a minute; a new answer redraws the tab. The combined profiles go along (hourly).
@@ -862,10 +874,10 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
     <Box key="totales" flexDirection="row" gap={3}>
       {(
         [
-          ['Organizaciones', entero(totals?.organizaciones)],
-          ['Personas', entero(totals?.personas)],
-          ['Media', decimal(totals?.media)],
-          ['Mediana', entero(totals?.mediana)],
+          [t().panel.x100.organizaciones, entero(totals?.organizaciones)],
+          [t().panel.x100.personas, entero(totals?.personas)],
+          [t().panel.x100.media, decimal(totals?.media)],
+          [t().panel.x100.mediana, entero(totals?.mediana)],
         ] as const
       ).map(([label, value]) => (
         <Box key={`tot-${label}`} flexDirection="column">
@@ -875,7 +887,7 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
       ))}
       {data !== null && data.omitidas > 0 ? (
         <Box key="tot-omit" flexDirection="row" gap={1} alignItems="center">
-          {Svg ? <Svg source={candadoIcon(14)} alt="Filas que no abren con la llave de 100x" width={14} height={14} /> : <Text color={INK_3}>●</Text>}
+          {Svg ? <Svg source={candadoIcon(14)} alt={t().panel.x100.filasCerradas} width={14} height={14} /> : <Text color={INK_3}>●</Text>}
           <Text color={INK_3}>{entero(data.omitidas)}</Text>
         </Box>
       ) : null}
@@ -885,26 +897,26 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
   const detail = (org: Organizacion) => (
     <Box key={`org-${org.id}`} flexDirection="column" gap={1}>
       <Box key="org-head" flexDirection="row" justifyContent="space-between">
-        <Text bold color={INK}>{`${org.org} · ${entero(org.activos)} activos`}</Text>
-        <Button key="org-close" plain label="Cerrar" onPress={() => update($, ver100x, state => ({ ...state, org: null }))}>
+        <Text bold color={INK}>{fmt(t().panel.x100.activosDe, { org: org.org, n: entero(org.activos) })}</Text>
+        <Button key="org-close" plain label={t().panel.x100.cerrar} onPress={() => update($, ver100x, state => ({ ...state, org: null }))}>
           <Text color={INK_3} hover={{ color: INK }}>×</Text>
         </Button>
       </Box>
-      <Text color={INK_3}>Personas por nivel 1 a 10</Text>
-      {picture(distribucionSvg(org), 'Personas por nivel', 560)}
+      <Text color={INK_3}>{t().panel.x100.personasPorNivel}</Text>
+      {picture(distribucionSvg(org), t().panel.x100.altPersonasPorNivel, 560)}
       {CATEGORIES.map(category => (
         <Box key={`org-cat-${category}`}>
-          {Svg ? <Svg source={spider(perfilPromedio(org), category, 560, null)} alt={`${CATEGORY_NAMES[category]}: ${org.categorias[category] ?? 'sin datos'}`} width={560} isInteractive /> : <Text bold>{`${CATEGORY_NAMES[category]} · ${entero(org.categorias[category])}`}</Text>}
+          {Svg ? <Svg source={spider(perfilPromedio(org), category, 560, null)} alt={`${c().categorias[category].nombre}: ${org.categorias[category] ?? t().panel.mi.sinDatos}`} width={560} isInteractive /> : <Text bold>{`${c().categorias[category].nombre} · ${entero(org.categorias[category])}`}</Text>}
         </Box>
       ))}
       <Box key="org-evo-head" flexDirection="row" gap={2}>
-        <Text color={INK_3}>Media diaria, escala 0 a 100</Text>
+        <Text color={INK_3}>{t().panel.x100.mediaDiaria}</Text>
         {CATEGORIES.map(category => (
-          <Text key={`evo-${category}`} color={CATEGORY_TONE[category]}>{CATEGORY_NAMES[category]}</Text>
+          <Text key={`evo-${category}`} color={CATEGORY_TONE[category]}>{c().categorias[category].nombre}</Text>
         ))}
       </Box>
-      {picture(evolucion(org.serie), 'Evolución de la media por día', 560)}
-      <Text color={INK_3}>Personas · puntaje 0 a 100</Text>
+      {picture(evolucion(org.serie), t().panel.x100.altEvolucion, 560)}
+      <Text color={INK_3}>{t().panel.x100.personasTabla}</Text>
       <Text key="pe-head" color={INK_3}>{line(PEOPLE_COLUMNS, PEOPLE_COLUMNS.map(column => column.label))}</Text>
       {org.personas.map(person => (
         <Text key={`pe-${person.seudo}`} color={person.activa ? INK : INK_3}>
@@ -916,25 +928,25 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
 
   const table = (
     <Box key="orgs" flexDirection="column">
-      <Text color={INK_3}>Organizaciones · puntaje 0 a 100 · cambio en puntos a 30 días</Text>
+      <Text color={INK_3}>{t().panel.x100.tablaOrgs}</Text>
       <Box key="orgs-head" flexDirection="row" gap={1}>
         {ORG_COLUMNS.map(column => {
           const active = view.col === column.id
 
           return (
-            <Button key={`or-h-${column.id}`} plain label={`${column.label}${active ? (view.desc ? ', de mayor a menor' : ', de menor a mayor') : ''}`} onPress={() => sortBy(column.id)}>
+            <Button key={`or-h-${column.id}`} plain label={`${column.label}${active ? (view.desc ? t().panel.x100.mayorAMenor : t().panel.x100.menorAMayor) : ''}`} onPress={() => sortBy(column.id)}>
               <Text bold={active} color={active ? ACCENT : INK_3} hover={{ color: INK }}>{pad(column.label, column.width, column.align)}</Text>
             </Button>
           )
         })}
-        <Text color={INK_3}>{pad('30 días', 10, 'flex-start')}</Text>
+        <Text color={INK_3}>{pad(t().panel.x100.treintaDias, 10, 'flex-start')}</Text>
       </Box>
       {orderedOrgs(data?.organizaciones ?? [], view.col, view.desc).map(org => (
         <Box key={`or-row-${org.id}`} flexDirection="row" gap={1}>
           <Button key={`or-${org.id}`} plain label={org.org} onPress={() => update($, ver100x, state => ({ ...state, org: org.id }))}>
             <Text color={INK} hover={{ color: ACCENT }}>{line(ORG_COLUMNS, [org.org, entero(org.activos), decimal(org.media), entero(org.mediana), entero(org.mejor), cambio(org.cambio)])}</Text>
           </Button>
-          {picture(miniLinea(org.serie), 'Media diaria, últimos 30 días', 72) ?? <Text color={INK_3}>–</Text>}
+          {picture(miniLinea(org.serie), t().panel.x100.altMini, 72) ?? <Text color={INK_3}>–</Text>}
         </Box>
       ))}
     </Box>
@@ -944,8 +956,8 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
     <Box flexDirection="column" gap={1} paddingX={1}>
       {totalsRow}
       {open === undefined ? table : detail(open)}
-      <Text color={INK_3}>Personas por tramo de puntaje</Text>
-      {picture(histogramaSvg(data?.histograma ?? []), 'Personas por tramo de puntaje', 560)}
+      <Text color={INK_3}>{t().panel.x100.tramo}</Text>
+      {picture(histogramaSvg(data?.histograma ?? []), t().panel.x100.altTramo, 560)}
     </Box>
   )
 }
@@ -960,14 +972,14 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
     return origenTexto(keys)
   }
   const key = parseLlave(typed)
-  if (key === null) return 'Llave no válida'
-  if (cuenta.org === '' || cuenta.email === '') return 'Esta cuenta no pertenece a una empresa registrada'
+  if (key === null) return t().panel.llave.invalida
+  if (cuenta.org === '' || cuenta.email === '') return t().panel.llave.sinEmpresa
   const who = await identity($)
   // The registration is asked under the new key now: the server says whether this account belongs to a registered company.
   await forgetAlta($)
   lastTry.delete(`${who.persona}|${key.id}`)
   const alta = await enroll($, who, key)
-  if (alta !== null && alta.empresa === null) return 'Esta cuenta no pertenece a una empresa registrada'
+  if (alta !== null && alta.empresa === null) return t().panel.llave.sinEmpresa
   const { almacen } = conLlave(await leeAlmacen($), cuenta.org, typed)
   await escribeAlmacen($, almacen)
   await $.store.set('team', { at: 0, team: null })
@@ -976,15 +988,18 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   void fetchTeam($).catch(() => undefined)
   const company = alta?.empresa ?? who.dominio
   const reads = await llaves($)
-  if (reads.origen === 'managed' && reads.actual?.id !== key.id) return `Llave ${key.id} guardada para ${company}, pero Managed settings trae otra (${reads.actual?.id}) y tiene prioridad.`
+  if (reads.origen === 'managed' && reads.actual?.id !== key.id) return fmt(t().panel.llave.managedGana, { id: key.id, empresa: company, otra: reads.actual?.id ?? '' })
 
-  return alta === null ? `Llave ${key.id} guardada para ${company}. Sin conexión para registrarla: se reintenta sola.` : `Llave ${key.id} guardada para ${company}`
+  return fmt(alta === null ? t().panel.llave.sinConexion : t().panel.llave.guardada, { id: key.id, empresa: company })
 }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'masters', description: 'Tu AI Score (The 100x Co): tus Spiderweb Charts y cómo subir' })
-    await $.command.register({ name: 'masters-llave', description: 'Guarda la llave de tu empresa para AI Score (sin argumento: de dónde se lee)', argumentHint: '[llave]' })
+    // The language first: the command descriptions are written in it.
+    idiomaListo = leeIdioma($).catch(() => undefined)
+    await idiomaListo
+    await $.command.register({ name: 'masters', description: t().panel.comando.masters })
+    await $.command.register({ name: 'masters-llave', description: t().panel.comando.llave, argumentHint: t().panel.comando.pistaLlave })
     await touchDay($, day => {
       day.sessions += 1
     })
@@ -997,20 +1012,25 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'masters' }, async ($, e) => {
-    if (/reporte|portal|html|grande/i.test(e.args ?? '')) {
+    await asegura($)
+    if (/reporte|report|portal|html|grande/i.test(e.args ?? '')) {
       await openReport($)
 
-      return { text: 'Portal abierto en el navegador.' }
+      return { text: t().panel.comando.portalAbierto }
     }
     await openPane($)
 
-    return { text: `${TITLE} abierto.` }
+    return { text: fmt(t().panel.comando.panelAbierto, { titulo: t().panel.titulo }) }
   })
 
   // `/masters-llave <key>`: stays on this computer. The hook answers by itself (no `next`), so no engine run beneath it sees
   // the arguments; the answer is for the person's eyes only (`isTextDisplayOnly`). The key goes to ~/.claude/x100-score-keys.json
   // and nowhere else: not the store, not a log, not a package.
-  on('command.run', { command: 'masters-llave' }, async ($, e) => ({ text: await llaveCommand($, e.args ?? ''), isTextDisplayOnly: true }))
+  on('command.run', { command: 'masters-llave' }, async ($, e) => {
+    await asegura($)
+
+    return { text: await llaveCommand($, e.args ?? ''), isTextDisplayOnly: true }
+  })
 
   // Observe only: the prompt goes on untouched.
   on('prompt.submit', async ($, e, next) => {
@@ -1062,6 +1082,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     surface = e.surface
     if (e.props.hasSurvey) return next(e)
+    await asegura($)
     const inner = await next(e)
     const elements = $.ui.resolve(e)
     const { Box, Button, Text } = elements
@@ -1073,14 +1094,14 @@ export const register: Register = on => {
       <Box flexDirection="row" alignItems="center" gap={1}>
         {inner}
         <Box key="masters" flexDirection="row" alignItems="center" gap={1}>
-          {Svg ? <Svg key="masters-web" source={webIcon(20)} alt={TITLE} width={20} height={20} /> : null}
+          {Svg ? <Svg key="masters-web" source={webIcon(20)} alt={t().panel.titulo} width={20} height={20} /> : null}
           {/* The name is the link: it opens the web portal; /masters still opens the panel. */}
-          <Button key="masters-open" plain label={`${BAND_TITLE} ↗`} onPress={() => openReport($)}>
-            <Text color="#A9ADB1" hover={{ color: '#E6E8EA' }}>{`${BAND_TITLE} ↗`}</Text>
+          <Button key="masters-open" plain label={`${t().panel.banda.titulo} ↗`} onPress={() => openReport($)}>
+            <Text color="#A9ADB1" hover={{ color: '#E6E8EA' }}>{`${t().panel.banda.titulo} ↗`}</Text>
           </Button>
           {hint === null ? null : (
-            <Button key="masters-nudge" plain label={hint.tip === true ? `Tip: ${hint.text}` : `${hint.icon} ${hint.text}`} onPress={() => openReport($)}>
-              <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{hint.tip === true ? `Tip: ${hint.text}` : `${hint.icon} ${hint.text}`}</Text>
+            <Button key="masters-nudge" plain label={hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`} onPress={() => openReport($)}>
+              <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`}</Text>
             </Button>
           )}
         </Box>
@@ -1090,6 +1111,7 @@ export const register: Register = on => {
 
   // The panel: tabs when more than one is visible (see PANE_TABS), otherwise the content of the only tab.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    await asegura($)
     const { Box, Button, Text } = $.ui.resolve(e)
     const keys = await llavesListas($)
     const tabs = PANE_TABS.filter(tab => tab.visible(keys))

@@ -177,7 +177,7 @@ Límite declarado: 100x ve la actividad (contadores, no prompts) de las cuentas 
 
 ## 7. Panel
 
-- «AI Score» sustituye a «Claude Score» en todo texto visible. Cada sobre lleva `herramienta: 'claude-code'`.
+- «AI Score» sustituye a «AI Score» en todo texto visible. Cada sobre lleva `herramienta: 'claude-code'`.
 - Tab 3 «100x», solo si hay `X100_SCORE_PRIVATE`: totales globales; tabla ordenable de organizaciones (activos,
   media, mediana, mejor, cambio 30 días, mini línea); detalle por organización (distribución, Spiderweb promedio,
   evolución, personas como «Usuario NN» ordenadas por seudónimo); histograma global. El estado del pane guarda

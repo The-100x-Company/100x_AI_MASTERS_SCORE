@@ -1,8 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 import { AREAS, AREA_BASELINE } from './areas'
-import { BASE_ANCHA, BASE_MIN, GENERALISTA_MIN, PERFIL_ES, PILAR_MIN, etiquetaPerfil, nivelesDe, perfilDe } from './perfil'
+import { BASE_ANCHA, BASE_MIN, GENERALISTA_MIN, PILAR_MIN, diccionarioPerfil, etiquetaPerfil, nivelesDe, perfilDe } from './perfil'
 import type { DiccionarioPerfil } from './perfil'
 import type { AreasPayload } from '../types'
+
+const PERFIL_ES = diccionarioPerfil('es')
 
 test('the cuts are the documented ones', () => {
   expect([PILAR_MIN, BASE_MIN, BASE_ANCHA, GENERALISTA_MIN]).toEqual([3, 2, 2, 3])

@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { b64u, parseLlave, publicaDe, sella, sellaPara } from './cripto'
 import type { Llave } from './cripto'
@@ -138,6 +138,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
 const everyText = (mem: Map<string, unknown>) => JSON.stringify([...mem.entries()])
 
 test('the «100x» tab exists only on a computer that holds 100x\'s private key', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const without = harness($, on, { privada: false })
   await without.openPanel()
   const plain = await $.ui.mount(PANE as never)
@@ -149,6 +150,7 @@ test('the «100x» tab exists only on a computer that holds 100x\'s private key'
 })
 
 test('the tab opens the sealed rows, orders the table, opens an organization and keeps nothing opened in the store', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const h = harness($, on, { privada: true })
   await h.openPanel()
   await wait(() => h.mem.get('global') !== undefined)
