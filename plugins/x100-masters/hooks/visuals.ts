@@ -6,6 +6,7 @@ import { ALL_METRICS, CATEGORIES, levelNumber } from './rubric'
 import { UNMEASURED_FIELD } from './score'
 import { BASELINE } from './baseline'
 import { c, conIdioma, fmt, idiomaActual, localeDe, numero, registrados, t } from './i18n'
+import { idiomasDeTextos } from './i18n/texto'
 import type { Idioma } from './i18n'
 import type { Category, MastersProfile, MetricResult, Team, TeamPerson } from '../types'
 import { ARCHETYPES } from './talent'
@@ -464,7 +465,9 @@ const slim = (person: TeamPerson, admin: boolean) => {
   const fx = Object.fromEntries(PORTAL_FILTERS.map(filter => [filter.id, filter.values(person)]).filter(([, v]) => Object.keys(v as object).length > 0))
   const mx = Object.fromEntries(PORTAL_FILTERS.filter(filter => filter.measureValues !== undefined).map(filter => [filter.id, filter.measureValues?.(person) ?? {}]).filter(([, v]) => Object.keys(v as object).length > 0))
   const extra = Object.keys(mx).length > 0 ? { fx, mx } : { fx }
-  return admin ? { ...rest, recomendaciones, resumen, ...extra } : { ...rest, ...extra }
+  // The summary and the advice stay in the language they were generated in: which one travels (not the text) so each page can say so.
+  const lg = admin ? idiomasDeTextos([resumen ?? '', ...(recomendaciones ?? []).map(rec => rec.texto)]) : []
+  return admin ? { ...rest, recomendaciones, resumen, ...(lg.length > 0 ? { lg } : {}), ...extra } : { ...rest, ...extra }
 }
 
 // Bytes of a string in UTF-8: the host's write limit counts bytes, not characters.
@@ -1378,12 +1381,19 @@ const PORTAL_JS = String.raw`(() => {
     const weak = DIMS.filter(id => NAMES[id][1] === c && ((m[id] && m[id][0]) || 0) < 4.5).sort((a, b) => ((m[a] && m[a][0]) || 0) - ((m[b] && m[b][0]) || 0)).map(id => NAMES[id][0] + ': ' + ((GUIDE[id] || [0, ['']])[1][0] || ''))
     return Array.from(new Set(advice.concat(weak))).slice(0, 5)
   }
+  // The summary and the advice stay in the language they were generated in: say which one when it is not the page's.
+  const genNote = p => {
+    const other = (p.lg || []).filter(l => l !== D.lang), names = D.langNames || {}
+    if (!other.length) return ''
+    const own = p.yo && other.some(l => l !== D.main)
+    return '<p class="gen">' + esc(fm(T(own ? 'genNote' : 'genNoteShort'), { lang: other.map(l => names[l] || l).join(' / '), now: names[D.main] || D.main })) + '</p>'
+  }
   const memberHtml = k => {
     const p = people[k], real = realOf(p)
     return '<section class="member" id="m-' + k + '"><a class="back" href="' + esc(backHref()) + '">' + esc(team.ranking || T('ranking')) + '</a>' +
       '<h2>' + (p.licencia === 'premium' ? '<i class="prem" data-tip="' + esc(T('premium')) + '" aria-label="' + esc(T('premium')) + '"></i>' : '') + esc(p.nombre) + multiMark(p) + '</h2>' +
       '<p class="sub msub">' + (real === null ? '' : '<span>' + esc(T('realName')) + ' <b style="color:#E9D25B">' + real + '</b> <span class="lvs r">' + esc(levelLabel(real)) + '</span></span>') + '<span>' + esc(T('nowName')) + ' <b>' + p.puntaje + '</b> <span class="lvs">' + esc(levelLabel(p.puntaje)) + '</span></span>' + (typeof p.dias === 'number' ? '<span>' + esc(fm(T('days'), { n: p.dias })) + '</span>' : '') + '</p>' +
-      (p.resumen ? '<p class="msum">' + esc(p.resumen) + '</p>' : '') +
+      (p.resumen ? '<p class="msum">' + esc(p.resumen) + '</p>' : '') + genNote(p) +
       CAT_IDS.map(c => { const tips = climb(p, c); return '<div class="cat in"><div class="viz">' + memberWeb(p, c) + '</div><aside>' + (tips.length ? '<h3>' + esc(T('climb')) + '</h3><ul>' + tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') + '</aside></div>' }).join('') +
       talentHtml(p) + memberBuddies(k) + memberAreas(p) + '</section>'
   }
@@ -1550,11 +1560,14 @@ const renderPortal = (cx: PortalContext, lang: Idioma): string => {
   const mineJson = json({ metricas: Object.fromEntries(profile.metrics.map(metric => [metric.id, [metric.level, metric.potential ?? metric.level]])), talento: talent !== null && talent.ready ? talent.scores : null })
   const sections = CATEGORIES.map(category => {
     const tips = improvements(profile, category)
+    // The advice was written in the language of the day it was generated: say so when it is not the page's.
+    const foreign = idiomasDeTextos(profile.recommendations.filter(rec => rec.category === category).map(rec => rec.text).slice(0, 3)).filter(id => id !== lang)
+    const note = foreign.length === 0 ? '' : `<p class="gen">${esc(fmt(foreign.some(id => id !== main) ? W().genNote : W().genNoteShort, { lang: foreign.map(id => W().langNames[id]).join(' / '), now: W().langNames[main] }))}</p>`
     const group = team?.categorias[category]
     return `<section id="cat-${category}" class="cat"><div class="viz">${spider(profile, category, 600, team)}</div><aside>
 <div class="kicker">${esc(fmt(PG.kicker, { days: profile.days }))}</div>${sparkline(profile.trend[category] ?? [])}
 ${group === undefined ? '' : `<div class="mates"><span>${esc(PG.teamAvg)} <b>${group.media ?? '–'}</b></span><span>${esc(PG.master)} <b>${esc(group.master ?? '–')}</b></span></div>`}
-${tips.length === 0 ? '' : `<h3>${esc(PG.climb)}</h3><ul>${tips.map(tip => `<li>${esc(tip)}</li>`).join('')}</ul>`}</aside></section>`
+${tips.length === 0 ? '' : `<h3>${esc(PG.climb)}</h3><ul>${tips.map(tip => `<li>${esc(tip)}</li>`).join('')}</ul>`}${note}</aside></section>`
   }).join('')
   const teamJson = json(teamMeta)
   const flow = `<div class="flow" id="flow" aria-hidden="true"><div class="lane r">${[0, 1, 2, 3, 4].map(k => `<i style="--k:${k}"></i>`).join('')}</div><div class="lane l">${[0, 1, 2, 3, 4].map(k => `<i style="--k:${k + 0.5}"></i>`).join('')}</div></div>`
@@ -1645,7 +1658,7 @@ select{appearance:none;-webkit-appearance:none;background:transparent url("data:
 .cp-g{margin-bottom:12px}.cp-g b{display:block;font:500 10px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);margin-bottom:4px}
 .cp-g label{display:inline-block;width:48%;font-size:13px;color:var(--ink2);padding:2px 0;cursor:pointer}.cp-g input{accent-color:${ACCENT}}
 .cp-reset{background:none;border:1px solid var(--hair2);border-radius:99px;color:var(--ink2);font:inherit;font-size:12px;padding:5px 12px;cursor:pointer}
-.tbl-wrap{position:relative;--s0:56px;--s1:300px}
+.tbl-wrap{position:relative;--s0:48px;--s1:240px}
 .scroller{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.scroller::-webkit-scrollbar{display:none}
 .edge{position:absolute;top:0;bottom:0;z-index:6;width:34px;display:flex;align-items:flex-start;justify-content:center;background:linear-gradient(90deg,transparent,rgba(13,14,17,.92) 45%);border:0;color:var(--ink2);cursor:pointer;padding:0;transition:color .2s}.edge.l{background:linear-gradient(270deg,transparent,rgba(13,14,17,.92) 45%)}.edge svg{position:sticky;top:46vh;margin-top:56px;animation:nudgeX 2.4s cubic-bezier(.16,1,.3,1) infinite}.edge.l svg{animation-name:nudgeXl}@keyframes nudgeX{0%,100%{transform:translateX(0)}50%{transform:translateX(3px)}}@keyframes nudgeXl{0%,100%{transform:translateX(0)}50%{transform:translateX(-3px)}}@media (prefers-reduced-motion:reduce){.edge svg{animation:none}}
 .edge:hover{color:var(--ink)}.edge.l{left:calc(var(--s0) + var(--s1));border-radius:0 4px 4px 0}.edge.r{right:0;border-radius:4px 0 0 4px}
@@ -1654,7 +1667,7 @@ th{font:500 10.5px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:va
 td{padding:10px 8px;border-bottom:1px solid var(--hair);white-space:nowrap;font-size:14.5px}
 th.s0,td.s0{position:sticky;left:0;z-index:3;width:var(--s0);min-width:var(--s0);max-width:var(--s0);background:var(--paper)}
 th.s1,td.s1{position:sticky;left:var(--s0);z-index:3;width:var(--s1);min-width:var(--s1);max-width:var(--s1);background:var(--paper);border-right:1px solid var(--hair2);overflow:hidden}
-.nm{display:inline-block;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.nm{display:inline-block;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}td.s1{white-space:normal}
 .seg{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px;vertical-align:middle}
 .th-in{display:flex;align-items:center;gap:2px}.th-lab{cursor:pointer;user-select:none}.th-lab[draggable=true]{cursor:grab}
 .th-f{background:none;border:0;color:var(--ink3);cursor:pointer;padding:2px 3px;margin-left:2px;opacity:.5;display:inline-flex}.th-f:hover{opacity:1}.th-f.on{color:var(--accent);opacity:1}
@@ -1716,9 +1729,9 @@ a.pp:hover .pp-n{color:var(--accent)}
 .open{display:inline-block;margin-top:14px;color:var(--accent);text-decoration:none;font-size:14px}.open:hover{color:var(--ink)}
 .member h2{font-weight:470;font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.03em;margin:12px 0 0}.member .sub b{color:var(--ink);font-family:${MONO}}
 .member .ax,.msc{cursor:help}.member .ax:hover .lbl{fill:var(--ink)}
-.back{color:var(--ink3);text-decoration:none;font-size:14px}.back:hover{color:var(--ink)}.msum{max-width:760px;color:var(--ink2)}
+.back{color:var(--ink3);text-decoration:none;font-size:14px}.back:hover{color:var(--ink)}.msum{max-width:760px;color:var(--ink2)}.gen{margin:10px 0 0;max-width:760px;color:var(--ink3);font-size:12.5px;line-height:1.4}
 td.n{font-family:${MONO};text-align:left}
-.lv-c{white-space:nowrap;min-width:190px;color:var(--ink)}.lv-c.real{color:var(--warm)}.lv-c.dash,.pf-c.dash{color:var(--ink3)}.pf-c{white-space:nowrap;color:var(--ink2);font-size:13.5px}
+.lv-c{white-space:nowrap;min-width:190px;color:var(--ink)}.lv-c.real{color:var(--warm)}.lv-c.dash,.pf-c.dash{color:var(--ink3)}.pf-c{white-space:normal;min-width:150px;max-width:195px;line-height:1.35;color:var(--ink2);font-size:13.5px}
 tr.me td{background:rgba(233,210,91,.06)}tr.me td.s0,tr.me td.s1{background:#1A1A15}tr.me td.s0{border-left:2px solid var(--warm)}
 tbody tr{opacity:0;transition:opacity .6s}
 .shown tbody tr{opacity:1}
@@ -1739,7 +1752,7 @@ td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:
 @keyframes rise{to{opacity:1;transform:none}}@keyframes fade{to{opacity:1}}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}@keyframes blink{0%,100%{opacity:.3}50%{opacity:1}}
 @keyframes nudge{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(5px);opacity:1}}
-.f-tog{display:none}.f-tog.on{border-color:var(--accent);color:var(--ink)}@media (max-width:720px){.tbl-wrap{--s0:36px;--s1:150px}td.s1{white-space:normal}.nm{display:inline;max-width:none;overflow:visible;white-space:normal}.tag{display:inline-block;margin:4px 8px 0 0}.fb-r{margin-left:0}.fbar{position:static;gap:8px}.f-tog{display:inline-flex}.fbar:not(.open)>:not(.f-tog):not(.fb-r){display:none}canvas#field{opacity:.12}.tabs{gap:8px;padding:10px 16px 12px}.tabs a{font-size:16px;padding:10px 20px}}
+.f-tog{display:none}.f-tog.on{border-color:var(--accent);color:var(--ink)}@media (max-width:720px){.tbl-wrap{--s0:36px;--s1:150px}.lv-c{white-space:normal;min-width:120px;max-width:123px;line-height:1.3;text-wrap:balance}td.s1{white-space:normal}.nm{display:inline;max-width:none;overflow:visible;white-space:normal}.tag{display:block;width:fit-content;margin:4px 0 0}.fb-r{margin-left:0}.fbar{position:static;gap:8px}.f-tog{display:inline-flex}.fbar:not(.open)>:not(.f-tog):not(.fb-r){display:none}canvas#field{opacity:.12}.tabs{gap:8px;padding:10px 16px 12px}.tabs a{font-size:16px;padding:10px 20px}}
 @media (prefers-reduced-motion:no-preference){ html{scroll-behavior:smooth}
 @keyframes mi-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes mi-row{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -1810,7 +1823,7 @@ ${equipos === null ? '' : `<script type="application/json" id="g100x">${json(fra
 <script type="application/json" id="filters">${json(filters)}</script>
 <script type="application/json" id="heads">${json(P().headlinesThem)}</script>
 <script type="application/json" id="titles">${json(P().spiderTitlesThem)}</script>
-<script type="application/json" id="i18n">${json({ ...W(), locale: localeDe() })}</script>
+<script type="application/json" id="i18n">${json({ ...W(), locale: localeDe(), lang, main })}</script>
 ${areasKit.head /* areas: the page renderer (X100_AREAS), before PORTAL_JS */}
 <script type="application/json" id="levels">${json(c().niveles)}</script>
 <script type="application/json" id="perfildic">${json(diccionarioPerfil())}</script>

@@ -7,6 +7,8 @@ import type { TalentStore } from './talent-score'
 import { AREAS, SUBAREAS } from './areas'
 import type { AreasPayload, Category, MastersProfile, Team, TeamPerson } from '../types'
 import type { CopiaAbierta } from './global'
+import { idiomaActual } from './i18n'
+import type { Idioma } from './i18n'
 
 // A small deterministic generator, so every run draws the same team.
 const rng = (seed: number) => () => {
@@ -19,6 +21,20 @@ const LAST = ['Ríos', 'Vega', 'Soto', 'Mora', 'Lara', 'Cruz', 'Peña', 'Gil', '
 const TIERS = ['Inicial', 'Básico', 'Competente', 'Avanzado', 'Experto']
 const tierOf = (score: number) => TIERS[Math.min(4, Math.floor(score / 20))] ?? 'Inicial'
 const round1 = (n: number) => Math.round(n * 10) / 10
+
+// The summary and the advice the model writes are generated in the person's language (and stay in it): the sample has one
+// version per registered language, so a page in English does not open with Spanish text. A language without its own falls to Spanish.
+const CATEGORY_WORD: Record<Idioma, Record<Category, string>> = {
+  es: { herramienta: 'herramienta', estructura: 'estructura', sistema: 'sistema', valor: 'valor' },
+  en: { herramienta: 'tool', estructura: 'structure', sistema: 'system', valor: 'value' },
+  pt: { herramienta: 'ferramenta', estructura: 'estrutura', sistema: 'sistema', valor: 'valor' },
+  fr: { herramienta: 'outil', estructura: 'structure', sistema: 'système', valor: 'valeur' },
+}
+const SAMPLE_TEXT: Partial<Record<Idioma, { summary: string; advice: (category: string) => string }>> = {
+  es: { summary: 'Resumen sintético: usa Claude a diario, estructura bien y le falta medir el impacto en negocio.', advice: category => `Recomendación sintética para ${category}: pide a Claude un plan con criterios de terminado antes de ejecutar.` },
+  en: { summary: 'Synthetic summary: uses Claude every day, structures requests well and still needs to measure the business impact.', advice: category => `Synthetic advice for ${category}: ask Claude for a plan with done criteria before it executes.` },
+}
+const sampleText = (lang: Idioma) => SAMPLE_TEXT[lang] ?? SAMPLE_TEXT.es!
 
 // Business areas: one to four areas the person works in, the rest low. 15 % still calculating.
 const areasOf = (k: number): AreasPayload => {
@@ -42,7 +58,7 @@ const areasOf = (k: number): AreasPayload => {
   return { v: 'r4.b4', listo: next() > 0.15, perfil, fuertes, a, s, frases: Math.round(100 + next() * 1400) }
 }
 
-const person = (k: number, next: () => number, me: boolean): TeamPerson => {
+const person = (k: number, next: () => number, me: boolean, lang: Idioma): TeamPerson => {
   const skill = 0.15 + next() * 0.8
   const metricas: Record<string, [number | null, number | null]> = {}
   for (const metric of ALL_METRICS) {
@@ -75,8 +91,8 @@ const person = (k: number, next: () => number, me: boolean): TeamPerson => {
     yo: me,
     metricas,
     licencia: next() > 0.7 ? 'premium' : 'standard',
-    recomendaciones: CATEGORIES.map(c => ({ categoria: c, texto: `Recomendación sintética para ${c}: pide a Claude un plan con criterios de terminado antes de ejecutar.` })),
-    resumen: 'Resumen sintético: usa Claude a diario, estructura bien y le falta medir el impacto en negocio.',
+    recomendaciones: CATEGORIES.map(c => ({ categoria: c, texto: sampleText(lang).advice((CATEGORY_WORD[lang] ?? CATEGORY_WORD.es)[c]) })),
+    resumen: sampleText(lang).summary,
     talento: ready ? { listo: true, par: PAIRS[pairKey]?.name ?? null, top: [a.id, b.id], puntajes } : { listo: false, par: null, top: [], puntajes: {} },
     areas: areasOf(k),
     consumo: { entrada: Math.round(next() * 900_000), salida: Math.round(next() * 90_000), cache_leida: Math.round(next() * 2_000_000), cache_escrita: Math.round(next() * 200_000), llamadas: Math.round(next() * 300), dias: 30 },
@@ -84,10 +100,11 @@ const person = (k: number, next: () => number, me: boolean): TeamPerson => {
 }
 
 // A team of `size` people; the person at `me` is the viewer.
-export const syntheticTeam = (size: number, admin: boolean, me = 2): Team => {
+// `lang`: the language their summary and advice were written in (default: the language in force).
+export const syntheticTeam = (size: number, admin: boolean, me = 2, lang: Idioma = idiomaActual()): Team => {
   const next = rng(size * 7919 + (admin ? 1 : 0))
   // Members get what the server's `equipo` sends them: no summary, advice nor consumption (0008).
-  const personas = Array.from({ length: size }, (_, k) => person(k, next, k === me)).map(p => (admin ? p : { ...p, resumen: null, recomendaciones: [], consumo: null }))
+  const personas = Array.from({ length: size }, (_, k) => person(k, next, k === me, lang)).map(p => (admin ? p : { ...p, resumen: null, recomendaciones: [], consumo: null }))
   const metricas = Object.fromEntries(
     ALL_METRICS.map(metric => {
       const vals = personas.map(p => p.metricas?.[metric.id]?.[0] ?? null).filter((v): v is number => v !== null)
@@ -106,7 +123,7 @@ export const syntheticTeam = (size: number, admin: boolean, me = 2): Team => {
 
 // The viewer's own profile, taken from their row of the team.
 export const syntheticProfile = (team: Team | null): MastersProfile => {
-  const me = team?.personas.find(p => p.yo) ?? person(0, rng(11), true)
+  const me = team?.personas.find(p => p.yo) ?? person(0, rng(11), true, idiomaActual())
   const next = rng(42)
   return {
     email: '',

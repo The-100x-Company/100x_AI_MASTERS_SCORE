@@ -208,6 +208,10 @@ export const portal = {
     climb: 'Cómo subir',
     memberAreasTitle: 'Áreas de negocio de {name}',
     memberAreasInfo: 'Dónde trabaja con Claude, con todo su historial\nSolo viajan puntajes, nunca sus frases',
+    // El resumen y las recomendaciones se quedan en el idioma en que se generaron: la página dice cuál cuando no es el suyo.
+    genNote: 'Escrito en {lang}, el idioma en que se generó. La próxima revisión diaria lo escribe en {now}.',
+    genNoteShort: 'Escrito en {lang}, el idioma en que se generó.',
+    langNames: { es: 'español', en: 'inglés', pt: 'portugués', fr: 'francés' },
     // Spiderweb del equipo.
     areaAxisTip: 'Ocupación de 0 a 100',
     axisBack: 'Clic para volver al puntaje total',

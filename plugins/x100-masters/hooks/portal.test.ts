@@ -5,7 +5,8 @@ import { GUIDE, MEASURE_THEM } from './guide'
 import { areasAbout, areasLegendTip, areasLegendTipThem } from './areas-view'
 import { ARCHETYPES } from './talent'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
-import { conIdioma } from './i18n'
+import { conIdioma, registrados } from './i18n'
+import { idiomaDeTexto, idiomasConDeteccion, idiomasDeTextos } from './i18n/texto'
 
 // The host refuses writes over 4 194 304 bytes; the portal keeps every file well under it.
 const LIMIT = 3.5 * 1024 * 1024
@@ -256,4 +257,70 @@ test('the portal comes out in the language in force, with one sibling page per o
   // The Spanish page keeps its texts.
   const es = build('es')[0]?.content ?? ''
   expect(es.includes('"showMore":"Mostrar más"')).toBe(true)
+})
+
+// 0.8.1 · interfaz: the ranking's default columns fit at 1440 px, the longest level name wraps on a phone.
+test('the ranking fits its default columns without a scrollbar and the long level names wrap on a phone', () => {
+  const team = syntheticTeam(17, true)
+  const page = portalFiles(syntheticProfile(team), team, syntheticTalent())[0]?.content ?? ''
+  // Desktop: # and Persona narrow, the Profile text wraps in its cell (it is the column that used to run out of the page).
+  expect(page).toMatch(/\.tbl-wrap\{position:relative;--s0:48px;--s1:240px\}/)
+  expect(page).toMatch(/\.pf-c\{white-space:normal;min-width:150px;max-width:195px;/)
+  // The name column wraps its tags instead of clipping them; there is still no scrollbar (edge icons glide the table).
+  expect(page).toMatch(/td\.s1\{white-space:normal\}/)
+  expect(page).toMatch(/\.scroller\{overflow-x:auto;overflow-y:hidden;scrollbar-width:none\}/)
+  // Phone: the level cells wrap inside the visible width, so «Elon Musk is coming for you» reads in full.
+  expect(page).toMatch(/@media \(max-width:720px\)\{\.tbl-wrap\{--s0:36px;--s1:150px\}\.lv-c\{white-space:normal;min-width:120px;max-width:123px;line-height:1.3;text-wrap:balance\}/)
+})
+
+// 0.8.1 · interfaz: the summary and the advice stay in the language they were generated in; the page says so.
+test('idiomaDeTexto tells Spanish from English by their own function words, and abstains when unsure', () => {
+  expect(idiomaDeTexto('Resumen sintético: usa Claude a diario, estructura bien y le falta medir el impacto en negocio.')).toBe('es')
+  expect(idiomaDeTexto('Synthetic summary: uses Claude every day, structures requests well and still needs to measure the business impact.')).toBe('en')
+  expect(idiomaDeTexto('Pide a Claude un plan con criterios de terminado antes de ejecutar.')).toBe('es')
+  expect(idiomaDeTexto('Ask Claude for a plan with done criteria before it executes.')).toBe('en')
+  // Too short, empty or only names: no verdict.
+  expect(idiomaDeTexto('')).toBe(null)
+  expect(idiomaDeTexto('Claude Code')).toBe(null)
+  expect(idiomaDeTexto('Resumen sintético')).toBe(null)
+  expect(idiomasDeTextos(['Pide a Claude un plan con criterios de terminado antes de ejecutar.', 'Ask Claude for a plan with done criteria before it executes.', ''])).toEqual(['en', 'es'])
+  // Every registered language is recognized, so the note keeps working when a language is added.
+  for (const id of registrados()) expect(idiomasConDeteccion()).toContain(id)
+})
+
+test('the sample carries its summary and advice in each language', () => {
+  const es = syntheticTeam(4, true, 2, 'es').personas[0]
+  const en = syntheticTeam(4, true, 2, 'en').personas[0]
+  expect(es?.resumen).toMatch(/^Resumen sintético/)
+  expect(en?.resumen).toMatch(/^Synthetic summary/)
+  expect(idiomaDeTexto(es?.resumen ?? '')).toBe('es')
+  expect(idiomaDeTexto(en?.resumen ?? '')).toBe('en')
+  for (const rec of en?.recomendaciones ?? []) expect(idiomaDeTexto(rec.texto)).toBe('en')
+  // The default is the language in force.
+  expect(conIdioma('en', () => syntheticTeam(2, true).personas[0]?.resumen)).toMatch(/^Synthetic summary/)
+  expect(syntheticProfile(syntheticTeam(4, true, 2, 'en')).summary).toMatch(/^Synthetic summary/)
+})
+
+test('a page in English over Spanish advice says it was written in Spanish; over English advice it says nothing', () => {
+  const build = (generated: 'es' | 'en', admin = true) => {
+    const team = syntheticTeam(6, admin, 2, generated)
+    return conIdioma('en', () => portalFiles(syntheticProfile(team), team, syntheticTalent(), 'tu-ai-score', 1))
+  }
+  const over = build('es')
+  const page = over[0]?.content ?? ''
+  // One note under each category's list (the advice of every category is in Spanish).
+  expect(page.match(/<p class="gen">Written in Spanish, the language it was generated in\. The next daily review writes it in English\.<\/p>/g)?.length).toBe(4)
+  // The data of each person says which language their text is in (never the text itself) and the sheet draws the note.
+  const data = over.filter(file => file.name.endsWith('.js')).map(file => file.content).join('')
+  expect(data.includes('"lg":["es"]')).toBe(true)
+  expect(page).toMatch(/const genNote = p => \{/)
+  expect(page).toMatch(/\) \+ genNote\(p\) \+/)
+  expect(page.includes('"langNames":{"es":"Spanish","en":"English"')).toBe(true)
+  const same = build('en')
+  expect(/<p class="gen">(Written|Escrito)/.test(same[0]?.content ?? '')).toBe(false)
+  expect(same.filter(file => file.name.endsWith('.js')).map(file => file.content).join('').includes('"lg":["en"]')).toBe(true)
+  // A member gets neither the summary, the advice nor which language they are in.
+  expect(build('es', false).filter(file => file.name.endsWith('.js')).map(file => file.content).join('').includes('"lg":')).toBe(false)
+  // The Spanish sibling over the same Spanish text: nothing to say there either.
+  expect(/<p class="gen">(Written|Escrito)/.test(over[2]?.content ?? '')).toBe(false)
 })

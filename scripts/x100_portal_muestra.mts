@@ -1,5 +1,5 @@
 // Generates the portal with the synthetic fixture, in one language, with no engine (Node 24 strips the types).
-//   node scripts/x100_portal_muestra.mts --lang en [--out C:/100x/zScratch] [--base ai-score-portal-080-en] [--team 17]
+//   node scripts/x100_portal_muestra.mts --lang en [--out C:/100x/zScratch] [--base ai-score-portal-080-en] [--team 17] [--admin 0] [--summary-lang es]
 // Writes <out>/<base>.html (the main page, in --lang) plus its data files and one sibling page per other registered
 // language. Default: --lang es, --out C:/100x/zScratch, --base ai-score-portal-080-<lang>.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -35,7 +35,9 @@ const { portalFiles } = await import(hooks('visuals.ts'))
 const { syntheticProfile, syntheticTalent, syntheticTeam, syntheticCopias } = await import(hooks('portal.fixture.ts'))
 const { calculaGlobal } = await import(hooks('global.ts'))
 const hoy = '2026-11-30'
-const team = syntheticTeam(Number(arg('team', '17')), true)
+// The sample's summary and advice are written in --lang (as the model writes them in the person's language); `--summary-lang en`
+// builds the page in --lang over text generated in another one (the note under the summary and the advice shows). `--admin 0`: a member's view.
+const team = syntheticTeam(Number(arg('team', '17')), arg('admin', '1') !== '0', 2, arg('summary-lang', lang))
 const global = calculaGlobal(syntheticCopias(hoy), hoy)
 const files = conIdioma(lang, () => portalFiles(syntheticProfile(team), team, syntheticTalent(), base, 1, null, global)) as { name: string; content: string }[]
 mkdirSync(out, { recursive: true })
