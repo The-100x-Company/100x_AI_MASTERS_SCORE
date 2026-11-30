@@ -25,7 +25,8 @@ export const AREAS: readonly Area[] = [
   { id: 'rd', name: 'R&D', short: 'R&D', color: '#9FA6B8' },
 ]
 
-// docs/0A_CHECKLIST_X100_MASTERS.md, D3: 8 areas, 41 subareas, in this order.
+// docs/0A_CHECKLIST_X100_MASTERS.md, D3: 8 areas, 41 subareas, in this order. 0.8.0 adds three that the list lacked: creativo (Producto y
+// Diseño), pmo and calidad (Operaciones): 44 in all.
 export const SUBAREAS: readonly Subarea[] = [
   { id: 'growth_exp', area: 'growth', name: 'Growth Hacking & Experimentación' },
   { id: 'demanda', area: 'growth', name: 'Generación de Demanda' },
@@ -41,6 +42,7 @@ export const SUBAREAS: readonly Subarea[] = [
   { id: 'gestion_producto', area: 'producto', name: 'Gestión de Producto' },
   { id: 'product_ops', area: 'producto', name: 'Product Ops' },
   { id: 'ux_ui', area: 'producto', name: 'UX/UI Design' },
+  { id: 'creativo', area: 'producto', name: 'Diseño Gráfico y Audiovisual' },
   { id: 'software', area: 'ingenieria', name: 'Desarrollo de Software' },
   { id: 'cloud_devops', area: 'ingenieria', name: 'Infra Cloud & DevOps' },
   { id: 'infra_fisica', area: 'ingenieria', name: 'Infra Física y Redes' },
@@ -51,6 +53,8 @@ export const SUBAREAS: readonly Subarea[] = [
   { id: 'logistica', area: 'operaciones', name: 'Suministro y Logística' },
   { id: 'fulfillment', area: 'operaciones', name: 'Fulfillment' },
   { id: 'compras', area: 'operaciones', name: 'Compras y Abastecimiento' },
+  { id: 'pmo', area: 'operaciones', name: 'Gestión de Proyectos y PMO' },
+  { id: 'calidad', area: 'operaciones', name: 'Calidad y Mejora Continua' },
   { id: 'people_ops', area: 'talento', name: 'People Ops' },
   { id: 'reclutamiento', area: 'talento', name: 'Adquisición de Talento' },
   { id: 'endomarketing', area: 'talento', name: 'Branding y Endomarketing' },
@@ -103,10 +107,11 @@ export type AreaBaseline = AreaCuts & {
   subareas: Record<string, Partial<AreaCuts>>
 }
 
-// b3 (§2.4): uniform 5 · 35 · 57,5 · 80, so the 10 of a recent graduate already reads Junior.
+// b4 (0.8.0, one level harder than b3's 5 · 35 · 57,5 · 80): uniform 10 · 40 · 62,5 · 85, so a recent graduate's 10 is the first Junior
+// point and a Senior needs 62,5: the average of the three best readings has to sit at Senior (70) or above.
 export const AREA_BASELINE: AreaBaseline = {
-  id: 'b3',
-  bands: [[0, 5], [5, 35], [35, 57.5], [57.5, 80], [80, 100]],
+  id: 'b4',
+  bands: [[0, 10], [10, 40], [40, 62.5], [62.5, 85], [85, 100]],
   strong: 20,
   relative: 0.5,
   generalistFrom: 3,
@@ -132,12 +137,12 @@ export const levelOf = (score: number, sub?: string): Anchor => {
 export const isDoctoral = (expertise: number) => expertise >= AREA_BASELINE.doctoral
 
 // Expertise (§2.3): the average of the K best readings, K = max(3, ceil(10 % of n)), n = phrases with e ≥ 1 over the
-// whole history (raw count). Under 3 phrases the missing ones count 0 and the result stops at 45: one doctoral phrase
-// gives 33, two Referente give 45, three give 90. Volume does not lift the top decile: 500 basic phrases with 2 % false
+// whole history (raw count). Under 3 phrases the missing ones count 0 and the result stops at 25 (0.8.0, was 45): one doctoral phrase
+// gives 25, two Referente give 25, three give 90; a topic mentioned or worked once is never above Junior. Volume does not lift the top decile: 500 basic phrases with 2 % false
 // readings at 70 give 34.
 export const EXPERTISE_FLOOR = 3
 export const EXPERTISE_SHARE = 0.1
-export const EXPERTISE_THIN_CAP = 45
+export const EXPERTISE_THIN_CAP = 25
 
 export const expertiseOf = (hist: readonly number[] | undefined): number => {
   if (hist === undefined) return 0

@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { b64u, parseLlave, personaK, pruebaDe } from './cripto'
 import { personaOf } from './hash'
-import { dayKey } from './score'
+import { SCALE_VERSION, dayKey } from './score'
 import { portalFiles } from './visuals'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 
@@ -78,7 +78,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
 
 test('round trip: the mod registers with its public key, sends sealed envelopes and rebuilds the ranking from them', async ($, on) => {
   const past = [1, 2, 3].map(n => dayKey(Date.now() - n * DAY))
-  const h = harness($, on, { key: true, store: [['scoreLog', Object.fromEntries(past.map((day, i) => [day, { real: 50 + i, actual: 40 + i }]))]] })
+  const h = harness($, on, { key: true, store: [['scoreLog', Object.fromEntries(past.map((day, i) => [day, { real: 50 + i, actual: 40 + i, escala: SCALE_VERSION }]))]] })
   await h.tenPrompts()
   await wait(() => h.sobres.length >= 4)
   // Registration: the install's public key, never a private one, and the company is resolved by the server.
@@ -96,7 +96,7 @@ test('round trip: the mod registers with its public key, sends sealed envelopes 
   expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/6' && sobre.herramienta === 'claude-code' && sobre.llave_id === 'k1')).toBe(true)
   expect(h.sobres.find(sobre => sobre.dia === today)?.cifrado_admin).toMatch(/^s1\./)
   expect(h.sobres.find(sobre => sobre.dia === past[0])?.cifrado_admin).toBeUndefined()
-  expect(h.mem.get('reenvio')).toEqual([SLOT])
+  expect(h.mem.get('reenvio')).toEqual([`${SLOT}@${SCALE_VERSION}`])
   expect(h.mem.get('outbox')).toEqual({})
   // What the server was given: no name, no score, no email, no key, no plain sha256, nothing in plain besides the envelope frame.
   const envia = h.calls.filter(call => /x100_masters_envia/.test(call.url))
@@ -172,7 +172,7 @@ test('0.8: a 0.7.x registration (persona in plain, no persona_k) registers again
   // The old token is never used again and nothing of 0.7.x is resent.
   expect(h.calls.some(call => call.body.includes('tok-07'))).toBe(false)
   expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/6')).toBe(true)
-  expect(h.mem.get('reenvio')).toEqual(['k1', SLOT])
+  expect(h.mem.get('reenvio')).toEqual(['k1', `${SLOT}@${SCALE_VERSION}`])
 })
 
 test('0.8: a key that is not the company\'s is refused at registration: clear message, nothing saved, ranking says it does not match', async ($, on) => {

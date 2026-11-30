@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { calculaMedias } from './equipo'
 import { calculaGlobal } from './global'
 import type { CopiaAbierta } from './global'
-import { HASH_JS, equiposGlobal, parseHash, serHash } from './global-portal'
+import { HASH_JS, equiposGlobal, parseHash, parseRank, serHash, serRank } from './global-portal'
 import { levelName } from './rubric'
 import { portalFiles, utf8Bytes } from './visuals'
 import { syntheticCopias, syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
@@ -57,7 +57,7 @@ test('an organization opens as its own ranking: its people as «Usuario NN», wi
   for (const person of acme?.personas ?? []) {
     expect(person.potencial).toBe(null)
     expect(person.dias).toBe(null)
-    for (const field of ['resumen', 'recomendaciones', 'consumo', 'talento', 'areas', 'licencia', 'combinado', 'seudo']) expect([field, field in person]).toEqual([field, false])
+    for (const field of ['resumen', 'recomendaciones', 'consumo', 'areas', 'licencia', 'combinado', 'seudo']) expect([field, field in person]).toEqual([field, false])
     for (const pair of Object.values(person.metricas ?? {})) expect(pair[1]).toBe(null)
   }
 })
@@ -133,23 +133,41 @@ test('a personal install with the figures shows only «Mi nivel» and «100x»',
 test('the state of the tab is read from and written to the hash: level, organization, person, column and direction', () => {
   // The page runs the very text of these functions: it must be plain JavaScript (no types) and name its helper.
   expect(/:\s*(string|Estado100x)/.test(HASH_JS)).toBe(false)
-  for (const name of ['xDirOf', 'parseHash', 'serHash']) expect(HASH_JS.includes(`const ${name} =`)).toBe(true)
+  for (const name of ['xDirOf', 'parseHash', 'serHash', 'parseRank', 'serRank', 'etiquetaPerfil']) expect(HASH_JS.includes(`const ${name} =`)).toBe(true)
   const id = ORGS[1][0]
-  expect(parseHash('#100x')).toEqual({ tab: '100x', org: null, persona: null, orden: null, dir: 'desc' })
-  expect(parseHash(`#100x?org=${id}&persona=03&orden=cat%3Avalor&dir=asc`)).toEqual({ tab: '100x', org: id, persona: '03', orden: 'cat:valor', dir: 'asc' })
+  expect(parseHash('#100x')).toEqual({ tab: '100x', org: null, persona: null, orden: null, dir: 'desc', nivel: null })
+  expect(parseHash(`#100x?org=${id}&persona=03&orden=cat%3Avalor&dir=asc`)).toEqual({ tab: '100x', org: id, persona: '03', orden: 'cat:valor', dir: 'asc', nivel: null })
   // A name column starts A to Z, a number from the highest; a person needs its organization; junk is dropped.
   expect(parseHash('#100x?orden=nombre')).toMatchObject({ orden: 'nombre', dir: 'asc' })
   expect(parseHash('#100x?orden=now')).toMatchObject({ orden: 'now', dir: 'desc' })
   expect(parseHash('#100x?persona=03')).toMatchObject({ org: null, persona: null })
-  expect(parseHash(`#100x?org=${id}&persona=<b>&orden=__proto__&dir=sideways`)).toEqual({ tab: '100x', org: id, persona: null, orden: null, dir: 'desc' })
+  expect(parseHash(`#100x?org=${id}&persona=<b>&orden=__proto__&dir=sideways`)).toEqual({ tab: '100x', org: id, persona: null, orden: null, dir: 'desc', nivel: null })
+  // The level filter: a rank number from 1 to 10; anything else is dropped.
+  expect(parseHash('#100x?nivel=7')).toMatchObject({ nivel: '7' })
+  expect(parseHash('#100x?nivel=10')).toMatchObject({ nivel: '10' })
+  for (const bad of ['0', '11', 'x', '7a', '']) expect(parseHash(`#100x?nivel=${bad}`).nivel).toBe(null)
   for (const state of [
-    { tab: '100x', org: null, persona: null, orden: null, dir: 'desc' },
-    { tab: '100x', org: null, persona: null, orden: 'nombre', dir: 'desc' },
-    { tab: '100x', org: id, persona: null, orden: 'activos', dir: 'asc' },
-    { tab: '100x', org: id, persona: '12', orden: 'dim:criterios', dir: 'desc' },
+    { tab: '100x', org: null, persona: null, orden: null, dir: 'desc', nivel: null },
+    { tab: '100x', org: null, persona: null, orden: 'nombre', dir: 'desc', nivel: '3' },
+    { tab: '100x', org: id, persona: null, orden: 'activos', dir: 'asc', nivel: '10' },
+    { tab: '100x', org: id, persona: '12', orden: 'dim:criterios', dir: 'desc', nivel: null },
   ]) expect(parseHash(serHash(state))).toEqual(state)
-  expect(serHash({ tab: '100x', org: null, persona: null, orden: null, dir: 'desc' })).toBe('#100x')
-  expect(serHash({ tab: '100x', org: id, persona: '03', orden: 'now', dir: 'desc' })).toBe(`#100x?org=${id}&persona=03&orden=now`)
+  expect(serHash({ tab: '100x', org: null, persona: null, orden: null, dir: 'desc', nivel: null })).toBe('#100x')
+  expect(serHash({ tab: '100x', org: null, persona: null, orden: null, dir: 'desc', nivel: '7' })).toBe('#100x?nivel=7')
+  expect(serHash({ tab: '100x', org: id, persona: '03', orden: 'now', dir: 'desc', nivel: null })).toBe(`#100x?org=${id}&persona=03&orden=now`)
+  // The company's own ranking keeps the same state: `#ranking?nivel=7&orden=real`, and a person's sheet `#ranking/m-3?nivel=7`.
+  expect(parseRank('#ranking')).toEqual({ member: null, nivel: null, orden: null, dir: 'desc' })
+  expect(parseRank('#ranking?nivel=7&orden=real&dir=asc')).toEqual({ member: null, nivel: '7', orden: 'real', dir: 'asc' })
+  expect(parseRank('#ranking/m-3?nivel=7')).toMatchObject({ member: '3', nivel: '7' })
+  for (const bad of ['#100x', '#rankings', '#ranking/m-x', '#ranking/m-3/extra', '']) expect(parseRank(bad)).toBe(null)
+  expect(parseRank('#ranking?nivel=99&orden=__proto__')).toEqual({ member: null, nivel: null, orden: null, dir: 'desc' })
+  for (const state of [
+    { member: null, nivel: null, orden: null, dir: 'desc' },
+    { member: null, nivel: '4', orden: 'perfil', dir: 'asc' },
+    { member: '12', nivel: '10', orden: 'real', dir: 'desc' },
+  ]) expect(parseRank(serRank(state))).toEqual(state)
+  expect(serRank({ member: null, nivel: null, orden: null, dir: 'desc' })).toBe('#ranking')
+  expect(serRank({ member: '3', nivel: '7', orden: null, dir: 'desc' })).toBe('#ranking/m-3?nivel=7')
 })
 
 test('without rows the tab is there with nothing to rank; rows that do not open travel as the padlock count', () => {

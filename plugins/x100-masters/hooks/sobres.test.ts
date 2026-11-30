@@ -10,6 +10,7 @@ import { buildProfile, emptyDay, isAutomationCall, isUnmeasured, toPercent } fro
 import { PORTAL_NAME, portalFiles } from './visuals'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 import type { Usage } from './score'
+import type { AreasPayload } from '../types'
 
 // Keys made for the test: the company key, 100x's pair and a spare. No real key is in the repo.
 const K: Llave = parseLlave(`k1.${b64u(new Uint8Array(32).fill(41))}`)!
@@ -73,7 +74,10 @@ test('100x\'s copy opens with 100x\'s private key and carries no name, summary, 
   const aad = aadCopia(EMPRESA, 'claude-code', DIA)
   const text = abreCon(X100_PRIVATE, aad, sobre.copia_100x) ?? ''
   const copia = JSON.parse(text)
-  expect(Object.keys(copia).sort()).toEqual(['categorias', 'dia', 'niveles', 'nivel', 'org', 'puntaje', 'seudo'].sort())
+  expect(Object.keys(copia).sort()).toEqual(['areas', 'categorias', 'dia', 'niveles', 'nivel', 'org', 'potencial', 'puntaje', 'seudo', 'talento'].sort())
+  // Not ready (no talent X-ray, no areas): nothing travels of them, and the real level is what the profile has.
+  expect(copia.talento).toBeNull()
+  expect(copia.areas).toBeNull()
   expect(copia).toMatchObject({ org: 'Acme SA', seudo: seudonimo(K, PERSONA), puntaje: built().score, dia: DIA })
   expect(copia.seudo).toMatch(/^[0-9a-f]{32}$/)
   for (const secret of [NOMBRE, 'Ximena', 'RESUMEN-SECRETO', 'RECOMENDACION-SECRETA', 'resumen', 'recomendaciones', 'cache_leida', 'llamadas', 'nombre', PERSONA, '654321']) expect(text.includes(secret)).toBe(false)
@@ -83,6 +87,35 @@ test('100x\'s copy opens with 100x\'s private key and carries no name, summary, 
   // Only 100x opens it: not the company key's own side, nor another AAD.
   expect(abreCon(new Uint8Array(32).fill(78), aad, sobre.copia_100x)).toBeNull()
   expect(abreCon(X100_PRIVATE, aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'aporte'), sobre.copia_100x)).toBeNull()
+})
+
+test('copy /6 carries the real level, the DNA column and Expertise levels per area, and nothing free-form', () => {
+  const areas: AreasPayload = {
+    v: 'r3.b3',
+    listo: true,
+    perfil: 'especialista',
+    fuertes: ['finanzas'],
+    a: { finanzas: [70, 96], ventas: [10, 60], rd: [0, 0] },
+    s: { fpa: [60, 90], contabilidad: [10, 30], prospeccion: [0, 0] },
+    frases: 321,
+  }
+  const talento = { listo: true, par: 'El constructor estratega', top: ['builder', 'strategist', 'data'], puntajes: { builder: 100, strategist: 80 } }
+  const sobre = armaSobre(ctx(false), DIA, '', { ...entrada(), talento, areas })
+  const text = abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), sobre.copia_100x) ?? ''
+  const copia = JSON.parse(text)
+  expect(copia.talento).toEqual({ listo: true, par: 'El constructor estratega', top: ['builder', 'strategist'] })
+  expect(Object.keys(copia.areas).sort()).toEqual(['a', 's', 'v'])
+  expect(copia.areas.v).toBe('r3.b3')
+  expect(copia.areas.a.finanzas).toBe(5)
+  expect(copia.areas.a.rd).toBeUndefined()
+  expect(copia.areas.s.fpa).toBeGreaterThan(2)
+  expect(Object.values({ ...copia.areas.a, ...copia.areas.s }).every(level => Number.isInteger(level) && (level as number) >= 1 && (level as number) <= 5)).toBe(true)
+  // No Ocupación, no phrase counts, no scores of the DNA, no summary.
+  for (const leak of ['frases', '321', 'fuertes', 'puntajes', 'especialista', 'RESUMEN-SECRETO']) expect(text.includes(leak)).toBe(false)
+  if (built().potential !== null) expect(Object.keys(copia.potencial).sort()).toEqual(['confianza', 'nivel', 'puntaje'])
+  // Areas still calculating do not travel.
+  const calculando = armaSobre(ctx(false), DIA, '', { ...entrada(), areas: { ...areas, listo: false } })
+  expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), calculando.copia_100x) ?? 'null').areas).toBeNull()
 })
 
 test('the contribution envelope exists only for a person with a profile, and 100x opens it', () => {

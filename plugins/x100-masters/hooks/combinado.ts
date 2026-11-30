@@ -4,7 +4,7 @@
 // by 100x's own computers with 100x's private key. Pure: no `$`, no clock (the caller passes the instant).
 import type { Category } from '../types'
 import { abreCon, deB64u, sellaC1 } from './cripto'
-import { buildProfile } from './score'
+import { SCALE_VERSION, buildProfile } from './score'
 import type { DayReading, DayText, TextLevel, Usage } from './score'
 import { aadCombinado, aadDe, HERRAMIENTA } from './sobres'
 import type { Aporte } from './sobres'
@@ -66,7 +66,8 @@ export const mejorTexto = (lists: readonly Record<string, TextLevel>[]): Record<
   for (const texto of lists) {
     for (const [id, level] of Object.entries(texto)) {
       const value = count(level?.level)
-      if (value > 0 && value > (out[id]?.level ?? 0)) out[id] = level
+      // 0.8.0: a level of the older scale is not mixed in.
+      if (level?.v === SCALE_VERSION && value > 0 && value > (out[id]?.level ?? 0)) out[id] = level
     }
   }
 
@@ -77,7 +78,8 @@ export const sumaDiasTexto = (lists: readonly DayText[]): DayText => {
   for (const days of lists) {
     for (const [key, metrics] of Object.entries(days)) {
       for (const [id, reading] of Object.entries(metrics)) {
-        const into = ((out[key] ??= {})[id] ??= { sum: 0, n: 0 } as DayReading)
+        if (reading.v !== SCALE_VERSION) continue
+        const into = ((out[key] ??= {})[id] ??= { sum: 0, n: 0, v: SCALE_VERSION } as DayReading)
         into.sum += count(reading.sum)
         into.n += count(reading.n)
         if (typeof reading.sonnet === 'number') into.sonnet = Math.max(into.sonnet ?? 0, reading.sonnet)

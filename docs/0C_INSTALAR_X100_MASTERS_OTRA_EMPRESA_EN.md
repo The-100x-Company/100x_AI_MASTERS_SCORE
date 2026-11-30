@@ -12,7 +12,7 @@ One mod serves every company (the plugin is called `x100-masters`; what people s
 
 **What stays in the clear.** Company id, email hash, tool (`claude-code`), dates, mod version and key id. The hash is a code of the email; the email itself never leaves.
 
-**Anonymous copy for 100x, always on.** Besides the company's send, the mod sends 100x a copy encrypted with 100x's public key, which only 100x opens. It carries: organization name, a stable pseudonym per person (not reversible without the key), score, categories, level per metric and date. It carries no name, summary, recommendations or consumption. It serves to compare organizations, not people. It cannot be turned off.
+**Anonymous copy for 100x, always on.** Besides the company's send, the mod sends 100x a copy encrypted with 100x's public key, which only 100x opens. It carries: organization name, a stable pseudonym per person (not reversible without the key), score, categories, level per metric, real level, the DNA column (pair name and its two archetypes, no scores), the expertise level (0 to 5) per business area and subarea, and date. It carries no name, email, summary, recommendations, consumption, per-area occupation or any phrase. It serves to compare organizations, not people. It cannot be turned off.
 
 **Prompts never leave.** Neither their text nor loose phrases. The X-ray phrases and the area evidence stay on the computer.
 

@@ -12,7 +12,7 @@ Un solo mod sirve a todas las empresas (el plugin se llama `x100-masters`; lo qu
 
 **Qué queda en claro.** Id de la empresa, hash del correo, herramienta (`claude-code`), fechas, versión del mod e id de la llave. El hash es un código del correo; el correo en sí nunca sale.
 
-**Copia anónima para 100x, siempre activa.** Además del envío de la empresa, el mod manda a 100x una copia cifrada con la llave pública de 100x, que solo 100x abre. Trae: nombre de la organización, un seudónimo estable por persona (no es reversible sin la llave), puntaje, categorías, nivel por métrica y fecha. No trae nombre, resumen, recomendaciones ni consumo. Sirve para comparar organizaciones, no personas. No se puede apagar.
+**Copia anónima para 100x, siempre activa.** Además del envío de la empresa, el mod manda a 100x una copia cifrada con la llave pública de 100x, que solo 100x abre. Trae: nombre de la organización, un seudónimo estable por persona (no es reversible sin la llave), puntaje, categorías, nivel por métrica, nivel real, la columna ADN (nombre del par y sus dos arquetipos, sin puntajes) y el nivel de expertise (0 a 5) por área de negocio y subárea, y fecha. No trae nombre, correo, resumen, recomendaciones, consumo, ocupación por área ni ninguna frase. Sirve para comparar organizaciones, no personas. No se puede apagar.
 
 **Los prompts nunca salen.** Ni su texto ni frases sueltas. Las frases de la radiografía y la evidencia de las áreas se quedan en la computadora.
 

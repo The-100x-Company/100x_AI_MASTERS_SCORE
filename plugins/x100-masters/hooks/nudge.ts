@@ -3,10 +3,11 @@
 // then, from fixed rules that push hardest on done criteria, verification, artifacts, schedules and automations.
 import type { MastersProfile, Team } from '../types'
 import type { Usage } from './score'
-import { dayKey } from './score'
+import { SCALE_VERSION, dayKey } from './score'
 
 export type Nudge = { icon: string; text: string; tip?: boolean }
-export type ScoreLog = Record<string, { real: number; actual: number }>
+// `escala` (0.8.0): the scale that day's scores were read on (score.ts SCALE_VERSION); a day without it is of the older scale.
+export type ScoreLog = Record<string, { real: number; actual: number; escala?: string }>
 
 const level = (profile: MastersProfile, id: string) => profile.metrics.find(metric => metric.id === id)?.level ?? null
 const value = (profile: MastersProfile, id: string) => profile.metrics.find(metric => metric.id === id)?.value ?? 0
@@ -62,7 +63,8 @@ const rankOf = (team: Team | null) => {
 export const celebrations = (profile: MastersProfile, usage: Usage, log: ScoreLog, team: Team | null, lastRank: number | null, now: number): Nudge[] => {
   const out: Nudge[] = []
   const today = dayKey(now)
-  const before = Object.keys(log).filter(key => key < today).sort().pop()
+  // Only a day read on the current scale compares: a rise across the change of scale is not a rise.
+  const before = Object.keys(log).filter(key => key < today && log[key]?.escala === SCALE_VERSION).sort().pop()
   const prev = before === undefined ? undefined : log[before]
   const real = profile.potential?.score ?? profile.score
   if (prev !== undefined && real > prev.real) out.push({ icon: '🎉', text: `Subiste ${real - prev.real} puntos en tu AI Score` })

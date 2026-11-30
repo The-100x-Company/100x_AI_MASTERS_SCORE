@@ -235,4 +235,4 @@ Si el CLI instaló el plugin o se usó el respaldo por settings, git, archivo ca
 
 ## Privacidad (dísela a la persona en una línea)
 
-El mod nunca envía prompts. Todo lo que envía sale cifrado con la llave de la empresa: ni la base ni 100x pueden leer nombres, puntajes ni textos. Aparte, 100x recibe una copia anónima (organización, seudónimo, puntaje, categorías y niveles por métrica); sin nombre, resumen, recomendaciones ni consumo.
+El mod nunca envía prompts. Todo lo que envía sale cifrado con la llave de la empresa: ni la base ni 100x pueden leer nombres, puntajes ni textos. Aparte, 100x recibe una copia anónima (organización, seudónimo, puntaje, categorías, niveles por métrica, nivel real, ADN y nivel de expertise por área de negocio); sin nombre, correo, resumen, recomendaciones ni consumo.

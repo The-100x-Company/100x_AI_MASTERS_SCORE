@@ -5,9 +5,13 @@ import type { AreasPayload, Category, Consumo, MastersProfile, TeamTalent } from
 import { abreC1, b64u, deB64u, parDeInstalacion, sella, sellaPara, semillaDe, seudonimo } from './cripto'
 import type { Llave } from './cripto'
 import { X100_PUBLIC } from './llaves'
+import { copiaAreas } from './perfil'
+import type { CopiaAreas } from './perfil'
 import type { DayText, TextLevel, Usage } from './score'
 
 export const ESQUEMA = 'x100-masters/6'
+// 0.8 (S5): queued /5 envelopes are not sent (they are bound to the person in plain and the server shows only /6); the outbox
+// keeps only ESQUEMA and the past-days resend rebuilds that window under persona_k.
 export const HERRAMIENTA = 'claude-code'
 
 // The profile that 100x computed from all the accounts of one person (design section 6). Arrives sealed to the install.
@@ -32,8 +36,13 @@ export type Cifrado = {
 }
 // Only owners and admins of the company get this one back from the server.
 export type CifradoAdmin = { resumen: string; recomendaciones: { categoria: Category; texto: string }[]; consumo: Consumo; rol: string }
-// What 100x's copy carries: nothing that names the person or says what they wrote.
-export type Copia = { org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string }
+// What 100x's copy carries (schema /6): nothing that names the person or says what they wrote. `potencial` = the real
+// level (score, tier name, confidence); `talento` = the DNA column (ready, pair name, the two archetype ids; no scores,
+// no text); `areas` = Expertise levels 0-5 per parent area and subarea (no Ocupación, no evidence, no phrases). Each of
+// the three is null while it is not ready. Copies /5 lack them and open with «—».
+export type CopiaPotencial = { puntaje: number; nivel: string; confianza: number }
+export type CopiaTalento = { listo: boolean; par: string | null; top: string[] }
+export type Copia = { org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; potencial: CopiaPotencial | null; talento: CopiaTalento | null; areas: CopiaAreas | null }
 export type Aporte = { persona: string; uso: Usage; texto: Record<string, TextLevel>; dayText: DayText }
 
 export type Sobre = {
@@ -104,7 +113,18 @@ export const armaSobre = (ctx: Contexto, dia: string, enviado: string, entrada: 
     const level = rounded(metric.level)
     if (level !== null) niveles[metric.id] = level
   }
-  const copia: Copia = { org: ctx.empresa, seudo: seudonimo(ctx.llave, ctx.persona), puntaje: built.score, nivel: built.tier, categorias: built.categories, niveles, dia }
+  const copia: Copia = {
+    org: ctx.empresa,
+    seudo: seudonimo(ctx.llave, ctx.persona),
+    puntaje: built.score,
+    nivel: built.tier,
+    categorias: built.categories,
+    niveles,
+    dia,
+    potencial: built.potential === null ? null : { puntaje: built.potential.score, nivel: built.potential.tier, confianza: built.potential.confidence },
+    talento: entrada.talento.listo ? { listo: true, par: entrada.talento.par, top: entrada.talento.top.slice(0, 2) } : null,
+    areas: copiaAreas(entrada.areas),
+  }
   const aad = (campo: string) => aadDe(ctx.empresaId, ctx.persona, HERRAMIENTA, dia, campo)
   const sobre: Sobre = {
     esquema: ESQUEMA,
@@ -126,7 +146,7 @@ export const armaSobre = (ctx: Contexto, dia: string, enviado: string, entrada: 
   return sobre
 }
 
-// A past day, from the local score log (the 45-day resend of 0.7.0): the name and the score, nothing else.
+// A past day, from the local score log (the resend of 0.7.0): the name and the score, nothing else.
 export const armaSobrePasado = (ctx: Contexto, dia: string, enviado: string, nombre: string, puntaje: number): Sobre => {
   const aad = (campo: string) => aadDe(ctx.empresaId, ctx.persona, HERRAMIENTA, dia, campo)
 

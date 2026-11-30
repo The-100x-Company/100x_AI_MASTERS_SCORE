@@ -149,7 +149,16 @@ confirmación de Tomás: vacía `envios`, `metricas`, `recomendaciones`, `rankin
   talento, areas, tendencia, combinado?: { puntaje, nivel, categorias, cuentas } }`.
 - `cifrado_admin`: `{ resumen, recomendaciones, consumo, rol }`.
 - `copia_100x`: `{ org: <nombre de la empresa>, seudo: seudonimo(K, persona), puntaje, nivel, categorias,
-  niveles: { <metrica>: nivel }, dia }`. Nada más.
+  niveles: { <metrica>: nivel }, dia }` (esquema `x100-masters/5`). Nada más.
+  **Esquema `x100-masters/6` (0.8.0)** añade, sin texto libre: `potencial: { puntaje, nivel, confianza } | null` (nivel
+  real); `talento: { listo: true, par, top: [id, id] } | null` (columna ADN: nombre del par y dos arquetipos, sin
+  puntajes); `areas: { v, a: { <area>: 1-5 }, s: { <subarea>: 1-5 } } | null` (nivel de Expertise 0-5, ceros omitidos,
+  solo con el cálculo profundo listo; sin Ocupación, frases ni evidencia). El 5 es la marca doctoral. Cada uno es `null`
+  mientras no esté listo. Sigue sin nombre, correo, resumen, recomendaciones ni consumo. La base guarda `esquema` como
+  texto libre y la copia va dentro del cifrado: sin migración SQL. 100x abre /5 y /6; lo que falta se muestra «—».
+  Perfil (`hooks/perfil.ts`): pilar = área con nivel >= 3, base = nivel 2; 1 pilar sin base ancha (< 2 bases) = I;
+  1 pilar + 2 o más bases = T (pilar + mejor base); 2 pilares = Pi; 3 o más = Peine; sin pilar y 3 o más bases =
+  Generalista; si no, sin forma («—»).
 - `aporte_100x` (solo perfiles): `{ persona, uso: <Usage de 45 días>, texto: <niveles de texto>, dayText }`.
 - Sobres de días pasados (reenvío de 45 días al estrenar 0.7.0): del `scoreLog` local; llevan `cifrado` con
   `{ nombre, puntaje }` y `copia_100x` con `{ org, seudo, puntaje, dia }`.
