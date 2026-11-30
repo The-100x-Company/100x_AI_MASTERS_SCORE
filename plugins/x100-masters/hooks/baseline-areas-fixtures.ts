@@ -1,6 +1,6 @@
 // E3 for business areas: reference cases for hilo D (areas.ts, areas-rubric.ts, areas-golden.ts). Since 0.6.2 the
 // cases run the real formula of areas.ts (expertiseOf, occupationOf, perfilOf), not a mirror. Anonymized: no names,
-// clients or figures. Cuts: baseline-table.ts SUB_CUTS / AREA_CUTS (b3, docs/0B_REVISION_CRITERIOS_X100_MASTERS.md §2.4).
+// clients or figures. Cuts: baseline-table.ts SUB_CUTS / AREA_CUTS (b4, 0.8.0; b3 in docs/0B_REVISION_CRITERIOS_X100_MASTERS.md §2.4).
 import type { AreaPerfil } from '../types'
 import type { AreaScores, Hist } from './areas'
 import { expertiseOf, perfilOf } from './areas'
@@ -9,13 +9,13 @@ import { AREA_CUTS, SUB_CUTS } from './baseline-table'
 
 export type AreaAnchor = 0 | 1 | 2 | 3 | 4
 
-// The 8 areas and 41 subareas of the checklist (D3), in its order.
+// The 8 areas and 44 subareas (the 41 of the checklist D3 plus the three of 0.8.0), in its order.
 export const AREAS: Record<string, readonly string[]> = {
   'Growth & Marketing': ['Growth Hacking & Experimentación', 'Generación de Demanda', 'Brand & Comms', 'Content & Community', 'Performance Marketing'],
   'Ventas y Revenue': ['RevOps', 'Prospección', 'Closing / Cierre de Ventas', 'Desarrollo de Negocios y Alianzas', 'Customer Success', 'CX Experiencia del Cliente'],
-  'Producto y Diseño': ['Gestión de Producto', 'Product Ops', 'UX/UI Design'],
+  'Producto y Diseño': ['Gestión de Producto', 'Product Ops', 'UX/UI Design', 'Diseño Gráfico y Audiovisual'],
   'Ingeniería, Tecnología y Data': ['Desarrollo de Software', 'Infra Cloud & DevOps', 'Infra Física y Redes', 'Cyber & InfoSec', 'Ciencia de Datos e IA', 'Business Intelligence & Analytics'],
-  'Operaciones y Logística': ['BizOps', 'Suministro y Logística', 'Fulfillment', 'Compras y Abastecimiento'],
+  'Operaciones y Logística': ['BizOps', 'Suministro y Logística', 'Fulfillment', 'Compras y Abastecimiento', 'Gestión de Proyectos y PMO', 'Calidad y Mejora Continua'],
   'Talento y Cultura': ['People Ops', 'Adquisición de Talento', 'Branding y Endomarketing', 'Aprendizaje y Desarrollo', 'Experiencia del Empleado'],
   'Finanzas, Legal y Estrategia': ['FP&A', 'Contabilidad e Impuestos', 'Estrategia Corporativa', 'Legal Riesgo y Cumplimiento', 'Relación con Inversionistas'],
   'R&D': ['UXR Consumidor y Usuario', 'Mercado y Competencia', 'Tecnológica y Prototipado', 'IA y Ciencia Aplicada', 'Producto e Innovación', 'Nuevos Modelos de Negocio', 'Nuevas Fuentes de Ingresos'],
@@ -116,7 +116,7 @@ export const LEVEL_HISTS: readonly (readonly [1 | 2 | 3 | 4, Hist, number])[] = 
   [4, [0, 0, 2, 3, 4, 0], 90],
 ]
 
-// [subarea, E1 level, hist, expected Expertise]: the four levels in each of the 41 subareas (b3 cuts are uniform).
+// [subarea, E1 level, hist, expected Expertise]: the four levels in each of the 41 subareas (b4 cuts are uniform).
 export const SUB_CASES: readonly (readonly [string, 1 | 2 | 3 | 4, Hist, number])[] = Object.keys(SUB_CUTS).flatMap(sub => LEVEL_HISTS.map(([level, hist, score]) => [sub, level, hist, score] as const))
 
 // [area, E1 level, best subarea hist, second subarea hist, expected area Expertise]. The area is its best subarea:
@@ -187,11 +187,11 @@ export const PERSON_CASES: readonly PersonCase[] = [
 
 // [label, hist, the highest Expertise allowed, and the exact one when it is fixed].
 export const EDGE_CASES: readonly (readonly [string, Hist, number, number])[] = [
-  ['1 frase doctoral sola', [0, 0, 0, 0, 0, 1], 33, 33],
-  ['3 frases «arma el taller de…»', [0, 3, 0, 0, 0, 0], 25, 25],
-  ['500 frases básicas con 2 % de falsas lecturas en 70', [0, 490, 0, 10, 0, 0], 34, 34],
+  ['1 frase doctoral sola', [0, 0, 0, 0, 0, 1], 25, 25],
+  ['3 frases «arma el taller de…» sin criterio propio', [3, 0, 0, 0, 0, 0], 10, 10],
+  ['500 frases básicas con 2 % de falsas lecturas en 70', [490, 0, 0, 10, 0, 0], 22, 22],
 ]
-// The third edge case of §4 (6 000 phrases with 1 deep one sampled → 45 or less) runs the real deep sampling and
+// The third edge case of §4 (6 000 phrases with 1 deep one sampled → 25 or less) runs the real deep sampling and
 // addReadings in areas.test.ts.
 
 // ── Especialista / generalista ─────────────────────────────────────────────────────────────────────────

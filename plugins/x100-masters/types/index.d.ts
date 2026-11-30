@@ -7,11 +7,11 @@ export type Potential = {
   score: number
   tier: string
   categories: Record<Category, number | null>
-  // 0 to 1: how much evidence stands behind it (substantive days seen in 45).
+  // 0 to 1: how much evidence stands behind it (substantive days seen in 60).
   confidence: number
   // Score 80+ with confidence 0.75+.
   crack: boolean
-  // Metrics whose level met the recurrence rule today (4 times in 45 days, 2 of them within 10 days).
+  // Metrics whose level met the recurrence rule today (10 days in 60, 3 of them inside 15 calendar days).
   recurrent: number
 }
 export type MastersProfile = {
@@ -28,8 +28,10 @@ export type MastersProfile = {
   // Each category's score on each of those days, oldest first.
   trend: Record<Category, (number | null)[]>
   potential: Potential | null
-  // Today's recurrent maximum per metric, for the 120-day memory.
+  // Today's recurrent maximum per metric, for the 180-day memory.
   realToday: Record<string, number>
+  // 0.8.0: the scale this profile was read on («0.8»). Day entries of the score log carry it too (ScoreLog.escala).
+  escala?: string
   updatedAt: string
 }
 // Tokens the mod itself spent on its evaluations (Haiku, Sonnet), last 30 days. Admins see it as a hidden column.

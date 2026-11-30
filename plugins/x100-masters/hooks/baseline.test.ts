@@ -114,10 +114,10 @@ test('E3: segments anchored to the Nivel real', () => {
   PERSONAS.forEach((_, index) => expect(segmentOf(run(index).profile.potential?.score ?? 0)).toBe(expected[index]))
 })
 
-test('E3: 41 subareas, 8 areas and the specialist / generalist shape', () => {
-  expect(Object.values(AREAS).flat().length).toBe(41)
-  expect(new Set(SUB_CASES.map(item => item[0])).size).toBe(41)
-  expect(SUB_CASES.length).toBe(41 * 4)
+test('E3: 44 subareas, 8 areas and the specialist / generalist shape', () => {
+  expect(Object.values(AREAS).flat().length).toBe(44)
+  expect(new Set(SUB_CASES.map(item => item[0])).size).toBe(44)
+  expect(SUB_CASES.length).toBe(44 * 4)
   for (const [sub, level, hist, score] of SUB_CASES) {
     expect(`${sub}:${expertiseOf(hist)}`).toBe(`${sub}:${score}`)
     expect(`${sub}:${subSeniority(sub, score)}`).toBe(`${sub}:${level}`)
@@ -151,7 +151,7 @@ test('coverage: every element of the advisor table has cuts and a case', () => {
     ...Object.keys(SUB_CUTS).map(id => `area:${id}`),
     ...Object.keys(AREA_CUTS).map(id => `area:${id}`),
   ])
-  expect(Object.keys(CONSENSUS).length).toBe(110)
+  expect(Object.keys(CONSENSUS).length).toBe(113)
   for (const id of Object.keys(CONSENSUS)) expect(`${id}:${covered.has(id)}`).toBe(`${id}:true`)
   for (const id of covered) expect(`${id}:${id in CONSENSUS}`).toBe(`${id}:true`)
   expect(Object.keys(DIM_CUTS).length).toBe(42)
@@ -187,7 +187,7 @@ test('E4: BASELINE has the Junior and Senior rings and every cut of the table', 
   }
   for (const category of CATEGORIES) expect(BASELINE.categories[category].senior.percent).toBe(70)
   expect(Object.keys(BASELINE.talent.archetypes).length).toBe(11)
-  expect(Object.keys(BASELINE.areas.subs).length).toBe(41)
+  expect(Object.keys(BASELINE.areas.subs).length).toBe(44)
   expect(Object.keys(BASELINE.areas.areas).length).toBe(8)
   expect(JSON.stringify(BASELINE).length).toBeLessThan(40_000)
 })

@@ -77,7 +77,7 @@ export const CODE_METRICS: readonly (Metric & { cuts: Cuts; unit: string; also?:
 
 // Text metrics: Haiku scores each 10-prompt window against these anchors; Sonnet recalibrates daily.
 export const TEXT_METRICS: readonly (Metric & { levels: readonly [string, string, string, string, string] })[] = [
-  { id: 'objetivo', category: 'estructura', name: 'Objetivo', about: 'Dice qué quiere lograr y para qué', evaluator: 'haiku', levels: ['Orden suelta sin fin', 'Tarea sin propósito', 'Tarea con propósito', 'Propósito y resultado esperado', 'Propósito, resultado y quién lo usa'] },
+  { id: 'objetivo', category: 'estructura', name: 'Objetivo', about: 'Dice qué quiere lograr y para qué', evaluator: 'haiku', levels: ['Orden suelta sin fin', 'Tarea sin propósito', 'Tarea con propósito', 'Propósito y resultado esperado medible', 'Propósito, resultado medible, quién lo usa y para qué decisión'] },
   { id: 'contexto_negocio', category: 'estructura', name: 'Contexto', about: 'Da el contexto que Claude no puede adivinar', evaluator: 'haiku', levels: ['Ninguno', 'Una pista', 'Contexto básico', 'Contexto, restricciones y fuentes', 'Todo lo anterior y lo que ya se intentó'] },
   { id: 'criterios', category: 'estructura', name: 'Criterios', about: 'Define cómo se ve un trabajo terminado', evaluator: 'haiku', levels: ['Ninguno', 'Vago («que quede bien»)', 'Uno verificable', 'Varios verificables', 'Da una prueba de pasa o falla que Claude puede correr solo'] },
   { id: 'edge_cases', category: 'estructura', name: 'Excepciones', about: 'Anticipa excepciones y datos raros', evaluator: 'haiku', levels: ['Nunca', 'Reacciona cuando fallan', 'Menciona alguno', 'Los enumera antes', 'Los pide probar uno por uno'] },
@@ -86,7 +86,7 @@ export const TEXT_METRICS: readonly (Metric & { levels: readonly [string, string
   { id: 'verificacion', category: 'estructura', name: 'Verificación', about: 'Pide evidencia, no la palabra de Claude', evaluator: 'haiku', levels: ['Acepta todo', 'Pregunta si quedó', 'Pide revisar', 'Pide evidencia (salida, captura, cifra)', 'Exige prueba reproducible y la revisa'] },
   { id: 'iteracion', category: 'estructura', name: 'Iteración', about: 'Cuestiona la respuesta y la mejora', evaluator: 'haiku', levels: ['Acepta la primera', 'Repite la misma orden', 'Corrige un detalle', 'Señala el error y por qué', 'Tras dos correcciones fallidas, replantea el problema con lo aprendido'] },
   { id: 'descomposicion', category: 'estructura', name: 'Descomposición', about: 'Parte un problema grande en pasos', evaluator: 'haiku', levels: ['Todo en una orden', 'Pasos implícitos', 'Algunos pasos', 'Pasos ordenados', 'Fases con entregables y dependencias'] },
-  { id: 'precision', category: 'estructura', name: 'Precisión', about: 'Nombra el archivo, el dato o el síntoma exacto', evaluator: 'haiku', levels: ['Ambiguo', 'General', 'Concreto en parte', 'Concreto', 'Exacto: dónde, qué y cuánto'] },
+  { id: 'precision', category: 'estructura', name: 'Precisión', about: 'Nombra el archivo, el dato o el síntoma exacto', evaluator: 'haiku', levels: ['Ambiguo', 'General', 'Concreto en parte', 'Concreto: nombra dos de dónde, qué o cuánto', 'Exacto: dónde, qué y cuánto, y se puede verificar'] },
   { id: 'documentacion', category: 'sistema', name: 'Documentación', about: 'Deja registro reutilizable: handover, reglas, skills', evaluator: 'haiku', levels: ['Nunca', 'Rara vez', 'A veces pide resumen', 'Pide dejar registro', 'Convierte lo aprendido en reglas o skills'] },
   { id: 'sops', category: 'sistema', name: 'SOPs', about: 'Repite procesos con un procedimiento estándar, no improvisa cada vez', evaluator: 'haiku', levels: ['Improvisa cada vez', 'Copia un prompt viejo', 'Usa una plantilla propia', 'Sigue un SOP o skill con pasos fijos', 'Mantiene y versiona sus SOPs como skills o comandos'] },
   { id: 'loops', category: 'sistema', name: 'Loops', about: 'Diseña ciclos de hacer, verificar y corregir hasta cumplir un criterio', evaluator: 'haiku', levels: ['Un intento y ya', 'Repite a mano cuando falla', 'Pide revisar y corregir una vez', 'Pide iterar hasta pasar una prueba', 'Programa loops con criterio de salida, monitores o tareas recurrentes'] },
@@ -137,7 +137,11 @@ Por prompt: {"t":"h"|"d"|"c","a":["id","id"],"e":"<solo si t es c: qué hizo, 12
 
 const anchors = (metric: (typeof TEXT_METRICS)[number]) => metric.levels.map((text, at) => `${at + 1}=${text}`).join('; ')
 
+// 0.8.0 (one level harder): 1 is the absence, 2 and 3 are the usual, 4 and 5 are rare and need concrete, repeated evidence.
 const RULES = [
+  'La escala es dura: 1 es la ausencia; 2 y 3 son lo habitual; 4 y 5 son raros. Entre dos niveles, el menor. Un usuario típico queda en 2 o 3.',
+  'Para 4 el prompt debe mostrar la conducta con un ejemplo concreto (una cifra, un archivo, una condición, un criterio); para 5, además, que se repita en más de un prompt de la ventana. Una sola frase afortunada vale 3 como máximo.',
+  'Decir que hará algo («haré un plan», «mediré el resultado», «luego lo reviso») no es hacerlo: cuenta lo que el prompt ya contiene. Mencionar un tema sin trabajo concreto no sube el nivel.',
   'Califica la sustancia, no palabras clave: decir «ROI», «KPI», «criterios» o «loop» sin un indicador, una condición o un ejemplo concreto vale 1 o 2.',
   'Valor no exige dinero: un indicador operativo (tiempo de respuesta, conversión, errores, entregas a tiempo, satisfacción) cuenta igual que pesos.',
   'Sistematización premia convertir el trabajo en sistema: comandos, skills, SOPs, loops con criterio de salida, tareas programadas, agentes que revisan a otros agentes.',
@@ -148,7 +152,7 @@ const RULES = [
 
 // The stable prefix of every Haiku call: rubric and rules first, so the prompt cache holds it.
 export const HAIKU_SYSTEM = [
-  'Eres un evaluador estricto de cómo una persona usa Claude en su trabajo. Recibes una ventana de sus prompts.',
+  'Eres un evaluador estricto de cómo una persona usa Claude en su trabajo. Recibes una ventana de sus prompts. Calificas con dureza: un 5 exige evidencia concreta y repetida, y casi nadie lo merece.',
   'Califica cada métrica de 1 a 5 según su anclaje. Si la ventana no da evidencia para una métrica, usa null.',
   ...RULES,
   'Responde SOLO un JSON: {"niveles":{"<id>":1-5|null,...},"consejos":{"herramienta":"<una frase>","estructura":"<una frase>","sistema":"<una frase>","valor":"<una frase>"},"talento":[<una etiqueta por prompt, en orden>]}',
@@ -162,7 +166,7 @@ export const HAIKU_SYSTEM = [
 export const SONNET_SYSTEM = [
   'Eres el evaluador senior de «Tu Nivel en Claude» (The 100x Co). Una vez al día haces la evaluación completa de una persona.',
   'Recibes sus niveles actuales (código y Haiku), sus cifras de uso y extractos de sus prompts recientes.',
-  'Recalibra solo las métricas de texto: confirma o corrige cada nivel con base en la evidencia. No toques las de código.',
+  'Recalibra solo las métricas de texto: confirma o corrige cada nivel con base en la evidencia. Si el nivel de Haiku no tiene evidencia concreta y repetida detrás, bájalo. No toques las de código.',
   ...RULES,
   'Escribe 3 recomendaciones por categoría (herramienta, estructura, sistema, valor): una frase cada una, concretas, accionables mañana, con un ejemplo de prompt mejor.',
   'Cada recomendación pertenece a la categoría donde la archivas: herramienta = funciones del producto (skills, conectores o MCP, artefactos, tareas programadas, escritorio, móvil, nube, funciones de memoria); estructura = cómo pedir (objetivo, contexto, criterios, definición de terminado, casos borde, verificación); sistema = memoria, automatización, comandos, SOPs, loops y reutilización; valor = KPIs, línea base, retorno, prioridad y cierre del ciclo. Nunca pongas un consejo de una categoría en otra.',

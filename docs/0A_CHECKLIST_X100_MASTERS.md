@@ -5,7 +5,7 @@ Mod en desarrollo: `plugins/x100-masters/` (espejo del dev-mod local).
 
 ## Vigentes desde 0.5.0 (ya construidos, no romper)
 
-- Nivel real = máximo recurrente (4 veces en 45 días, 2 de ellas en 10 días seguidos, memoria 120 días). Momento actual = últimos 10 días.
+- Nivel real = máximo recurrente. Desde 0.8.0: al menos 10 días en los últimos 60, 3 de ellos dentro de 15 días seguidos, memoria 180 días (0.5.0 a 0.7.x: 4 veces en 45 días, 2 en 10 días, 120 días). Momento actual = últimos 10 días.
 - Curva ácida: un 80 crudo se ve como ~72.
 - Correos nunca salen de la máquina: hash sha256. Empresa por organización + dominios.
 - Pestañas grandes. Burbujas de ayuda (ⓘ) en encabezados. Nombre «Spiderweb Charts». Punto del Master del grupo en cada eje.

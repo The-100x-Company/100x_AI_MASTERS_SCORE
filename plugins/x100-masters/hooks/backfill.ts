@@ -1,10 +1,10 @@
-// The first-run sweep: reads the person's local Claude transcripts of the last 45 days and rebuilds the
+// The first-run sweep: reads the person's local Claude transcripts of the last 60 days and rebuilds the
 // daily counters the live hooks would have kept. Pure: the caller feeds it lines, file by file.
 import { dayKey, emptyDay, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, isAutomationCall } from './score'
 import type { Usage } from './score'
 import { cleanPromptText, clipPrompt } from './prompt-text'
 
-export const SWEEP_DAYS = 45
+export const SWEEP_DAYS = 60
 const SAMPLE = 40
 
 // One prompt and its moment: the talent X-ray weighs prompts outside working hours more.

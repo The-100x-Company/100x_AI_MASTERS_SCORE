@@ -206,6 +206,16 @@ Límites conocidos:
 - `descubrimiento` no tiene historia. Queda en `null` hasta su primera lectura.
 - Tras 3 semanas sin uso quedan menos de 3 días sustantivos. El nivel real cae al nivel actual. Solución futura: guardar el último nivel real con su fecha.
 
+## A.8 Actualización 0.8.0 · regla más exigente y escala más dura
+
+Sustituye al «máximo recurrente» de 0.5.0 (4 veces en 45 días, 2 en 10 días seguidos, memoria 120 días):
+
+- **Regla.** El nivel más alto que alcanzaste al menos **10 días** en los últimos **60**, con al menos **3** de esos días dentro de una misma ventana de **15 días de calendario**. Una «vez» es un día en que se alcanzó el nivel (una o varias veces ese día cuenta una). Permanencia **180 días**.
+- **Ventana de datos** 45 → 60 días: `KEEP_DAYS = 60` (uso, `dayText`, `scoreLog`), barrido de 60 días y reenvío de 60 días. El momento actual sigue leyendo los últimos 30 y los últimos 10 días activos.
+- **Código.** `REAL = { window: 60, times: 10, within: 15, spread: 3, memory: 180 }`; `recurrentMax` cuenta días distintos y busca tres dentro de 14 días entre extremos. La confianza llena a 10 días sustantivos.
+- **Texto visible** (`visuals.ts`, `REAL_ABOUT`): «El nivel más alto que alcanzaste al menos 10 días en los últimos 60, 3 de ellos dentro de 15 días seguidos. Se queda 180 días».
+- **Escala `0.8`** (`SCALE_VERSION`): cortes de código, cortes y reglas de texto, rúbrica de áreas `r4` y cortes b4 más duros; todo lo guardado sin la marca se vuelve a calcular. Detalle y tabla antes → ahora: `docs/0B_LINEA_BASE_X100_MASTERS.md` §9.
+
 ## B. Métrica nueva: `descubrimiento`
 
 ### B.1 Definición

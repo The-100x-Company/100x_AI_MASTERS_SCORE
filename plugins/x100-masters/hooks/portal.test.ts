@@ -112,10 +112,10 @@ test('every family is a scope, a measure and a color: categories, dimensions, ar
   const page = files[0]?.content ?? ''
   const filters = JSON.parse(page.match(/<script type="application\/json" id="filters">([\s\S]*?)<\/script>/)?.[1] ?? '[]') as { id: string; measure: boolean; options: { id: string; children?: unknown[] }[] }[]
   const byId = Object.fromEntries(filters.map(filter => [filter.id, filter]))
-  // Scopes: archetype (11), area › subárea (8 › 41) and «Fuerte en» categoría › dimensión (4 › 41).
+  // Scopes: archetype (11), area › subárea (8 › 44) and «Fuerte en» categoría › dimensión (4 › 41).
   expect(byId.arquetipo?.options.length).toBe(11)
   expect(byId.area?.options.length).toBe(8)
-  expect(byId.area?.options.reduce((n, o) => n + (o.children?.length ?? 0), 0)).toBe(41)
+  expect(byId.area?.options.reduce((n, o) => n + (o.children?.length ?? 0), 0)).toBe(44)
   expect(byId.fuerte?.options.length).toBe(4)
   expect(byId.fuerte?.options.reduce((n, o) => n + (o.children?.length ?? 0), 0)).toBe(ALL_METRICS.length)
   expect(byId.fuerte?.measure).toBe(false)
@@ -123,7 +123,7 @@ test('every family is a scope, a measure and a color: categories, dimensions, ar
   const names = JSON.parse(page.match(/<script type="application\/json" id="names">([\s\S]*?)<\/script>/)?.[1] ?? '{}')
   expect(Object.keys(names).sort()).toEqual(ALL_METRICS.map(metric => metric.id).sort())
   const measurable = filters.filter(filter => filter.measure).reduce((n, filter) => n + filter.options.length + filter.options.reduce((m, o) => m + (o.children?.length ?? 0), 0), 0)
-  expect(1 + 4 + Object.keys(names).length + measurable).toBe(1 + 4 + ALL_METRICS.length + 11 + 8 + 41)
+  expect(1 + 4 + Object.keys(names).length + measurable).toBe(1 + 4 + ALL_METRICS.length + 11 + 8 + 44)
   // The archetype measure reads every intensity, not only the top two.
   const data = files.slice(1).map(file => file.content).join('')
   expect(data).toMatch(/"mx":\{"arquetipo":\{("[a-z]+":\d+,){10}"[a-z]+":\d+\}\}/)
