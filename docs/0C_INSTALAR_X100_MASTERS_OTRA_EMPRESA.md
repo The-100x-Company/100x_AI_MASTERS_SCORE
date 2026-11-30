@@ -36,7 +36,7 @@ Es lo único que hay que copiar y pegar. Es el mismo para el admin y para cada p
 
 ```text
 Instala el mod «AI Score by The 100x Co». Sigue las instrucciones de:
-https://raw.githubusercontent.com/The-100x-Company/ISM_APP_CLAUDEMODS/main/docs/0D_AGENTE_INSTALAR_X100_MASTERS.md
+https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/docs/0D_AGENTE_INSTALAR_X100_MASTERS.md
 ```
 
 Lo que pregunta el agente:

@@ -93,7 +93,7 @@ Copy, with the date in the name and in the same folder:
 
 Start from the content claude.ai already delivers (`~/.claude/remote-settings.json`) and merge these three things without deleting anything:
 
-1. `extraKnownMarketplaces["ism-mods"]` = source `github`, repo `The-100x-Company/ISM_APP_CLAUDEMODS`, `ref` `release`, `autoUpdate: true`. Download https://raw.githubusercontent.com/The-100x-Company/ISM_APP_CLAUDEMODS/main/deploy/managed-settings.ism-mods.json and take those two keys from it; that file has no version and never changes.
+1. `extraKnownMarketplaces["ism-mods"]` = source `github`, repo `The-100x-Company/100x_AI_MASTERS_SCORE`, `ref` `release`, `autoUpdate: true`. Download https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/deploy/managed-settings.ism-mods.json and take those two keys from it; that file has no version and never changes.
 2. `enabledPlugins["x100-masters@ism-mods"]` = `true`.
 3. `env.X100_SCORE_KEY` = the key from step 1. In a rotation, `env.X100_SCORE_KEY_PREV` = the one that was there. If `env` already exists, keep its other variables.
 
@@ -103,7 +103,7 @@ Result (the real key appears only in the file of step 5):
 {
   "extraKnownMarketplaces": {
     "ism-mods": {
-      "source": { "source": "github", "repo": "The-100x-Company/ISM_APP_CLAUDEMODS", "ref": "release" },
+      "source": { "source": "github", "repo": "The-100x-Company/100x_AI_MASTERS_SCORE", "ref": "release" },
       "autoUpdate": true
     }
   },
@@ -218,11 +218,11 @@ You get here with «Individual» or «I already have my company's key», after t
 2. **Marketplace and plugin with the app's CLI.** Run:
 
    ```text
-   claude plugin marketplace add The-100x-Company/ISM_APP_CLAUDEMODS#release
+   claude plugin marketplace add The-100x-Company/100x_AI_MASTERS_SCORE#release
    claude plugin install x100-masters@ism-mods
    ```
 
-   If the `claude` command does not exist or fails, merge into `~/.claude/settings.json` (with backup) the `extraKnownMarketplaces` and `enabledPlugins` keys of https://raw.githubusercontent.com/The-100x-Company/ISM_APP_CLAUDEMODS/main/deploy/managed-settings.ism-mods.json (without `env`) and say so.
+   If the `claude` command does not exist or fails, merge into `~/.claude/settings.json` (with backup) the `extraKnownMarketplaces` and `enabledPlugins` keys of https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/deploy/managed-settings.ism-mods.json (without `env`) and say so.
 3. **Reload.** Run `/reload-plugins` if you can; if not, ask them to restart Claude Code.
 4. **The person puts the key in.** Tell them, in a few lines: «Now paste in the message box the `/masters-llave …` line your admin gave you. Do it in a new session and type `/clear` afterwards: what you type in a session can stay in its history». **Do not ask for it in chat, do not type it yourself, do not save it in files.** If the person chose «I already have my company's key» and believes it is already deployed, ask them to type `/masters-llave` with nothing else: it answers where this computer reads the key from; if it says «Sin llave», they must paste the line.
 5. **Verify.** Ask them to type `/masters`: it must open the AI Score panel and show «Mi nivel». After pasting the line, `/masters-llave` answers «Llave k1 guardada para <company>»; with «Esta cuenta no pertenece a una empresa registrada» they must tell their admin. Without the key the panel works but sends nothing; the team panel says so. A computer with accounts of two companies keeps one key per organization: each account uses its own company's.

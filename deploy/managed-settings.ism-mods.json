@@ -3,7 +3,7 @@
     "ism-mods": {
       "source": {
         "source": "github",
-        "repo": "The-100x-Company/ISM_APP_CLAUDEMODS",
+        "repo": "The-100x-Company/100x_AI_MASTERS_SCORE",
         "ref": "release"
       },
       "autoUpdate": true

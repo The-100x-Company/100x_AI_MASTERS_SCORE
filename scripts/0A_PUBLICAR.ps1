@@ -11,7 +11,7 @@ param(
 # PS 5.1 turns a native command's stderr into an error under Stop, so native exit codes are checked by hand.
 $ErrorActionPreference = 'Continue'
 Set-Location (Split-Path $PSScriptRoot -Parent)
-$repo = 'The-100x-Company/ISM_APP_CLAUDEMODS'
+$repo = 'The-100x-Company/100x_AI_MASTERS_SCORE'
 $manifest = "plugins/$Mod/.claude-plugin/plugin.json"
 
 function Stop-Publicar([string]$Message) { Write-Host "ERROR: $Message"; exit 1 }

@@ -36,7 +36,7 @@ It is the only thing to copy and paste. It is the same for the admin and for eac
 
 ```text
 Install the mod «AI Score by The 100x Co». Follow the instructions at:
-https://raw.githubusercontent.com/The-100x-Company/ISM_APP_CLAUDEMODS/main/docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md
+https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md
 ```
 
 What the agent asks:

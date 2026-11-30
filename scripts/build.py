@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MARKETPLACE = 'ism-mods'
-REPO = 'The-100x-Company/ISM_APP_CLAUDEMODS'
+REPO = 'The-100x-Company/100x_AI_MASTERS_SCORE'
 RELEASE_REF = 'release'
 ENABLED = ['x100-masters']  # plugins every computer of the organization gets, on
 
