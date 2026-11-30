@@ -44,7 +44,10 @@ export type AreaPerfil = 'especialista' | 'generalista' | 'en formación'
 export type AreasPayload = { v: string; listo: boolean; perfil: AreaPerfil; fuertes: string[]; a: Record<string, [number, number]>; s: Record<string, [number, number]>; frases: number }
 // The group's view, from Supabase: names only, never emails.
 // metricas: every metric of the person as [momento actual, nivel real].
-export type TeamPerson = { nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null; areas?: AreasPayload | null }
+// 0.7.0: the profile 100x combined from all the accounts of one person (uso sumado + mejor nivel de texto). When present,
+// the ranking orders by `puntaje` and marks the name with the «Varias cuentas» icon. `cuentas` = how many accounts it joins.
+export type TeamCombinado = { puntaje: number; nivel?: string; categorias?: Record<Category, number | null>; cuentas: number }
+export type TeamPerson = { nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null; areas?: AreasPayload | null; combinado?: TeamCombinado | null }
 export type Team = {
   // The company's name and its ranking's name, both from the server: «ISMO Motors», «Ranking ISMO Motors».
   empresa?: string
@@ -55,8 +58,12 @@ export type Team = {
   personas: TeamPerson[]
   metricas: Record<string, { media: number | null; master: string | null; master_nivel: number | null }>
   categorias: Record<Category, { media: number | null; master: string | null; master_nivel?: number | null }>
+  // 0.7.0: the rows are sealed with the company key. `sin-llave`: this computer has no key; `no-coincide`: rows came but
+  // none opened with it. `omitidas`: rows that did not open and were ignored.
+  estado?: 'sin-llave' | 'no-coincide'
+  omitidas?: number
 }
 // The band's nudge: a celebration or one thing to try.
 // tip: a piece of advice (shown as «Tip: …»); otherwise a celebration with its icon.
 export type BandNudge = { icon: string; text: string; tip?: boolean }
-declare module 'claude-code' { interface PluginState { 'x100-masters': { profile: MastersProfile | null; nudge: BandNudge | null } } }
+declare module 'claude-code' { interface PluginState { 'x100-masters': { profile: MastersProfile | null; nudge: BandNudge | null; paneTab: string } } }

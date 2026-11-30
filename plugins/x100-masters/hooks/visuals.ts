@@ -1,13 +1,14 @@
-// «Tu Claude Score» by The 100x Co: the web icon, one Spiderweb Chart per category, the talent X-ray and the portal.
+// «Tu AI Score» by The 100x Co: the web icon, one Spiderweb Chart per category, the talent X-ray and the portal.
 // Visual first: shapes, motion and headlines on screen; the dense detail lives in the hover cards.
 // Two webs per spider: today (the recent average) and the real level (what the person showed on good days).
 // 100x look: graphite paper, hairlines, one blue accent, warm gold for the real level, slow motion.
 import { ALL_METRICS, CATEGORIES, CATEGORY_ABOUT, CATEGORY_NAMES, LEVELS, levelLabel } from './rubric'
+import { UNMEASURED_FIELD } from './score'
 import { BASELINE } from './baseline'
 import { GUIDE, MEASURE_THEM } from './guide'
 import type { Category, MastersProfile, MetricResult, Team, TeamPerson } from '../types'
 import { ARCHETYPES } from './talent'
-import { ARCHETYPE_COLOR, archetypeIcon } from './icons'
+import { ARCHETYPE_COLOR, archetypeIcon, variasCuentasIcon } from './icons'
 import type { TalentProfile } from './talent-score'
 // areas: business-area bars and the team's consolidated view (hooks/areas-view.ts); the filter registers from register.tsx.
 import { areasAssets, areasPortalFilter, areasSection, areasTeamSection, clip, tipList } from './areas-view'
@@ -47,7 +48,7 @@ export const baselineForPage = () => ({
   segments: { top: BASELINE.segments.top, low: BASELINE.segments.low },
 })
 
-export const TITLE = 'Tu Claude Score'
+export const TITLE = 'Tu AI Score'
 export const BYLINE = 'by The 100x Co'
 export const REAL_NAME = 'Nivel real'
 export const NOW_NAME = 'Momento actual'
@@ -275,7 +276,7 @@ export const spider = (profile: MastersProfile, category: Category, width = 600,
     const guide = guideOf(metric.id)
     const mates = team?.metricas[metric.id]
     const stats: Stat[] = [
-      { label: 'Tu puntaje', value: lvl(metric.level), tone: INK },
+      { label: 'Tu puntaje', value: metric.level === null && UNMEASURED_FIELD[metric.id] !== undefined ? 'sin medir' : lvl(metric.level), tone: INK },
       ...(hasReal ? [{ label: 'Nivel real', value: lvl(metric.potential ?? metric.level), tone: WARM }] : []),
       { label: 'Media equipo', value: lvl(mates?.media ?? null), tone: INK_2 },
     ]
@@ -443,10 +444,11 @@ registerPortalFilter(STRONG_FILTER)
 // What travels with each person to the page. Advice and summary only for owners and admins (the member's view).
 const slim = (person: TeamPerson, admin: boolean) => {
   // The level's name is drawn on the page from the number (LEVELS); the stored names (three generations) do not travel.
-  const { recomendaciones, resumen, nivel, ...base } = person
+  const { recomendaciones, resumen, nivel, combinado, ...base } = person
   const { nivel: realNivel, ...potencial } = base.potencial ?? {}
   void nivel, realNivel
-  const rest = { ...base, potencial: base.potencial === null || base.potencial === undefined ? null : potencial }
+  // 0.7.0: of the combined profile the page needs the score (it orders by it) and the account count (the icon).
+  const rest = { ...base, potencial: base.potencial === null || base.potencial === undefined ? null : potencial, ...(combinado === null || combinado === undefined ? {} : { combinado: { puntaje: combinado.puntaje, cuentas: combinado.cuentas } }) }
   const fx = Object.fromEntries(PORTAL_FILTERS.map(filter => [filter.id, filter.values(person)]).filter(([, v]) => Object.keys(v as object).length > 0))
   const mx = Object.fromEntries(PORTAL_FILTERS.filter(filter => filter.measureValues !== undefined).map(filter => [filter.id, filter.measureValues?.(person) ?? {}]).filter(([, v]) => Object.keys(v as object).length > 0))
   const extra = Object.keys(mx).length > 0 ? { fx, mx } : { fx }
@@ -582,7 +584,10 @@ const PORTAL_JS = String.raw`(() => {
   const DIMS = Object.keys(NAMES).sort((a, b) => CAT_IDS.indexOf(NAMES[a][1]) - CAT_IDS.indexOf(NAMES[b][1]))
   const people = team ? (window.__x100e || []) : []
   const dataLost = !!team && (!!window.__x100x || people.length < (team.n || 0))
-  const realOf = p => (p.potencial && typeof p.potencial.puntaje === 'number') ? p.potencial.puntaje : null
+  // 0.7.0: a person with a combined profile (several accounts) is ranked by it; the icon marks it.
+  const realOf = p => (p.combinado && typeof p.combinado.puntaje === 'number') ? p.combinado.puntaje : (p.potencial && typeof p.potencial.puntaje === 'number') ? p.potencial.puntaje : null
+  const MULTI = J('multi') || ''
+  const multiMark = p => p.combinado ? '<span class="multi-w">' + MULTI + '</span>' : ''
   const num1 = v => v === null || v === undefined ? '–' : (Math.round(v * 10) / 10).toString()
   // 0.6.1 display levels, always from the number (never from a stored name): «Nivel 7 · AI Master nivel 1».
   const LEVELS = J('levels') || []
@@ -741,7 +746,7 @@ const PORTAL_JS = String.raw`(() => {
   const nameCell = p => {
     const s = segOf(p)
     return '<td class="s1"><span class="nm" title="' + esc(p.nombre) + '">' + (s === 'none' ? '' : '<i class="seg" style="background:' + SEGC[s] + '" title="' + SEGN[s] + '"></i>') +
-      (p.licencia === 'premium' ? '<i class="prem" data-tip="Licencia premium" aria-label="Licencia premium"></i>' : '') + esc(p.nombre) + '</span>' +
+      (p.licencia === 'premium' ? '<i class="prem" data-tip="Licencia premium" aria-label="Licencia premium"></i>' : '') + esc(p.nombre) + multiMark(p) + '</span>' +
       (p === crownReal ? '<span class="crown" data-tip="N.º 1 en Nivel real">👑</span>' : '') + (p === crownNow ? '<span class="crown" data-tip="N.º 1 en Nivel momentáneo">👑</span>' : '') +
       (p.yo ? '<span class="tag">tú</span>' : '') + (p.potencial && p.potencial.puntaje >= 80 && (p.potencial.confianza || 0) >= .75 ? '<span class="tag crack">crack</span>' : '') + '</td>'
   }
@@ -1196,7 +1201,7 @@ const PORTAL_JS = String.raw`(() => {
   }
   const talentHtml = p => {
     const t = p.talento
-    const head = '<h2 class="adn-title">ADN de talento de ' + esc(p.nombre) + infoT('Sus dos ejes de talento más altos\nInformativo: no suma a su Claude Score\nSolo viajan sus intensidades, nunca sus prompts') + '</h2>'
+    const head = '<h2 class="adn-title">ADN de talento de ' + esc(p.nombre) + infoT('Sus dos ejes de talento más altos\nInformativo: no suma a su AI Score\nSolo viajan sus intensidades, nunca sus prompts') + '</h2>'
     if (!t || !t.listo || !t.top || !t.top[0] || !ARCH[t.top[0]]) return '<section class="talent"><div class="adn"><div class="adn-head"><div>' + head + '<h3 class="adn-name" style="color:#84888E">En formación</h3></div></div><div class="adn-duo"><div><b>En formación</b><p>Su ADN aparece cuando tenga suficientes días de co-creación con Claude.</p></div></div></div></section>'
     const a = ARCH[t.top[0]], b = ARCH[t.top[1]] || null
     const name = t.par || (b ? a[1] + ' + ' + b[1] : a[1])
@@ -1284,7 +1289,7 @@ const PORTAL_JS = String.raw`(() => {
   const memberHtml = k => {
     const p = people[k], real = realOf(p)
     return '<section class="member" id="m-' + k + '"><a class="back" href="#ranking">← ' + esc(team.ranking || 'Ranking') + '</a>' +
-      '<h2>' + (p.licencia === 'premium' ? '<i class="prem" data-tip="Licencia premium" aria-label="Licencia premium"></i>' : '') + esc(p.nombre) + '</h2>' +
+      '<h2>' + (p.licencia === 'premium' ? '<i class="prem" data-tip="Licencia premium" aria-label="Licencia premium"></i>' : '') + esc(p.nombre) + multiMark(p) + '</h2>' +
       '<p class="sub msub">' + (real === null ? '' : '<span>Nivel real <b style="color:#E9D25B">' + real + '</b> <span class="lvs r">' + esc(levelLabel(real)) + '</span></span>') + '<span>Momento actual <b>' + p.puntaje + '</b> <span class="lvs">' + esc(levelLabel(p.puntaje)) + '</span></span><span>' + p.dias + ' días</span></p>' +
       (p.resumen ? '<p class="msum">' + esc(p.resumen) + '</p>' : '') +
       CAT_IDS.map(c => { const tips = climb(p, c); return '<div class="cat in"><div class="viz">' + memberWeb(p, c) + '</div><aside>' + (tips.length ? '<h3>Cómo subir</h3><ul>' + tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') + '</aside></div>' }).join('') +
@@ -1313,7 +1318,7 @@ const PORTAL_JS = String.raw`(() => {
   }
   if (team && (!people.length || dataLost)) {
     const b = document.getElementById('rank-table')
-    if (b) b.innerHTML = '<p class="empty">' + (dataLost ? 'No se pudieron leer los datos del ranking. Vuelve a abrir el portal desde Claude.' : 'El ranking aparece cuando tu cuenta ya envió su primer puntaje. Vuelve a abrir el portal en unos minutos.') + '</p>'
+    if (b) b.innerHTML = '<p class="empty">' + (team.estado === 'sin-llave' ? 'Falta la llave de la empresa en este equipo. Pídela a tu administrador.' : team.estado === 'no-coincide' ? 'La llave de este equipo no coincide con la de la empresa. Pide la vigente a tu administrador.' : dataLost ? 'No se pudieron leer los datos del ranking. Vuelve a abrir el portal desde Claude.' : 'El ranking aparece cuando tu cuenta ya envió su primer puntaje. Vuelve a abrir el portal en unos minutos.') + '</p>'
     const fb = document.getElementById('fbar'); if (fb) fb.hidden = true
   } else if (team) refresh()
   drawBuddies()
@@ -1520,6 +1525,7 @@ a.pp:hover .pp-n{color:var(--accent)}
 .g-list .gl-h{display:flex;align-items:center;gap:14px;margin:16px 0 10px;color:var(--ink2);font-size:14px}.gl-b{display:flex;flex-wrap:wrap;gap:8px}.g-list .chip b{font-weight:400;color:var(--ink3);margin-left:4px}
 .g-bin{cursor:pointer}.g-bin:hover{fill:rgba(109,146,214,.07)}
 .more-b .cue-ic{animation:bob 1.6s ease-in-out infinite}.more-b .cue-ic path:nth-child(2){animation:blink 1.6s ease-in-out infinite}.more-b.less svg{animation:none}
+.multi-w{display:inline-flex;margin-left:7px;vertical-align:middle;opacity:.85}.multi-w .multi{width:16px;height:16px}
 .prem{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--warm);opacity:.8;margin-right:7px;vertical-align:middle}
 .fx{display:inline-flex;align-items:center}.fx-host{display:contents}select.on{border-color:var(--accent)}
 .tw-p{cursor:pointer;transition:fill-opacity .3s,stroke-opacity .3s,stroke-width .3s;transform-origin:50% 49%;animation:grow 1.1s cubic-bezier(.16,1,.3,1) both;animation-delay:var(--d)}
@@ -1602,6 +1608,7 @@ ${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-
 <script type="application/json" id="cats">${catNames}</script>
 <script type="application/json" id="guide">${guideJson}</script>
 <script type="application/json" id="arch">${archJson}</script>
+<script type="application/json" id="multi">${json(variasCuentasIcon(16))}</script>
 <script type="application/json" id="mine">${mineJson}</script>
 <script type="application/json" id="filters">${json(filters)}</script>
 <script type="application/json" id="heads">${json(HEADLINES_THEM)}</script>
@@ -1710,7 +1717,7 @@ ${talent.named && talent.pair.fiction !== '' ? `<div><b>Referentes ${bubble('Un 
 <div><b>Rutina para tu talento ${bubble('Un micro-hábito con Claude\nLleva tu talento natural del 80 al 100 %')}</b><p>${esc(a.habit)}</p></div>
 <div><b>Roles 2027 donde brillarías ${bubble('Roles emergentes: Future of Jobs 2025 (WEF) y LinkedIn\nNo te encasillan en tu puesto actual')}</b><p>${roles.map(esc).join(' · ')}</p></div>
 </div>
-<p class="adn-foot">Informativo: no suma a tu Claude Score. Se calcula solo en tu computadora y no se envía. ${talent.cocreation} % de tus prompts leídos fueron co-creación.</p>`
+<p class="adn-foot">Informativo: no suma a tu AI Score. Se calcula solo en tu computadora y no se envía. ${talent.cocreation} % de tus prompts leídos fueron co-creación.</p>`
 }
 
 // Side by side, where the chart's title was: the superpower (genius zone) and the kryptonite (blind spot) of the lead archetype.

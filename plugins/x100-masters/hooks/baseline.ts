@@ -1,4 +1,4 @@
-// Seniority baselines of «Tu Claude Score» (hilo E, 2026-11-28). Pure data and pure functions, no engine calls.
+// Seniority baselines of «Tu AI Score» (hilo E, 2026-11-28). Pure data and pure functions, no engine calls.
 // E1: one seniority scale for everything (41 dimensions, talent DNA, business areas).
 // E2: per dimension, the metric value where each seniority starts, its source, and whether it separates levels.
 // E4: BASELINE, the Junior / Senior rings the portal draws on the Spiderweb Charts.

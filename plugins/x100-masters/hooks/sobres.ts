@@ -1,0 +1,158 @@
+// The envelopes of the AI Score (design: docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md, sections 3 and 5). Pure: no `$`, no
+// clock (the caller passes the day and the instant). Everything that leaves the machine is sealed here; what the server
+// sees in plain is the company, the person's hash, the tool, the day, the dates, the version, the schema and the key id.
+import type { AreasPayload, Category, Consumo, MastersProfile, TeamTalent } from '../types'
+import { abreCon, b64u, deB64u, parDeInstalacion, sella, sellaPara, semillaDe, seudonimo } from './cripto'
+import type { Llave } from './cripto'
+import { X100_PUBLIC } from './llaves'
+import type { DayText, TextLevel, Usage } from './score'
+
+export const ESQUEMA = 'x100-masters/5'
+export const HERRAMIENTA = 'claude-code'
+
+// The profile that 100x computed from all the accounts of one person (design section 6). Arrives sealed to the install.
+export type Combinado = { puntaje: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number; calculado?: string }
+
+// What the company's own computers read (key K): the ranking row.
+export type Cifrado = {
+  nombre: string
+  puntaje: number
+  nivel: string
+  categorias: Record<Category, number | null>
+  metricas: { id: string; nivel: number; potencial: number | null }[]
+  potencial: { puntaje: number; nivel: string; categorias: Record<Category, number | null>; confianza: number; crack: boolean } | null
+  dias: number
+  licencia: string | null
+  talento: TeamTalent
+  areas: AreasPayload | null
+  tendencia: MastersProfile['trend']
+  combinado?: { puntaje: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number }
+}
+// Only owners and admins of the company get this one back from the server.
+export type CifradoAdmin = { resumen: string; recomendaciones: { categoria: Category; texto: string }[]; consumo: Consumo; rol: string }
+// What 100x's copy carries: nothing that names the person or says what they wrote.
+export type Copia = { org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string }
+export type Aporte = { persona: string; uso: Usage; texto: Record<string, TextLevel>; dayText: DayText }
+
+export type Sobre = {
+  esquema: string
+  version: string
+  herramienta: string
+  dia: string
+  llave_id: string
+  enviado: string
+  cifrado: string
+  cifrado_admin?: string
+  copia_100x: string
+  aporte_100x?: string
+}
+
+// Who seals, for whom: the company key, the company (id and name), the person's hash, whether the person has a profile.
+// `para`: 100x's public key; only tests pass another one (the real private half is not in the repo).
+export type Contexto = { llave: Llave; empresaId: string; empresa: string; persona: string; perfil: boolean; version: string; para?: Uint8Array }
+
+// The envelope is bound to its row: a sealed field moved to another row, person, day or field does not open.
+export const aadDe = (empresaId: string, persona: string, herramienta: string, dia: string, campo: string) => `${empresaId}|${persona}|${herramienta}|${dia}|${campo}`
+export const aadCombinado = (empresaId: string, persona: string) => `${empresaId}|${persona}|combinado`
+
+export type Entrada = {
+  nombre: string
+  rol: string
+  licencia: string | null
+  built: MastersProfile
+  talento: TeamTalent
+  areas: AreasPayload | null
+  consumo: Consumo
+  combinado: Combinado | null
+  aporte: { uso: Usage; texto: Record<string, TextLevel>; dayText: DayText } | null
+}
+
+const rounded = (level: number | null) => (level === null ? null : Math.round(level))
+
+// Today's envelope, complete.
+export const armaSobre = (ctx: Contexto, dia: string, enviado: string, entrada: Entrada): Sobre => {
+  const { built } = entrada
+  const cifrado: Cifrado = {
+    nombre: entrada.nombre,
+    puntaje: built.score,
+    nivel: built.tier,
+    categorias: built.categories,
+    metricas: built.metrics.flatMap(metric => (metric.level === null ? [] : [{ id: metric.id, nivel: Math.round(metric.level), potencial: metric.potential ?? null }])),
+    potencial: built.potential === null ? null : { puntaje: built.potential.score, nivel: built.potential.tier, categorias: built.potential.categories, confianza: built.potential.confidence, crack: built.potential.crack },
+    dias: built.days,
+    licencia: entrada.licencia,
+    talento: entrada.talento,
+    areas: entrada.areas,
+    tendencia: built.trend,
+    ...(entrada.combinado === null ? {} : { combinado: { puntaje: entrada.combinado.puntaje, nivel: entrada.combinado.nivel, categorias: entrada.combinado.categorias, cuentas: entrada.combinado.cuentas } }),
+  }
+  const admin: CifradoAdmin = {
+    resumen: built.summary,
+    recomendaciones: built.recommendations.map(rec => ({ categoria: rec.category, texto: rec.text })),
+    consumo: entrada.consumo,
+    rol: entrada.rol,
+  }
+  const niveles: Record<string, number> = {}
+  for (const metric of built.metrics) {
+    const level = rounded(metric.level)
+    if (level !== null) niveles[metric.id] = level
+  }
+  const copia: Copia = { org: ctx.empresa, seudo: seudonimo(ctx.llave, ctx.persona), puntaje: built.score, nivel: built.tier, categorias: built.categories, niveles, dia }
+  const aad = (campo: string) => aadDe(ctx.empresaId, ctx.persona, HERRAMIENTA, dia, campo)
+  const sobre: Sobre = {
+    esquema: ESQUEMA,
+    version: ctx.version,
+    herramienta: HERRAMIENTA,
+    dia,
+    llave_id: ctx.llave.id,
+    enviado,
+    cifrado: sella(ctx.llave, aad('cifrado'), JSON.stringify(cifrado)),
+    cifrado_admin: sella(ctx.llave, aad('admin'), JSON.stringify(admin)),
+    copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aad('copia'), JSON.stringify(copia)),
+  }
+  if (ctx.perfil && entrada.aporte !== null) {
+    const aporte: Aporte = { persona: ctx.persona, uso: entrada.aporte.uso, texto: entrada.aporte.texto, dayText: entrada.aporte.dayText }
+    sobre.aporte_100x = sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aad('aporte'), JSON.stringify(aporte))
+  }
+
+  return sobre
+}
+
+// A past day, from the local score log (the 45-day resend of 0.7.0): the name and the score, nothing else.
+export const armaSobrePasado = (ctx: Contexto, dia: string, enviado: string, nombre: string, puntaje: number): Sobre => {
+  const aad = (campo: string) => aadDe(ctx.empresaId, ctx.persona, HERRAMIENTA, dia, campo)
+
+  return {
+    esquema: ESQUEMA,
+    version: ctx.version,
+    herramienta: HERRAMIENTA,
+    dia,
+    llave_id: ctx.llave.id,
+    enviado,
+    cifrado: sella(ctx.llave, aad('cifrado'), JSON.stringify({ nombre, puntaje })),
+    copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aad('copia'), JSON.stringify({ org: ctx.empresa, seudo: seudonimo(ctx.llave, ctx.persona), puntaje, dia })),
+  }
+}
+
+// The install's key pair, as the server stores the public half.
+export const clavePublica = (llave: Llave, persona: string) => b64u(parDeInstalacion(llave, persona).publica)
+
+const numberOr = (value: unknown, fallback: number | null) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback)
+
+// Opens the combined profile 100x sealed to this install; null when it is not for this install or is malformed.
+export const abreCombinado = (llave: Llave, empresaId: string, persona: string, sobre: string | null | undefined): Combinado | null => {
+  if (typeof sobre !== 'string' || sobre === '') return null
+  const text = abreCon(parDeInstalacion(llave, persona).privada, aadCombinado(empresaId, persona), sobre)
+  if (text === null) return null
+  try {
+    const found = JSON.parse(text) as Partial<Combinado> & { cuentas?: unknown }
+    const puntaje = numberOr(found.puntaje, null)
+    if (puntaje === null) return null
+    const categorias = Object.fromEntries((['herramienta', 'estructura', 'sistema', 'valor'] as const).map(category => [category, numberOr(found.categorias?.[category], null)])) as Record<Category, number | null>
+    const cuentas = Array.isArray(found.cuentas) ? found.cuentas.length : (numberOr(found.cuentas, 2) ?? 2)
+
+    return { puntaje, nivel: typeof found.nivel === 'string' ? found.nivel : '', categorias, cuentas, ...(typeof found.calculado === 'string' ? { calculado: found.calculado } : {}) }
+  } catch {
+    return null
+  }
+}

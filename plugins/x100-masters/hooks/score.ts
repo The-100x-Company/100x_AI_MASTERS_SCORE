@@ -110,6 +110,16 @@ export const codeValues = (usage: Usage): Record<string, number> => {
   }
 }
 
+// 0.7.0: phone and cloud use is only seen when it passes through this computer (Remote Control prompts, cloud launches
+// made here). A person with none in the window is not at zero: the metric is «sin medir» (null) and stays out of the
+// average of its category. The day field each one counts in:
+export const UNMEASURED_FIELD: Record<string, 'mobile' | 'cloud'> = { movil: 'mobile', nube: 'cloud' }
+// True when the metric cannot be measured over this usage: it is a phone/cloud metric and no day in it has a count.
+export const isUnmeasured = (id: string, usage: Usage): boolean => {
+  const field = UNMEASURED_FIELD[id]
+  return field !== undefined && !Object.values(usage).some(day => (day[field] ?? 0) > 0)
+}
+
 export const totals = (usage: Usage) => {
   const days = Object.values(usage).filter(day => day.prompts > 0)
 
@@ -174,7 +184,8 @@ const dailyLevels = (usage: Usage, dayText: DayText, days: string[]) =>
   days.map(key => {
     const values = codeValues(upTo(usage, key))
     const levels: Record<string, number | undefined> = {}
-    for (const metric of CODE_METRICS) levels[metric.id] = codeLevel(metric, values)
+    const window = upTo(usage, key)
+    for (const metric of CODE_METRICS) levels[metric.id] = isUnmeasured(metric.id, window) ? undefined : codeLevel(metric, values)
     for (const metric of TEXT_METRICS) levels[metric.id] = readingOf(dayText[key]?.[metric.id])
     return levels
   })
@@ -355,6 +366,11 @@ export const potentialLevels = (
 
   for (const metric of ALL_METRICS) {
     const shown = current[metric.id] ?? null
+    if (isUnmeasured(metric.id, kept)) {
+      levels[metric.id] = null
+      evidence[metric.id] = 0
+      continue
+    }
     if (PERIOD_METRICS.has(metric.id)) {
       const cuts = CODE_METRICS.find(item => item.id === metric.id)?.cuts ?? []
       const whole = Object.keys(kept).length === 0 ? null : levelOf(period[metric.id] ?? 0, cuts)

@@ -1,0 +1,177 @@
+import { expect, test } from 'claude-code/testing'
+import { abre, abreCon, b64u, parDeInstalacion, parseLlave, publicaDe, seudonimo, sellaPara } from './cripto'
+import type { Llave } from './cripto'
+import { llavesDe } from './llaves'
+import { aadCombinado, aadDe, abreCombinado, armaSobre, armaSobrePasado, clavePublica } from './sobres'
+import type { Contexto, Entrada } from './sobres'
+import { isCloudLaunch } from './backfill'
+import { ALL_METRICS, CATEGORIES } from './rubric'
+import { buildProfile, emptyDay, isUnmeasured, toPercent } from './score'
+import type { Usage } from './score'
+
+// Keys made for the test: the company key, 100x's pair and a spare. No real key is in the repo.
+const K: Llave = parseLlave(`k1.${b64u(new Uint8Array(32).fill(41))}`)!
+const X100_PRIVATE = new Uint8Array(32).fill(77)
+const EMPRESA = '00000000-0000-4000-8000-0000000000aa'
+const PERSONA = 'a'.repeat(64)
+const NOMBRE = 'Ximena Quispe'
+const DIA = '2026-11-29'
+
+const ctx = (perfil: boolean): Contexto => ({ llave: K, empresaId: EMPRESA, empresa: 'Acme SA', persona: PERSONA, perfil, version: '0.7.0', para: publicaDe(X100_PRIVATE) })
+
+const now = Date.parse('2026-11-29T18:00:00Z')
+const usage = (): Usage => {
+  const out: Usage = {}
+  for (let d = 0; d < 12; d++) {
+    const key = new Date(now - d * 86_400_000 - 6 * 3_600_000).toISOString().slice(0, 10)
+    out[key] = { ...emptyDay(now), prompts: 20, sessions: 2, tokens: 90_000, first: now - 3_600_000 * 5, last: now, tools: { Read: 4, Skill: 1 } }
+  }
+
+  return out
+}
+const built = () => buildProfile('x@y.com', usage(), {}, {}, [{ category: 'valor', text: 'RECOMENDACION-SECRETA', evaluator: 'sonnet', model: 'sonnet', at: '' }], 'RESUMEN-SECRETO', now)
+
+const entrada = (aporte: Entrada['aporte'] = null, combinado: Entrada['combinado'] = null): Entrada => ({
+  nombre: NOMBRE,
+  rol: 'admin',
+  licencia: 'premium',
+  built: built(),
+  talento: { listo: false, par: null, top: ['builder', 'data'], puntajes: {} },
+  areas: null,
+  consumo: { entrada: 123456, salida: 654321, cache_leida: 0, cache_escrita: 0, llamadas: 9, dias: 3 },
+  combinado,
+  aporte,
+})
+
+test('today\'s envelope: every field opens only with its own AAD, and the server sees no name and no score', () => {
+  const sobre = armaSobre(ctx(false), DIA, '2026-11-29T18:00:00Z', entrada())
+  expect(sobre).toMatchObject({ esquema: 'x100-masters/5', herramienta: 'claude-code', dia: DIA, llave_id: 'k1', version: '0.7.0' })
+  expect(sobre.cifrado).toMatch(/^s1\.k1\./)
+  expect(sobre.cifrado_admin).toMatch(/^s1\.k1\./)
+  expect(sobre.copia_100x).toMatch(/^p1\./)
+  expect(sobre.aporte_100x).toBeUndefined()
+  const plain = JSON.stringify(sobre)
+  for (const secret of [NOMBRE, 'Ximena', 'RESUMEN-SECRETO', 'RECOMENDACION-SECRETA', 'puntaje', 'nombre', 'consumo', '654321']) expect(plain.includes(secret)).toBe(false)
+  const aad = (campo: string) => aadDe(EMPRESA, PERSONA, 'claude-code', DIA, campo)
+  const row = JSON.parse(abre([K], aad('cifrado'), sobre.cifrado) ?? 'null')
+  expect(row).toMatchObject({ nombre: NOMBRE, puntaje: built().score, dias: built().days, licencia: 'premium' })
+  expect(row.resumen).toBeUndefined()
+  expect(row.recomendaciones).toBeUndefined()
+  expect(row.consumo).toBeUndefined()
+  const admin = JSON.parse(abre([K], aad('admin'), sobre.cifrado_admin ?? '') ?? 'null')
+  expect(admin).toMatchObject({ resumen: 'RESUMEN-SECRETO', recomendaciones: [{ categoria: 'valor', texto: 'RECOMENDACION-SECRETA' }], rol: 'admin' })
+  expect(admin.consumo.salida).toBe(654321)
+  // Bound to the field: the admin envelope does not open as the ranking row and the reverse.
+  expect(abre([K], aad('cifrado'), sobre.cifrado_admin ?? '')).toBeNull()
+  expect(abre([K], aad('admin'), sobre.cifrado)).toBeNull()
+})
+
+test('100x\'s copy opens with 100x\'s private key and carries no name, summary, advice or spend', () => {
+  const sobre = armaSobre(ctx(false), DIA, '2026-11-29T18:00:00Z', entrada())
+  const aad = aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'copia')
+  const text = abreCon(X100_PRIVATE, aad, sobre.copia_100x) ?? ''
+  const copia = JSON.parse(text)
+  expect(Object.keys(copia).sort()).toEqual(['categorias', 'dia', 'niveles', 'nivel', 'org', 'puntaje', 'seudo'].sort())
+  expect(copia).toMatchObject({ org: 'Acme SA', seudo: seudonimo(K, PERSONA), puntaje: built().score, dia: DIA })
+  expect(copia.seudo).toMatch(/^[0-9a-f]{32}$/)
+  for (const secret of [NOMBRE, 'Ximena', 'RESUMEN-SECRETO', 'RECOMENDACION-SECRETA', 'resumen', 'recomendaciones', 'cache_leida', 'llamadas', 'nombre', PERSONA, '654321']) expect(text.includes(secret)).toBe(false)
+  // Levels per metric are whole numbers and only for the metrics that were measured.
+  expect(Object.values(copia.niveles as Record<string, number>).every(level => Number.isInteger(level))).toBe(true)
+  expect('movil' in copia.niveles).toBe(false)
+  // Only 100x opens it: not the company key's own side, nor another AAD.
+  expect(abreCon(new Uint8Array(32).fill(78), aad, sobre.copia_100x)).toBeNull()
+  expect(abreCon(X100_PRIVATE, aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'aporte'), sobre.copia_100x)).toBeNull()
+})
+
+test('the contribution envelope exists only for a person with a profile, and 100x opens it', () => {
+  const aporte = { uso: usage(), texto: { criterios: { level: 3, evaluator: 'haiku' as const, model: 'haiku', at: '' } }, dayText: {} }
+  expect(armaSobre(ctx(false), DIA, '', entrada(aporte)).aporte_100x).toBeUndefined()
+  expect(armaSobre(ctx(true), DIA, '', entrada(null)).aporte_100x).toBeUndefined()
+  const sobre = armaSobre(ctx(true), DIA, '', entrada(aporte))
+  const opened = JSON.parse(abreCon(X100_PRIVATE, aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'aporte'), sobre.aporte_100x ?? '') ?? 'null')
+  expect(opened.persona).toBe(PERSONA)
+  expect(Object.keys(opened.uso).length).toBe(12)
+  expect(opened.texto.criterios.level).toBe(3)
+})
+
+test('the same input seals to the same envelope; a different input never reuses a nonce', () => {
+  const one = armaSobre(ctx(false), DIA, 'x', entrada())
+  expect(armaSobre(ctx(false), DIA, 'x', entrada())).toEqual(one)
+  const other = armaSobre(ctx(false), DIA, 'x', { ...entrada(), nombre: 'Otra Persona' })
+  expect(other.cifrado.split('.')[2]).not.toBe(one.cifrado.split('.')[2])
+})
+
+test('a past day carries the name and the score, and the copy the score, nothing else', () => {
+  const sobre = armaSobrePasado(ctx(false), '2026-11-20', 'x', NOMBRE, 55)
+  expect(sobre.cifrado_admin).toBeUndefined()
+  expect(sobre.aporte_100x).toBeUndefined()
+  expect(JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', '2026-11-20', 'cifrado'), sobre.cifrado) ?? 'null')).toEqual({ nombre: NOMBRE, puntaje: 55 })
+  expect(JSON.parse(abreCon(X100_PRIVATE, aadDe(EMPRESA, PERSONA, 'claude-code', '2026-11-20', 'copia'), sobre.copia_100x) ?? 'null')).toEqual({ org: 'Acme SA', seudo: seudonimo(K, PERSONA), puntaje: 55, dia: '2026-11-20' })
+})
+
+test('the combined profile sealed by 100x to the install opens there and nowhere else, and rides in the next envelope', () => {
+  const pair = parDeInstalacion(K, PERSONA)
+  expect(clavePublica(K, PERSONA)).toBe(b64u(pair.publica))
+  const claro = { puntaje: 88, nivel: 'Transformador', categorias: { herramienta: 90, estructura: 80, sistema: null, valor: 70 }, cuentas: 2, calculado: '2026-11-29T00:00:00Z' }
+  const sobre = sellaPara(pair.publica, X100_PRIVATE, aadCombinado(EMPRESA, PERSONA), JSON.stringify(claro))
+  expect(abreCombinado(K, EMPRESA, PERSONA, sobre)).toEqual(claro)
+  expect(abreCombinado(K, EMPRESA, 'b'.repeat(64), sobre)).toBeNull()
+  expect(abreCombinado(parseLlave(`k1.${b64u(new Uint8Array(32).fill(42))}`)!, EMPRESA, PERSONA, sobre)).toBeNull()
+  expect(abreCombinado(K, EMPRESA, PERSONA, null)).toBeNull()
+  const combinado = abreCombinado(K, EMPRESA, PERSONA, sobre)!
+  const envelope = armaSobre(ctx(false), DIA, '', entrada(null, combinado))
+  const row = JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'cifrado'), envelope.cifrado) ?? 'null')
+  expect(row.combinado).toEqual({ puntaje: 88, nivel: 'Transformador', categorias: claro.categorias, cuentas: 2 })
+})
+
+test('the keys are read from remote-settings first and from settings.json when a variable is missing', () => {
+  const k1 = `k1.${b64u(new Uint8Array(32).fill(1))}`
+  const k2 = `k2.${b64u(new Uint8Array(32).fill(2))}`
+  const priv = b64u(X100_PRIVATE)
+  const both = llavesDe(JSON.stringify({ env: { X100_SCORE_KEY: k1, X100_SCORE_KEY_PREV: k2 } }), JSON.stringify({ env: { X100_SCORE_KEY: k2, X100_SCORE_PRIVATE: priv } }))
+  expect(both.actual?.id).toBe('k1')
+  expect(both.anterior?.id).toBe('k2')
+  expect(both.privada100x).toEqual(X100_PRIVATE)
+  const local = llavesDe('', JSON.stringify({ env: { X100_SCORE_KEY: k2 } }))
+  expect(local).toEqual({ actual: parseLlave(k2), anterior: null, privada100x: null })
+  for (const bad of ['', '{', 'null', JSON.stringify({ env: { X100_SCORE_KEY: 'k1.corta', X100_SCORE_PRIVATE: 'xx' } }), JSON.stringify({ env: [] })])
+    expect(llavesDe(bad, bad)).toEqual({ actual: null, anterior: null, privada100x: null })
+})
+
+// ---- Phone and cloud (design section 7)
+
+test('RemoteTrigger counts as a cloud launch only when it launches something', () => {
+  expect(isCloudLaunch('RemoteTrigger', { action: 'list' })).toBe(false)
+  expect(isCloudLaunch('RemoteTrigger', { action: 'get', trigger_id: 't' })).toBe(false)
+  expect(isCloudLaunch('RemoteTrigger', { action: 'create' })).toBe(true)
+  expect(isCloudLaunch('RemoteTrigger', { action: 'run', trigger_id: 't' })).toBe(true)
+  expect(isCloudLaunch('RemoteTrigger', {})).toBe(true)
+  expect(isCloudLaunch('mcp__ccd_session__move_to_cloud', {})).toBe(true)
+  expect(isCloudLaunch('Read', {})).toBe(false)
+})
+
+test('a phone or cloud metric with no measurable day is «sin medir»: null, out of its category average', () => {
+  const none = usage()
+  expect(isUnmeasured('movil', none)).toBe(true)
+  expect(isUnmeasured('nube', none)).toBe(true)
+  expect(isUnmeasured('adopcion', none)).toBe(false)
+  const profile = buildProfile('x@y.com', none, {}, {}, [], '', now)
+  const level = (id: string) => profile.metrics.find(metric => metric.id === id)
+  expect(level('movil')?.level).toBeNull()
+  expect(level('nube')?.level).toBeNull()
+  expect(level('movil')?.potential).toBeNull()
+  expect(level('adopcion')?.level).not.toBeNull()
+  // The category is the mean of the metrics that do have a level: the empty ones do not pull it down.
+  const tool = profile.metrics.filter(metric => metric.category === 'herramienta' && metric.level !== null).map(metric => metric.level as number)
+  expect(tool.length).toBe(ALL_METRICS.filter(metric => metric.category === 'herramienta').length - 2)
+  expect(profile.categories.herramienta).toBe(toPercent(tool))
+  expect(profile.trend.herramienta.every(value => value !== null)).toBe(true)
+  // The same days with a phone prompt on one of them: the metric is measured, at a real level.
+  const keys = Object.keys(none).sort()
+  const used: Usage = { ...none, [keys[3] as string]: { ...(none[keys[3] as string] as Usage[string]), mobile: 4, cloud: 1 } }
+  expect(isUnmeasured('movil', used)).toBe(false)
+  const measured = buildProfile('x@y.com', used, {}, {}, [], '', now)
+  expect(typeof measured.metrics.find(metric => metric.id === 'movil')?.level).toBe('number')
+  expect(typeof measured.metrics.find(metric => metric.id === 'nube')?.level).toBe('number')
+  expect(CATEGORIES.length).toBe(4)
+})

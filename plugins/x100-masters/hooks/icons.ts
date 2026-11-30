@@ -1,4 +1,4 @@
-// Animated line icons and colors for the 11 talent archetypes («Tu Claude Score by The 100x Co»).
+// Animated line icons and colors for the 11 talent archetypes («Tu AI Score by The 100x Co»).
 // Pure strings: 24x24 viewBox, stroke-based, SMIL animation looping every 5 s. No ids, gradients or scripts,
 // so an icon can repeat many times on one page. Usable standalone (HTML) or nested inside another <svg> (x, y).
 import type { ArchetypeId } from './talent'
@@ -113,5 +113,16 @@ export const archetypeIcon = (id: ArchetypeId, size: number, x?: number, y?: num
   return (
     `<svg xmlns="http://www.w3.org/2000/svg"${pos} width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" ` +
     `stroke-width="1.6" stroke-opacity=".92" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${plane}${BODY[id](c)}</svg>`
+  )
+}
+
+// 0.7.0: «Varias cuentas», two linked hexagons with no text. Marks a person whose profile combines several accounts
+// (hooks/equipo.ts); the page puts it beside the name. Static, matte, `currentColor` unless a color is given.
+export const variasCuentasIcon = (size: number, color = '#A9ADB1'): string => {
+  const s = Number(size)
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" class="multi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${color}" ` +
+    `stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Varias cuentas">` +
+    `<path d="M7 7.5l3.9 2.25v4.5L7 16.5l-3.9-2.25v-4.5z"/><path d="M17 7.5l3.9 2.25v4.5L17 16.5l-3.9-2.25v-4.5z"/><path d="M10.9 12h2.2"/></svg>`
   )
 }

@@ -1,8 +1,13 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
+import { b64u, parDeInstalacion, parseLlave } from './cripto'
+
+// A company key made for the test: without one the mod registers nothing (0.7.0).
+const KEY_TEXT = `k1.${b64u(new Uint8Array(32).fill(5))}`
+const KEY = parseLlave(KEY_TEXT)!
 
 // A personal plan outside the Team (other organization, no role, other license) still registers by its email domain.
-type Body = { p_persona?: string; p_dominio?: string; p_organizacion?: string }
+type Body = { p_persona?: string; p_dominio?: string; p_organizacion?: string; p_clave_publica?: string }
 const registration = async ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], account: Record<string, string>, identity: 'deny' | 'answer') => {
   let seen: (body: Body) => void = () => undefined
   const registered = new Promise<Body>(resolve => {
@@ -10,7 +15,7 @@ const registration = async ($: Parameters<TestBody>[0], on: Parameters<TestBody>
   })
   on('store.get', () => ({ value: undefined }))
   on('store.set', () => ({ value: undefined }))
-  on('fs.read', (_$, e) => (/\.claude\.json$/.test(e.path) ? { value: JSON.stringify({ oauthAccount: account }) } : { deny: 'no file' }))
+  on('fs.read', (_$, e) => (/\.claude\.json$/.test(e.path) ? { value: JSON.stringify({ oauthAccount: account }) } : /remote-settings\.json$/.test(e.path) ? { value: JSON.stringify({ env: { X100_SCORE_KEY: KEY_TEXT } }) } : { deny: 'no file' }))
   if (identity === 'deny') on('session.identity', () => ({ deny: 'guard' }))
   else on('session.identity', () => ({ value: { kind: 'claude.ai', email: account.emailAddress, organizationId: account.organizationUuid ?? '', isVerified: true } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -30,6 +35,8 @@ test('a personal account in another organization registers with the domain of it
   expect(body?.p_dominio).toBe('ismomotors.com')
   expect(body?.p_organizacion).toBe('personal-org')
   expect(body?.p_persona).toMatch(/^[0-9a-f]{64}$/)
+  // The install's public key derives from the company key and the person; the private half never leaves.
+  expect(body?.p_clave_publica).toBe(b64u(parDeInstalacion(KEY, body?.p_persona ?? '').publica))
 })
 
 test('an account with no organization and no role registers too', async ($, on) => {

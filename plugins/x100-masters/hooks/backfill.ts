@@ -13,9 +13,9 @@ export type Sample = { at: number; text: string }
 // An artifact published or pinned as an app.
 export const isArtifactPublish = (name: string, input: Record<string, unknown>) =>
   name === 'Artifact' && (input.action === undefined || input.action === 'publish' || input.action === 'pin') && (input.asset !== true)
-// Work sent to run in the cloud: cloud sessions, routines and remote triggers.
+// Work sent to run in the cloud: cloud sessions, routines and remote triggers (listing or reading a trigger launches nothing).
 export const isCloudLaunch = (name: string, input: Record<string, unknown>) =>
-  name === 'RemoteTrigger' ||
+  (name === 'RemoteTrigger' && input.action !== 'list' && input.action !== 'get') ||
   name === 'mcp__ccd_session__move_to_cloud' ||
   (name === 'mcp__ccd_session__start_session' && input.target === 'cloud') ||
   (name === 'Skill' && input.skill === 'schedule')

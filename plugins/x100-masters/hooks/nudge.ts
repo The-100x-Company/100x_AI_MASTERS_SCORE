@@ -1,4 +1,4 @@
-// The nudge beside «Tu Claude Score» in the band: a celebration when something went up, otherwise one thing to try.
+// The nudge beside «Tu AI Score» in the band: a celebration when something went up, otherwise one thing to try.
 // Celebrations are counted here; the «intenta esto» tips come from Sonnet once a day (yesterday's use) and, until
 // then, from fixed rules that push hardest on done criteria, verification, artifacts, schedules and automations.
 import type { MastersProfile, Team } from '../types'
@@ -65,7 +65,7 @@ export const celebrations = (profile: MastersProfile, usage: Usage, log: ScoreLo
   const before = Object.keys(log).filter(key => key < today).sort().pop()
   const prev = before === undefined ? undefined : log[before]
   const real = profile.potential?.score ?? profile.score
-  if (prev !== undefined && real > prev.real) out.push({ icon: '🎉', text: `Subiste ${real - prev.real} puntos en tu Claude Score` })
+  if (prev !== undefined && real > prev.real) out.push({ icon: '🎉', text: `Subiste ${real - prev.real} puntos en tu AI Score` })
   else if (prev !== undefined && profile.score > prev.actual) out.push({ icon: '📈', text: `Tu momento actual subió ${profile.score - prev.actual} puntos` })
   const rank = rankOf(team)
   if (rank !== null && lastRank !== null && rank < lastRank) out.push({ icon: '🏆', text: `Subiste al lugar ${rank} del ${team?.ranking ?? 'ranking'}` })
