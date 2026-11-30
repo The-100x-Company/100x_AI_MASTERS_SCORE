@@ -11,7 +11,7 @@ import { ARCHETYPES } from './talent'
 import { ARCHETYPE_COLOR, archetypeIcon, candadoIcon, variasCuentasIcon } from './icons'
 import type { TalentProfile } from './talent-score'
 // areas: business-area bars and the team's consolidated view (hooks/areas-view.ts); the filter registers from register.tsx.
-import { CSS_100X, JS_100X, TAB_100X, filasOrg, metaGlobal } from './global-portal'
+import { HASH_JS, RANKING_100X, TAB_100X, equiposGlobal } from './global-portal'
 import type { Global } from './global'
 import { areasAssets, areasPortalFilter, areasSection, areasTeamSection, clip, tipList } from './areas-view'
 import type { AreasPayload } from './areas'
@@ -577,15 +577,35 @@ const PORTAL_JS = String.raw`(() => {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip() })
 
   // Data. The page carries the team's frame; the people arrive in the data files loaded before this script.
-  const team = J('team'), NAMES = J('names') || {}, CATS = J('cats') || {}, GUIDE = J('guide') || {}, ARCH = J('arch') || {}, MINE = J('mine') || {}
+  let team = J('team')
+  const NAMES = J('names') || {}, CATS = J('cats') || {}, GUIDE = J('guide') || {}, ARCH = J('arch') || {}, MINE = J('mine') || {}
   const FILTERS = J('filters') || []
   const CAT_IDS = ['herramienta', 'estructura', 'sistema', 'valor']
   const CAT_SHORT = { herramienta: 'Herramienta', estructura: 'Estructura', sistema: 'Sistema', valor: 'Valor' }
   const SEGC = { top: '#94B27E', mid: '#8E9DD6', low: '#D67D5E', none: '#4B4F55' }
   const SEGN = { top: 'Top', mid: 'Mid', low: 'Low', none: 'Sin dato' }
   const DIMS = Object.keys(NAMES).sort((a, b) => CAT_IDS.indexOf(NAMES[a][1]) - CAT_IDS.indexOf(NAMES[b][1]))
-  const people = team ? (window.__x100e || []) : []
-  const dataLost = !!team && (!!window.__x100x || people.length < (team.n || 0))
+  let people = team ? (window.__x100e || []) : []
+  let dataLost = false
+  // 0.7.1: the pane draws one dataset at a time. «rank» = the company; «x» = every client organization as a row
+  // (the «100x» tab); «x:<id>» = one organization's ranking. Same pane, same code: only team and people change.
+  const T0 = team, P0 = people
+  const [X3, XG] = __X100_DATA__
+  const X_TAB = '100x', XO = Object.create(null), XR = []
+  XG.forEach(e => { const o = XO[e.o] = XO[e.o] || { f: null, people: [] }; if (e.f) { o.f = e.f; XR.push(e.r) } else if (e.p) o.people.push(e.p) })
+  ${HASH_JS}
+  let cur = 'rank'
+  // Built from the anonymous copies: what they do not carry is not drawn.
+  const anon = () => !!team && !!team.anonimo
+  const orgRows = () => !!team && !!team.organizaciones
+  const unit = n => orgRows() ? (n === 1 ? 'organización' : 'organizaciones') : (n === 1 ? 'persona' : 'personas')
+  // Where a row leads: a person's sheet or, among organizations, that organization's ranking. And the way back.
+  const memberHref = k => {
+    if (cur === 'rank') return '#ranking/m-' + k
+    const p = people[k], st = parseHash(location.hash)
+    return cur === 'x' ? serHash({ tab: X_TAB, org: p.org, persona: null, orden: null, dir: '' }) : serHash({ tab: X_TAB, org: cur.slice(2), persona: p.nn, orden: st.orden, dir: st.dir })
+  }
+  const backHref = () => { if (cur === 'rank') return '#ranking'; const st = parseHash(location.hash); return serHash({ tab: X_TAB, org: cur.slice(2), persona: null, orden: st.orden, dir: st.dir }) }
   // 0.7.0: a person with a combined profile (several accounts) is ranked by it; the icon marks it.
   const realOf = p => (p.combinado && typeof p.combinado.puntaje === 'number') ? p.combinado.puntaje : (p.potencial && typeof p.potencial.puntaje === 'number') ? p.potencial.puntaje : null
   const MULTI = J('multi') || ''
@@ -597,6 +617,7 @@ const PORTAL_JS = String.raw`(() => {
   const levelLabel = v => typeof v !== 'number' || !isFinite(v) ? '–' : 'Nivel ' + levelNo(v) + ' · ' + (LEVELS[levelNo(v) - 1] || '')
   // 0.6.1: everyone opens everyone's full sheet (summary and advice stay admin-only: the server filters them).
   const hasMember = k => !!team && k >= 0 && k < people.length
+  const LOCK = J('lock') || ''
 
   // The filter registry (hierarchies: a parent matches when the person has it or any of its children).
   const optBy = {}
@@ -646,7 +667,7 @@ const PORTAL_JS = String.raw`(() => {
   }
   // The crowns: #1 in real level and #1 in momentary level, over the whole team.
   const bestOf = get => { let b = null, bv = -Infinity; people.forEach(p => { const v = get(p); if (typeof v === 'number' && v > bv) { bv = v; b = p } }); return b }
-  const crownReal = bestOf(realOf), crownNow = bestOf(p => p.puntaje)
+  let crownReal = null, crownNow = null
 
   // Bubbles.
   const info = html => '<i class="info" tabindex="0">i<em>' + html + '</em></i>'
@@ -672,7 +693,7 @@ const PORTAL_JS = String.raw`(() => {
   }
 
   // Columns: # and Persona fixed; Nivel real, Nivel momentáneo and ADN first.
-  const hasCons = people.some(p => p.consumo)
+  let hasCons = false
   const tok = p => p.consumo ? (p.consumo.entrada || 0) + (p.consumo.salida || 0) : null
   const nf = new Intl.NumberFormat('es-MX')
   const fmtTok = n => n === null ? '–' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n)
@@ -680,9 +701,16 @@ const PORTAL_JS = String.raw`(() => {
   const leadArch = p => { const t = p.talento; return t && t.listo && t.top && t.top[0] ? t.top[0] : null }
   const barCell = (v, cls) => '<td><span class="bar ' + cls + '"><i data-w="' + (v == null ? 0 : v) + '"></i></span><span class="n">' + (v == null ? '–' : v) + '</span>' + (v == null ? '' : '<span class="lvn ' + cls + '">' + esc(levelLabel(v)) + '</span>') + '</td>'
   const numCell = v => '<td class="n">' + (v == null ? '–' : num1(v)) + '</td>'
-  const cols = [
+  let cols = [], colBy = {}, order = []
+  const vis = new Set()
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
+  const filled = get => people.some(p => { const v = get(p); return v !== null && v !== undefined && v !== '' })
+  const FX = () => anon() ? FILTERS.filter(F => people.some(p => p.fx && p.fx[F.id])) : FILTERS
+  const buildCols = () => {
+  hasCons = people.some(p => p.consumo)
+  cols = [
     { key: 'pos', label: '#', num: true, fixed: true, get: p => rankOf.get(p) },
-    { key: 'nombre', label: 'Persona', fixed: true, get: p => p.nombre || '' },
+    { key: 'nombre', label: orgRows() ? 'Organización' : 'Persona', fixed: true, get: p => p.nombre || '' },
     { key: 'real', label: 'Nivel real', num: true, def: true, group: 'Base', info: 'Su nivel más alto, repetido 4 veces en 45 días\n2 de esas veces en 10 días seguidos\nSe queda 120 días', get: p => realOf(p), cell: p => barCell(realOf(p), 'real') },
     { key: 'now', label: 'Nivel momentáneo', num: true, def: true, group: 'Base', info: 'Promedio de sus últimos 10 días de trabajo\nSube y baja con lo que hace cada día', get: p => p.puntaje, cell: p => barCell(p.puntaje, 'now') },
     { key: 'adn', label: 'ADN', def: true, group: 'Base', info: 'Su arquetipo principal y el par que forma con el segundo\nAparece cuando su radiografía está lista', get: p => adnText(p),
@@ -690,17 +718,21 @@ const PORTAL_JS = String.raw`(() => {
   ]
   CAT_IDS.forEach(c => cols.push({ key: 'cat:' + c, label: CAT_SHORT[c], num: true, def: true, group: 'Categorías', infoHtml: catInfo(c), get: p => catVal(p, c), cell: p => numCell(catVal(p, c)) }))
   cols.push({ key: 'dias', label: 'Días', num: true, def: true, group: 'Base', info: 'Días de trabajo detrás de su nivel momentáneo\nMás días: dato más firme', get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
+  if (orgRows()) cols.push({ key: 'activos', label: 'Personas', num: true, def: true, group: 'Base', info: 'Personas con puntaje en los últimos 30 días' + NL + 'Los valores de la fila son la media de ellas', get: p => p.activos, cell: p => '<td class="n">' + nf.format(p.activos) + '</td>' })
   if (hasCons) cols.push({ key: 'consumo', label: 'Consumo', num: true, group: 'Base', info: 'Tokens que el mod gastó al evaluarla, últimos 30 días\nEntrada + salida, para vigilar costo\nSolo lo ven owners y admins', get: p => tok(p),
     cell: p => { const c = p.consumo; return c ? '<td class="n" data-tip="' + esc('Entrada ' + nf.format(c.entrada || 0) + NL + 'Salida ' + nf.format(c.salida || 0) + NL + 'Caché leída ' + nf.format(c.cache_leida || 0) + NL + 'Caché escrita ' + nf.format(c.cache_escrita || 0) + NL + 'Llamadas ' + nf.format(c.llamadas || 0) + NL + 'Últimos ' + (c.dias || 30) + ' días') + '">' + fmtTok(tok(p)) + '</td>' : '<td class="n">–</td>' } })
   DIMS.forEach(id => cols.push({ key: 'dim:' + id, label: NAMES[id][0], num: true, group: 'Dimensiones · ' + (CATS[NAMES[id][1]] || [NAMES[id][1]])[0], infoHtml: guideInfo(id), get: p => metricVal(p, id), cell: p => numCell(metricVal(p, id)) }))
   // Every top-level option of a measurable filter is also a hidden column (Áreas de negocio, arquetipos).
-  FILTERS.filter(F => F.measure).forEach(F => F.options.forEach(o => {
+  FX().filter(F => F.measure).forEach(F => F.options.forEach(o => {
     const key = 'fx:' + F.id + ':' + o.id
     cols.push({ key, label: o.label.split(' · ')[0], num: true, group: F.label + (F.unit ? ' · ' + F.unit : ''), info: F.label + ' › ' + o.label + NL + (F.unit || 'Intensidad') + ' de 0 a 100', get: p => fxMeasureOf(p, F.id, o), cell: p => numCell(fxMeasureOf(p, F.id, o)) })
   }))
-  const colBy = Object.fromEntries(cols.map(c => [c.key, c]))
-  let order = cols.map(c => c.key)
-  const vis = new Set(cols.filter(c => c.def).map(c => c.key))
+  // An anonymous dataset has no real level, days, DNA nor areas: a column nobody fills is not a column.
+  if (anon()) cols = cols.filter(c => c.fixed || filled(c.get))
+  colBy = Object.fromEntries(cols.map(c => [c.key, c]))
+  order = cols.map(c => c.key)
+  vis.clear(); cols.filter(c => c.def).forEach(c => vis.add(c.key))
+  }
   const effKeys = () => order.filter(k => colBy[k].fixed || vis.has(k) || k === measure)
 
   // The header filters (per column) also narrow the team's web and the bell: one scope for the three.
@@ -730,7 +762,7 @@ const PORTAL_JS = String.raw`(() => {
     const head = $('#rank-head')
     head.querySelectorAll('.th-lab').forEach(el => el.onclick = () => {
       const k = el.dataset.k; if (sort.key === k) sort.dir = -sort.dir; else { sort.key = k; sort.dir = colBy[k].num && k !== 'pos' ? -1 : 1 }
-      limit = STEP; drawHead(); drawBody()
+      limit = STEP; syncSort(); drawHead(); drawBody()
     })
     head.querySelectorAll('.th-f').forEach(el => el.onclick = () => { const k = el.dataset.k; if (openF.has(k) || (filters[k] || '') !== '') { openF.delete(k); delete filters[k] } else openF.add(k); limit = STEP; drawHead(); drawScoped() })
     head.querySelectorAll('.fi').forEach(el => { el.oninput = () => { filters[el.dataset.k] = el.value; limit = STEP; drawScoped() }; el.onclick = e => e.stopPropagation() })
@@ -744,6 +776,14 @@ const PORTAL_JS = String.raw`(() => {
       th.ondrop = e => { e.preventDefault(); th.classList.remove('over'); if (!drag || drag === k || colBy[k].fixed) return; const from = order.indexOf(drag), to = order.indexOf(k); order.splice(from, 1); order.splice(to, 0, drag); drag = null; drawHead(); drawBody() }
     })
     edges()
+  }
+  // 0.7.1: in the «100x» tab the order of the table lives in the URL (replaced in place: «atrás» walks the levels).
+  const syncSort = () => {
+    if (cur === 'rank') return
+    const st = parseHash(location.hash)
+    if (st.tab !== X_TAB || st.persona) return
+    const next = serHash({ tab: X_TAB, org: cur === 'x' ? null : cur.slice(2), persona: null, orden: sort.key, dir: sort.key === null ? '' : sort.dir > 0 ? 'asc' : 'desc' })
+    if (next !== location.hash) history.replaceState(null, '', next)
   }
   const nameCell = p => {
     const s = segOf(p)
@@ -776,11 +816,11 @@ const PORTAL_JS = String.raw`(() => {
         return k === measure ? cell.replace('<td', '<td data-hl="1"') : cell
       }).join('') + '</tr>'
     }
-    $('#rank-body').innerHTML = cut.length === 0 ? '<tr><td colspan="' + keys.length + '" class="empty">Ninguna persona cumple estos filtros.</td></tr>' : cut.map(rowHtml).join('')
+    $('#rank-body').innerHTML = cut.length === 0 ? '<tr><td colspan="' + keys.length + '" class="empty">' + (orgRows() ? 'Ninguna organización cumple estos filtros.' : 'Ninguna persona cumple estos filtros.') + '</td></tr>' : cut.map(rowHtml).join('')
     $('#rank-body').querySelectorAll('tr.row').forEach(tr => tr.onclick = ev => {
       if (ev.target.closest && ev.target.closest('.info')) return
       const k = +tr.dataset.k
-      if (hasMember(k)) location.hash = '#ranking/m-' + k
+      if (hasMember(k)) location.hash = memberHref(k)
     })
     const left = rows.length - limit
     // «Mostrar más» carries the animated double chevron (the old cue under the table); no link, no hash.
@@ -823,12 +863,12 @@ const PORTAL_JS = String.raw`(() => {
     let h = '<option value="total">Puntaje total</option><optgroup label="Categoría › dimensión">'
     CAT_IDS.forEach(c => { h += '<option value="cat:' + c + '">' + esc((CATS[c] || [c])[0]) + '</option>' + DIMS.filter(id => NAMES[id][1] === c).map(id => '<option value="dim:' + id + '">' + indent(1) + esc(NAMES[id][0]) + '</option>').join('') })
     h += '</optgroup>'
-    FILTERS.filter(F => F.measure).forEach(F => { h += '<optgroup label="' + esc(F.label + (F.unit ? ' · ' + F.unit : '')) + '">' + flat(F).map(o => '<option value="' + esc('fx:' + F.id + ':' + o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</optgroup>' })
+    FX().filter(F => F.measure).forEach(F => { h += '<optgroup label="' + esc(F.label + (F.unit ? ' · ' + F.unit : '')) + '">' + flat(F).map(o => '<option value="' + esc('fx:' + F.id + ':' + o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</optgroup>' })
     sel.innerHTML = h
   }
   const buildFilters = () => {
     const host = $('#f-x'); if (!host) return
-    host.innerHTML = FILTERS.map(F => '<span class="fx"><select class="f-sel" data-f="' + esc(F.id) + '" aria-label="' + esc(F.label) + '"><option value="">' + esc(F.all) + '</option>' +
+    host.innerHTML = FX().map(F => '<span class="fx"><select class="f-sel" data-f="' + esc(F.id) + '" aria-label="' + esc(F.label) + '"><option value="">' + esc(F.all) + '</option>' +
       flat(F).map(o => '<option value="' + esc(o.id) + '">' + indent(o.depth) + esc(o.label) + '</option>').join('') + '</select>' + (F.info ? infoT(F.info) : '') + '</span>').join('')
     host.querySelectorAll('.f-sel').forEach(s => s.onchange = () => { pick[s.dataset.f] = s.value; limit = STEP; drawScoped() })
   }
@@ -847,19 +887,18 @@ const PORTAL_JS = String.raw`(() => {
   // The team's business areas follow the same scope; the open / closed state of each area survives the redraw.
   function drawAreasTeam() {
     const el = document.getElementById('areas-team')
-    if (!el || !window.X100_AREAS || !team || !people.length) return
+    if (!el || !window.X100_AREAS || !team || !team.admin || anon() || !people.length) return
     const closed = new Set(Array.from(el.querySelectorAll('details.ar-row:not([open])')).map(d => d.dataset.area))
     const r = window.X100_AREAS.team(people.filter(inScope), p => people.indexOf(p))
     el.innerHTML = r.html
     // 0.6.2: a person's Expertise mark opens their sheet (and does not fold the area it sits in).
-    el.onclick = e => { const t = e.target && e.target.closest ? e.target.closest('[data-pk]') : null; if (!t) return; e.preventDefault(); if (hasMember(+t.dataset.pk)) location.hash = '#ranking/m-' + t.dataset.pk }
+    el.onclick = e => { const t = e.target && e.target.closest ? e.target.closest('[data-pk]') : null; if (!t) return; e.preventDefault(); if (hasMember(+t.dataset.pk)) location.hash = memberHref(+t.dataset.pk) }
     el.classList.toggle('calc', r.calc); el.classList.add('in')
     el.querySelectorAll('details.ar-row').forEach(d => { if (closed.has(d.dataset.area)) d.open = false })
   }
   function drawScoped() { drawBody(); drawTeamWeb(); drawGauss(); drawAreasTeam() }
-  function redraw() { refresh(); syncBar(); drawHead(); drawScoped() }
-  if (team && sel) {
-    buildMeasure(); buildFilters(); syncBar()
+  function redraw() { refresh(); syncSort(); syncBar(); drawHead(); drawScoped() }
+  if (sel) {
     sel.onchange = () => { measure = sel.value; sort.key = null; limit = STEP; redraw() }
     document.querySelectorAll('#f-seg button').forEach(b => b.onclick = () => { seg = b.dataset.s; limit = STEP; redraw() })
     document.querySelectorAll('.switch button[data-by]').forEach(b => b.onclick = () => { by = b.dataset.by; redraw() })
@@ -926,7 +965,7 @@ const PORTAL_JS = String.raw`(() => {
   const measureAxis = () => { if (isCat() || isDim()) return measure.slice(4); if (!isFx()) return null; const oid = fxParts(measure)[1]; return measureMode() === 'area' ? oid.split('/')[0] : oid }
   const axisKey = (mode, a) => mode === 'cat' ? 'cat:' + a : mode === 'dim' ? 'dim:' + a : mode === 'arch' ? 'fx:arquetipo:' + a : 'fx:area:' + a
   function drawTeamWeb() {
-    if (!TW || !team || !people.length) return
+    if (!TW || !team || !team.admin || !people.length) return
     const mode = measureMode() || axesBy
     const hl = measureAxis()
     const idx = people.map((p, k) => k).filter(k => inScope(people[k]))
@@ -990,7 +1029,7 @@ const PORTAL_JS = String.raw`(() => {
       })
     }
     const toggle = k => { if (k === 'all') picked.clear(); else { k = +k; picked.has(k) ? picked.delete(k) : picked.add(k) } drawTeamWeb() }
-    const zoom = k => { if (k !== 'all' && hasMember(+k)) location.hash = '#ranking/m-' + k }
+    const zoom = k => { if (k !== 'all' && hasMember(+k)) location.hash = memberHref(+k) }
     TW.querySelectorAll('.chip[data-k]').forEach(c => { c.onclick = () => toggle(c.dataset.k); c.ondblclick = () => zoom(c.dataset.k) })
     TW.querySelectorAll('.tw-p').forEach(pl => { pl.onclick = () => toggle(pl.dataset.k); pl.ondblclick = () => zoom(pl.dataset.k) })
     bindAxes()
@@ -1041,7 +1080,7 @@ const PORTAL_JS = String.raw`(() => {
       const bx = X(lo + i * bw) + 1, bwid = X(lo + bw) - X(lo) - 2, on = gpick && gpick.key === key && gpick.i === i
       if (c > 0) g += '<rect x="' + bx.toFixed(1) + '" y="' + Y(c).toFixed(1) + '" width="' + bwid.toFixed(1) + '" height="' + (ay - Y(c)).toFixed(1) + '" fill="' + (on ? '#6D92D6' : '#E6E8EA') + '" fill-opacity="' + (on ? .35 : gview === 'bars' ? .2 : .045) + '"/>'
       if (c > 0 && gview === 'bars') g += '<text x="' + (bx + bwid / 2).toFixed(1) + '" y="' + (Y(c) - 8).toFixed(1) + '" text-anchor="middle" font-size="12" fill="#A9ADB1" font-family="monospace">' + c + '</text>'
-      g += '<rect class="g-bin" x="' + bx.toFixed(1) + '" y="' + top + '" width="' + bwid.toFixed(1) + '" height="' + (ay - top) + '" fill="transparent" data-key="' + key + '" data-i="' + i + '" data-a="' + num1(lo + i * bw) + '" data-b="' + num1(lo + (i + 1) * bw) + '" data-tip="' + esc(c + (c === 1 ? ' persona' : ' personas') + ' entre ' + num1(lo + i * bw) + ' y ' + num1(lo + (i + 1) * bw) + NL + 'Clic para verlas') + '"/>'
+      g += '<rect class="g-bin" x="' + bx.toFixed(1) + '" y="' + top + '" width="' + bwid.toFixed(1) + '" height="' + (ay - top) + '" fill="transparent" data-key="' + key + '" data-i="' + i + '" data-a="' + num1(lo + i * bw) + '" data-b="' + num1(lo + (i + 1) * bw) + '" data-tip="' + esc(c + ' ' + unit(c) + ' entre ' + num1(lo + i * bw) + ' y ' + num1(lo + (i + 1) * bw) + NL + 'Clic para verlas') + '"/>'
     })
     if (gview !== 'bars') {
       let d = ''
@@ -1061,12 +1100,12 @@ const PORTAL_JS = String.raw`(() => {
     return g
   }
   function drawGauss() {
-    if (!GA || !team || !people.length) return
+    if (!GA || !team || !team.admin || !people.length) return
     const body = GA.querySelector('.g-body'), lg = GA.querySelector('.g-lg')
     GA.querySelectorAll('.switch button[data-gv]').forEach(x => x.classList.toggle('on', x.dataset.gv === gview))
     paintCtl(GA.querySelector('.g-paint'), ['seg', 'arch', 'area'], ['cat', 'dim', 'sub'], gpaint, v => { gpaint = v; drawGauss() })
     const scoped = people.map((p, k) => ({ p, k })).filter(x => inScope(x.p))
-    GA.querySelector('.g-t').textContent = (gview === 'cats' ? 'Las cuatro categorías' : measureName()) + (by === 'real' ? ' · nivel real' : ' · nivel momentáneo') + ' · ' + scoped.length + (scoped.length === 1 ? ' persona' : ' personas')
+    GA.querySelector('.g-t').textContent = (gview === 'cats' ? 'Las cuatro categorías' : measureName()) + (by === 'real' ? ' · nivel real' : ' · nivel momentáneo') + ' · ' + scoped.length + ' ' + unit(scoped.length)
     const W = 1280, H = 960
     let g = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="g-svg" role="img" aria-label="Campana del equipo">'
     let stats = null
@@ -1093,7 +1132,7 @@ const PORTAL_JS = String.raw`(() => {
     body.innerHTML = g + '</svg>'
     const gs = gpaint === 'seg' ? ['top', 'mid', 'low'].map(s => ({ color: SEGC[s], label: SEGN[s], ks: scoped.filter(x => segOf(x.p) === s) })) : groupsIn(scoped.map(x => x.k), gpaint)
     lg.innerHTML = gs.slice(0, 14).map(g => '<span><i style="background:' + g.color + '"></i>' + esc(g.label) + ' <b class="mono">' + g.ks.length + '</b></span>').join('') + (gs.length > 14 ? '<span class="mono">+' + (gs.length - 14) + '</span>' : '') + (stats ? '<span class="mono">' + stats + '</span>' : '')
-    body.querySelectorAll('.g-dot').forEach(c => c.onclick = () => { if (hasMember(+c.dataset.k)) location.hash = '#ranking/m-' + c.dataset.k })
+    body.querySelectorAll('.g-dot').forEach(c => c.onclick = () => { if (hasMember(+c.dataset.k)) location.hash = memberHref(+c.dataset.k) })
     body.querySelectorAll('.g-bin').forEach(b => b.onclick = () => {
       const same = gpick && gpick.key === b.dataset.key && gpick.i === +b.dataset.i
       gpick = same ? null : { key: b.dataset.key, i: +b.dataset.i, a: +b.dataset.a, b: +b.dataset.b }
@@ -1105,8 +1144,8 @@ const PORTAL_JS = String.raw`(() => {
     const valOf = p => gpick.key === 'one' ? mval(p) : catVal(p, gpick.key.slice(4))
     const last = gpick.b >= (gpick.key === 'one' ? measureHi() : 100) - 1e-9
     const inBin = scoped.filter(x => { const v = valOf(x.p); return v !== null && v !== undefined && v >= gpick.a && (v < gpick.b || (last && v <= gpick.b)) }).sort((a, b) => valOf(b.p) - valOf(a.p))
-    out.innerHTML = '<div class="gl-h">' + inBin.length + (inBin.length === 1 ? ' persona' : ' personas') + ' entre ' + num1(gpick.a) + ' y ' + num1(gpick.b) + '<button class="btn gl-x" aria-label="Cerrar">Cerrar</button></div><div class="gl-b">' +
-      inBin.map(x => (hasMember(x.k) ? '<a class="chip" href="#ranking/m-' + x.k + '"' : '<span class="chip"') + ' style="--c:' + dotColor(x) + '"><i></i><span class="cn">' + esc(x.p.nombre) + '</span><b class="mono">' + num1(valOf(x.p)) + '</b>' + (hasMember(x.k) ? '</a>' : '</span>')).join('') + '</div>'
+    out.innerHTML = '<div class="gl-h">' + inBin.length + ' ' + unit(inBin.length) + ' entre ' + num1(gpick.a) + ' y ' + num1(gpick.b) + '<button class="btn gl-x" aria-label="Cerrar">Cerrar</button></div><div class="gl-b">' +
+      inBin.map(x => (hasMember(x.k) ? '<a class="chip" href="' + esc(memberHref(x.k)) + '"' : '<span class="chip"') + ' style="--c:' + dotColor(x) + '"><i></i><span class="cn">' + esc(x.p.nombre) + '</span><b class="mono">' + num1(valOf(x.p)) + '</b>' + (hasMember(x.k) ? '</a>' : '</span>')).join('') + '</div>'
     out.querySelector('.gl-x').onclick = () => { gpick = null; drawGauss() }
   }
   if (GA) {
@@ -1116,6 +1155,8 @@ const PORTAL_JS = String.raw`(() => {
   // Ideal partner and ideal master of a subject: «Mi nivel» (MINE, the viewer) or any person of the team (their sheet).
   // subject = { k: index in people (-1 for MINE), name, own, metricas: { id: [now, real] }, talento: { archetype: 0-100 } | null }.
   // The subject is never its own candidate. Returns null when there is not enough data.
+  // «Usuario 06» has no first name: the whole label is the name.
+  const firstOf = name => anon() ? String(name || '') : String(name || '').split(' ')[0]
   const buddiesOf = subject => {
     if (!team || !people.length) return null
     const mine = subject.metricas || {}
@@ -1124,9 +1165,9 @@ const PORTAL_JS = String.raw`(() => {
     const their = (p, id) => { const m = p.metricas[id]; return m ? (m[1] == null ? m[0] : m[1]) : null }
     const ids = Object.keys(mine).filter(id => NAMES[id] && my(id) !== null).sort((a, b) => my(a) - my(b))
     if (ids.length < 3 || others.length === 0) return null
-    const first = String(subject.name || '').split(' ')[0]
+    const first = firstOf(subject.name)
     const you = subject.own ? 'tú' : first, yours = subject.own ? 'tu ' : ''
-    const link = (x, inner) => hasMember(x.k) ? '<a class="pp" href="#ranking/m-' + x.k + '">' + inner + '</a>' : '<div class="pp">' + inner + '</div>'
+    const link = (x, inner) => hasMember(x.k) ? '<a class="pp" href="' + esc(memberHref(x.k)) + '">' + inner + '</a>' : '<div class="pp">' + inner + '</div>'
     const card = (x, tail) => {
       const a = leadArch(x.p) ? ARCH[leadArch(x.p)] : null
       return '<span class="pp-i">' + (a ? a[3] : '') + '</span><span class="pp-b"><b class="pp-n">' + esc(x.p.nombre) + '</b>' + (a ? '<small style="color:' + a[2] + '">' + esc(adnText(x.p)) + '</small>' : '') + '<span class="pp-r">' + esc(tail.reason) + '</span></span><span class="pp-s">' + tail.score + '</span>'
@@ -1202,6 +1243,7 @@ const PORTAL_JS = String.raw`(() => {
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' 720" role="img" aria-label="Spiderweb del ADN de talento"><rect width="' + w + '" height="720" fill="#0D0E11"/><rect x=".5" y=".5" width="' + (w - 1) + '" height="719" fill="none" stroke="#24272A"/>' + g + '</svg>'
   }
   const talentHtml = p => {
+    if (anon()) return ''
     const t = p.talento
     const head = '<h2 class="adn-title">ADN de talento de ' + esc(p.nombre) + infoT('Sus dos ejes de talento más altos\nInformativo: no suma a su AI Score\nSolo viajan sus intensidades, nunca sus prompts') + '</h2>'
     if (!t || !t.listo || !t.top || !t.top[0] || !ARCH[t.top[0]]) return '<section class="talent"><div class="adn"><div class="adn-head"><div>' + head + '<h3 class="adn-name" style="color:#84888E">En formación</h3></div></div><div class="adn-duo"><div><b>En formación</b><p>Su ADN aparece cuando tenga suficientes días de co-creación con Claude.</p></div></div></div></section>'
@@ -1290,9 +1332,9 @@ const PORTAL_JS = String.raw`(() => {
   }
   const memberHtml = k => {
     const p = people[k], real = realOf(p)
-    return '<section class="member" id="m-' + k + '"><a class="back" href="#ranking">← ' + esc(team.ranking || 'Ranking') + '</a>' +
+    return '<section class="member" id="m-' + k + '"><a class="back" href="' + esc(backHref()) + '">← ' + esc(team.ranking || 'Ranking') + '</a>' +
       '<h2>' + (p.licencia === 'premium' ? '<i class="prem" data-tip="Licencia premium" aria-label="Licencia premium"></i>' : '') + esc(p.nombre) + multiMark(p) + '</h2>' +
-      '<p class="sub msub">' + (real === null ? '' : '<span>Nivel real <b style="color:#E9D25B">' + real + '</b> <span class="lvs r">' + esc(levelLabel(real)) + '</span></span>') + '<span>Momento actual <b>' + p.puntaje + '</b> <span class="lvs">' + esc(levelLabel(p.puntaje)) + '</span></span><span>' + p.dias + ' días</span></p>' +
+      '<p class="sub msub">' + (real === null ? '' : '<span>Nivel real <b style="color:#E9D25B">' + real + '</b> <span class="lvs r">' + esc(levelLabel(real)) + '</span></span>') + '<span>Momento actual <b>' + p.puntaje + '</b> <span class="lvs">' + esc(levelLabel(p.puntaje)) + '</span></span>' + (typeof p.dias === 'number' ? '<span>' + p.dias + ' días</span>' : '') + '</p>' +
       (p.resumen ? '<p class="msum">' + esc(p.resumen) + '</p>' : '') +
       CAT_IDS.map(c => { const tips = climb(p, c); return '<div class="cat in"><div class="viz">' + memberWeb(p, c) + '</div><aside>' + (tips.length ? '<h3>Cómo subir</h3><ul>' + tips.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul>' : '') + '</aside></div>' }).join('') +
       talentHtml(p) + memberBuddies(k) + memberAreas(p) + '</section>'
@@ -1300,33 +1342,61 @@ const PORTAL_JS = String.raw`(() => {
   const memberBuddies = k => {
     const p = people[k], b = buddiesOf({ k, name: p.nombre, own: false, metricas: p.metricas || {}, talento: p.talento && p.talento.listo ? p.talento.puntajes : null })
     if (!b) return ''
-    const first = esc(String(p.nombre || '').split(' ')[0])
+    const first = esc(firstOf(p.nombre))
     return '<section class="buddies"><div class="bd"><h3>¿Quién sería el compañero ideal de ' + first + '?</h3><div>' + b.mate + '</div></div><div class="bd"><h3>¿Quién sería el maestro ideal de ' + first + '?</h3><div>' + b.master + '</div></div></section>'
   }
-  const memberAreas = p => window.X100_AREAS ? window.X100_AREAS.person(p.areas || null, 'Áreas de negocio de ' + (p.nombre || ''), 'Dónde trabaja con Claude, con todo su historial\nSolo viajan puntajes, nunca sus frases') : ''
+  const memberAreas = p => anon() ? '' : window.X100_AREAS ? window.X100_AREAS.person(p.areas || null, 'Áreas de negocio de ' + (p.nombre || ''), 'Dónde trabaja con Claude, con todo su historial\nSolo viajan puntajes, nunca sus frases') : ''
   const show = () => {
     hideTip()
-    const paneRank = document.getElementById('pane-rank'), paneX = document.getElementById('pane-x')
-    if (!paneRank && !paneX) return
-    const tabId = location.hash.replace(/^#/, '').split(/[?/]/)[0]
-    const isX = !!paneX && tabId === paneX.dataset.id
-    const isRank = !!paneRank && location.hash.indexOf('#ranking') === 0
-    const m = (location.hash.match(/^#ranking[/]m-([0-9]+)$/) || [])[1]
-    const member = m !== undefined && hasMember(+m) ? +m : null
+    const pane = document.getElementById('pane-rank')
+    if (!pane) return
+    const st = parseHash(location.hash)
+    const isX = !!X3 && st.tab === X_TAB
+    const isRank = !isX && !!T0 && location.hash.indexOf('#ranking') === 0
     document.getElementById('pane-me').hidden = isRank || isX
-    if (paneRank) paneRank.hidden = !isRank
-    if (paneX) paneX.hidden = !isX
+    pane.hidden = !isRank && !isX
     document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (isRank ? 'rank' : isX ? 'x' : 'me')))
-    if (!paneRank) return
+    if (!isRank && !isX) return
+    use(isRank ? 'rank' : st.org && XO[st.org] && XO[st.org].f ? 'x:' + st.org : 'x')
+    let member = null
+    if (isRank) { const m = (location.hash.match(/^#ranking[/]m-([0-9]+)$/) || [])[1]; member = m !== undefined && hasMember(+m) ? +m : null }
+    else if (cur !== 'x' && st.persona) { const k = people.findIndex(p => +p.nn === +st.persona); member = k >= 0 ? k : null }
+    // The order named by the URL; a column that is not on screen comes on.
+    if (isX) { if (st.orden && own(colBy, st.orden)) { sort.key = st.orden; sort.dir = st.dir === 'asc' ? 1 : -1; vis.add(st.orden) } else sort.key = null }
     document.getElementById('rank-main').hidden = member !== null
     document.getElementById('members').innerHTML = member === null ? '' : memberHtml(member)
-    if (isRank) { scrollTo(0, 0); if (member === null && people.length) redraw() }
+    scrollTo(0, 0)
+    if (member === null && people.length && !dataLost) redraw()
   }
-  if (team && (!people.length || dataLost)) {
-    const b = document.getElementById('rank-table')
-    if (b) b.innerHTML = '<p class="empty">' + (team.estado === 'sin-llave' ? 'Falta la llave de la empresa en este equipo. Pídela a tu administrador.' : team.estado === 'no-coincide' ? 'La llave de este equipo no coincide con la de la empresa. Pide la vigente a tu administrador.' : dataLost ? 'No se pudieron leer los datos del ranking. Vuelve a abrir el portal desde Claude.' : 'El ranking aparece cuando tu cuenta ya envió su primer puntaje. Vuelve a abrir el portal en unos minutos.') + '</p>'
-    const fb = document.getElementById('fbar'); if (fb) fb.hidden = true
-  } else if (team) refresh()
+  // Puts a dataset on the pane: every choice goes back to its start and the columns, filters and crowns are rebuilt.
+  let ready = null
+  const use = key => {
+    if (ready === key) return
+    ready = cur = key
+    if (key === 'rank') { team = T0; people = P0 } else if (key === 'x') { team = X3; people = XR } else { team = XO[key.slice(2)].f; people = XO[key.slice(2)].people }
+    dataLost = (key === 'rank' && !!window.__x100x) || people.length < (team.n || 0)
+    by = anon() ? 'now' : 'real'; measure = 'total'; seg = 'all'; limit = STEP; sort.key = null; sort.dir = -1
+    for (const k in filters) delete filters[k]
+    for (const k in pick) delete pick[k]
+    openF.clear(); picked.clear(); gpick = null; axesBy = 'cat'; paintBy = 'person'; gview = 'bell'; gpaint = 'seg'
+    crownReal = bestOf(realOf); crownNow = bestOf(p => p.puntaje)
+    buildCols()
+    const pane = document.getElementById('pane-rank')
+    pane.classList.toggle('anon', anon())
+    const om = Math.max(0, Math.floor(+team.omitidas || 0))
+    $('#rank-main h2').innerHTML = esc(team.ranking || 'Ranking') + (om > 0 && LOCK ? LOCK + '<b>' + om + '</b></span>' : '')
+    const back = $('#rank-back')
+    if (back) { back.hidden = key === 'rank' || key === 'x'; back.textContent = '← ' + ((X3 && X3.ranking) || '') }
+    const byBox = $('#f-by'); if (byBox) byBox.hidden = anon()
+    pane.querySelectorAll('.adm').forEach(el => { el.hidden = !team.admin })
+    const at = document.getElementById('areas-team'); if (at) at.hidden = !team.admin || anon()
+    pane.querySelectorAll('select[data-pf] option').forEach(o => { o.hidden = anon() && ['arch', 'area', 'sub'].indexOf(o.value) >= 0 })
+    const none = !people.length || dataLost, note = $('#rank-none')
+    note.hidden = !none
+    note.textContent = !none ? '' : key !== 'rank' ? 'Aún no llegan copias de ninguna organización.' : team.estado === 'sin-llave' ? 'Falta la llave de la empresa en este equipo. Pídela a tu administrador.' : team.estado === 'no-coincide' ? 'La llave de este equipo no coincide con la de la empresa. Pide la vigente a tu administrador.' : dataLost ? 'No se pudieron leer los datos del ranking. Vuelve a abrir el portal desde Claude.' : 'El ranking aparece cuando tu cuenta ya envió su primer puntaje. Vuelve a abrir el portal en unos minutos.'
+    $('#rank-wrap').hidden = none; $('#fbar').hidden = none; moreBox.hidden = none
+    if (!none) { buildMeasure(); buildFilters(); syncBar(); refresh() }
+  }
   drawBuddies()
   addEventListener('hashchange', show); show()
 
@@ -1368,15 +1438,22 @@ export const portalFiles = (profile: MastersProfile, team: Team | null = null, t
   const rankName = team?.ranking ?? 'Ranking'
   // Rows that did not open with this computer's key: a discreet counter beside the title, only when there are some.
   const omitted = Math.max(0, Math.floor(Number(team?.omitidas ?? 0)))
-  const omitMark = omitted > 0 ? `<span class="omit" role="img" data-tip="Filas que no abren con la llave de este equipo" aria-label="Filas que no abren con la llave de este equipo">${candadoIcon(14)}<b>${omitted}</b></span>` : ''
+  // `omitOpen` is the mark up to its number: the page script closes it when it changes dataset (0.7.1).
+  const omitOpen = `<span class="omit" role="img" data-tip="Filas que no abren con la llave de este equipo" aria-label="Filas que no abren con la llave de este equipo">${candadoIcon(14)}`
+  const omitMark = omitted > 0 ? `${omitOpen}<b>${omitted}</b></span>` : ''
   const people = team?.personas ?? []
   // 0.7.1: the «100x» tab exists only when the caller computed the global figures (a computer with 100x's private key).
   const x100 = global100x !== null
   const room = FILE_BUDGET - 200
   const peopleFiles = pack(people.map(person => JSON.stringify(slim(person, team?.admin === true))), room).map((group, i) => ({ name: `${base}.e${i}.js`, content: `window.__x100e=(window.__x100e||[]).concat([${group.join(',')}])\n` }))
-  const orgFiles = global100x === null ? [] : pack(filasOrg(global100x, { spider }).map(row => JSON.stringify(row)), room).map((group, i) => ({ name: `${base}.g${i}.js`, content: `window.__x100g=(window.__x100g||[]).concat([${group.join(',')}])
-` }))
-  const filters = team === null ? [] : PORTAL_FILTERS.map(filter => ({ id: filter.id, label: filter.label, all: filter.all, info: filter.info ?? '', measure: filter.measure === true, unit: filter.unit ?? '', options: filter.options(team) }))
+  // The «100x» tab in the ranking's own shape: one piece per organization (its frame and its row among the
+  // organizations) and one per person, so any size packs under the budget.
+  const equipos = global100x === null ? null : equiposGlobal(global100x)
+  const frame = (of: Team) => ({ ...of, personas: [], n: of.personas.length })
+  const orgPieces = (equipos?.orgs ?? []).flatMap(item => [JSON.stringify({ o: item.id, f: frame(item.team), r: slim(item.fila, true) }), ...item.team.personas.map(person => JSON.stringify({ o: item.id, p: slim(person, true) }))])
+  const orgFiles = pack(orgPieces, room).map((group, i) => ({ name: `${base}.g${i}.js`, content: `window.__x100g=(window.__x100g||[]).concat([${group.join(',')}])\n` }))
+  const filterTeam = team ?? equipos?.raiz ?? null
+  const filters = filterTeam === null ? [] : PORTAL_FILTERS.map(filter => ({ id: filter.id, label: filter.label, all: filter.all, info: filter.info ?? '', measure: filter.measure === true, unit: filter.unit ?? '', options: filter.options(filterTeam) }))
   const teamMeta = team === null ? null : { ...team, personas: [], n: people.length }
   const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
   const metricNames = json(Object.fromEntries(ALL_METRICS.map(metric => [metric.id, [metric.name, metric.category]])))
@@ -1578,7 +1655,7 @@ td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.g-draw{stroke-dashoffset:0}h1 span,.by,.big,.ring,.cat,.cue,tbody tr{opacity:1;transform:none}.lane i{opacity:.45;left:calc(var(--k)*20%)}.g-draw{stroke-dashoffset:0}}
 .solo .hero{min-height:100vh;padding-top:clamp(28px,5vw,64px)}
 ${areasKit.css /* areas: */}
-${x100 ? CSS_100X : ''}
+.anon [data-ax=arch],.anon [data-ax=area],.anon button[data-pf=arch],.anon button[data-pf=area],.anon .tw-k{display:none}
 </style></head><body${company || x100 ? '' : ' class="solo"'}><canvas id="field"></canvas><div id="gtip" role="tooltip" hidden></div>
 ${company || x100 ? `<nav class="tabs"><a href="#mi-nivel" data-tab="me" class="on">Mi nivel</a>${company ? `<a href="#ranking" data-tab="rank">${esc(rankName)}</a>` : ''}${x100 ? `<a href="#${TAB_100X}" data-tab="x">100x</a>` : ''}</nav>` : ''}
 <div class="wrap">
@@ -1596,36 +1673,37 @@ ${talent === null ? '' : `<section class="talent" id="talento">${talentBox(talen
 ${areasSection(areas?.view ?? null, areas?.evidence ?? {}) /* areas: end of «Mi nivel» */}
 <footer>${profile.prompts.toLocaleString('es-MX')} prompts analizados · últimos ${profile.days} días de uso</footer>
 </div>
-${company ? `<section id="pane-rank" class="rank" hidden>
+${company || x100 ? `<section id="pane-rank" class="rank" hidden>
 <div id="rank-main">
-<h2>${esc(rankName)}${omitMark}</h2>
+${x100 ? `<a class="back" id="rank-back" href="#${TAB_100X}" hidden></a>` : ''}<h2>${esc(company ? rankName : RANKING_100X)}${omitMark}</h2>
 <div class="fbar" id="fbar">
 <span class="fx"><select id="f-measure" aria-label="Medir por"></select><i class="info" id="f-info" tabindex="0">i<em></em></i></span>
 <span class="fx"><span class="seg-sw" id="f-seg" role="group" aria-label="Desempeño"><button data-s="all" class="on">Todos</button><button data-s="top">Top</button><button data-s="mid">Mid</button><button data-s="low">Low</button></span>${bubble('Sobre el nivel real\nTop: desde 57,5 · Low: menos de 30 · Mid: el resto\nCortes fijos: no cambian con la medida ni con el equipo')}</span>
 <span id="f-x" class="fx-host"></span>
-<div class="switch" role="group" aria-label="Nivel"><button data-by="real" class="on">Nivel real</button><button data-by="now">Nivel momentáneo</button></div>
+<div class="switch" id="f-by" role="group" aria-label="Nivel"><button data-by="real" class="on">Nivel real</button><button data-by="now">Nivel momentáneo</button></div>
 <div class="fb-r"><div class="cp-wrap"><button class="btn" id="cols-btn">Columnas</button><div class="cols-pop" id="cols-pop" hidden></div></div><button class="btn" id="f-clear">Limpiar filtros</button></div>
 </div>
-<div class="tbl-wrap"><button class="edge l" id="edge-l" hidden aria-label="Desplazar a la izquierda">${chevron('M15 6l-6 6 6 6')}</button><div class="scroller" id="rank-sc"><div id="rank-table"><table><thead id="rank-head"></thead><tbody id="rank-body"></tbody></table></div></div><button class="edge r" id="edge-r" hidden aria-label="Desplazar a la derecha">${chevron('M9 6l6 6-6 6')}</button></div>
+<p class="empty" id="rank-none" hidden></p>
+<div class="tbl-wrap" id="rank-wrap"><button class="edge l" id="edge-l" hidden aria-label="Desplazar a la izquierda">${chevron('M15 6l-6 6 6 6')}</button><div class="scroller" id="rank-sc"><div id="rank-table"><table><thead id="rank-head"></thead><tbody id="rank-body"></tbody></table></div></div><button class="edge r" id="edge-r" hidden aria-label="Desplazar a la derecha">${chevron('M9 6l6 6-6 6')}</button></div>
 <div class="more" id="rank-more"></div>
-${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>El equipo en un Spiderweb Chart${bubble('Clic en un nombre o figura: la enciende\nDoble clic: abre la hoja de esa persona\nClic en un eje: mide por ese eje\nLínea punteada blanca: la media del grupo\nResponde a los filtros de arriba')}</h3>
+${team?.admin === true || x100 ? `<section id="team-web" class="teamweb adm"><div class="tw-k">Solo owners y admins</div><h3>El equipo en un Spiderweb Chart${bubble('Clic en un nombre o figura: la enciende\nDoble clic: abre la hoja de esa persona\nClic en un eje: mide por ese eje\nLínea punteada blanca: la media del grupo\nResponde a los filtros de arriba')}</h3>
 <div class="tw-sw"><div class="switch" role="group" aria-label="Ejes"><button data-ax="cat" class="on">Categorías</button><button data-ax="dim">Las dimensiones</button><button data-ax="arch">Arquetipos</button><button data-ax="area">Áreas</button></div>${paintSwitch('tw-paint', [['person', 'Por persona'], ['arch', 'Por arquetipo'], ['area', 'Por área']], [['seg', 'Por desempeño'], ['cat', 'Por categoría'], ['dim', 'Por dimensión'], ['sub', 'Por subárea']])}</div><div class="tw-lg"></div><div class="tw-body"></div></section>
-<section id="gauss" class="teamweb"><div class="tw-k">Solo owners y admins</div><h3>La campana del equipo${bubble('Cómo se reparte la medida elegida\nCada punto es una persona: clic para abrirla\nClic en un tramo: quiénes están ahí\nMismos filtros que la tabla y el Spiderweb')}</h3>
+<section id="gauss" class="teamweb adm"><div class="tw-k">Solo owners y admins</div><h3>La campana del equipo${bubble('Cómo se reparte la medida elegida\nCada punto es una persona: clic para abrirla\nClic en un tramo: quiénes están ahí\nMismos filtros que la tabla y el Spiderweb')}</h3>
 <p class="sub g-t"></p>
 <div class="tw-sw"><div class="switch" role="group" aria-label="Vista"><button data-gv="bell" class="on">Campana</button><button data-gv="bars">Barras</button><button data-gv="cats">Por categoría</button></div>${paintSwitch('g-paint', [['seg', 'Por desempeño'], ['arch', 'Por arquetipo'], ['area', 'Por área']], [['cat', 'Por categoría'], ['dim', 'Por dimensión'], ['sub', 'Por subárea']])}</div>
 <div class="g-lg"></div><div class="g-body"></div><div class="g-list"></div></section>${areasTeamSection(team) /* areas: admins only, under the bell */}` : ''}
 </div>
 <div id="members"></div>
 </section>` : ''}
-${x100 ? `<section id="pane-x" class="gx" data-id="${TAB_100X}" hidden></section>` : ''}
 </div>
-${global100x === null ? '' : `<script type="application/json" id="g100x">${json(metaGlobal(global100x))}</script>
+${equipos === null ? '' : `<script type="application/json" id="g100x">${json(frame(equipos.raiz))}</script>
 `}<script type="application/json" id="team">${teamJson}</script>
 <script type="application/json" id="names">${metricNames}</script>
 <script type="application/json" id="cats">${catNames}</script>
 <script type="application/json" id="guide">${guideJson}</script>
 <script type="application/json" id="arch">${archJson}</script>
 <script type="application/json" id="multi">${json(variasCuentasIcon(16))}</script>
+<script type="application/json" id="lock">${json(omitted > 0 || (equipos?.raiz.omitidas ?? 0) > 0 ? omitOpen : '')}</script>
 <script type="application/json" id="mine">${mineJson}</script>
 <script type="application/json" id="filters">${json(filters)}</script>
 <script type="application/json" id="heads">${json(HEADLINES_THEM)}</script>
@@ -1635,10 +1713,8 @@ ${areasKit.head /* areas: the page renderer (X100_AREAS), before PORTAL_JS */}
 <script type="application/json" id="base">${json(baselineForPage())}</script>
 ${peopleFiles.map(file => `<script src="${file.name}?v=${stamp}" onerror="window.__x100x=1"></script>`).join('')}${orgFiles.map(file => `<script src="${file.name}?v=${stamp}"></script>`).join('')}
 <script>
-${PORTAL_JS.replace('__ACCENT__', ACCENT)}
-</script>${x100 ? `<script>
-${JS_100X}
-</script>` : ''}</body></html>`
+${PORTAL_JS.replace('__ACCENT__', ACCENT).replace('__X100_DATA__', x100 ? `[J('g100x'), window.__x100g || []]` : '[null, []]')}
+</script></body></html>`
 
   return [{ name: `${base}.html`, content: page }, ...peopleFiles, ...orgFiles]
 }

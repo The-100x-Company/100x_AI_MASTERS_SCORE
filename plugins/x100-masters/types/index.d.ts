@@ -62,6 +62,10 @@ export type Team = {
   // none opened with it. `omitidas`: rows that did not open and were ignored.
   estado?: 'sin-llave' | 'no-coincide'
   omitidas?: number
+  // 0.7.1, the «100x» tab: `anonimo` = built from the anonymous copies (no name, real level, days, talent nor areas:
+  // the page does not draw what is missing); `organizaciones` = each row is a client organization, not a person.
+  anonimo?: boolean
+  organizaciones?: boolean
 }
 // The band's nudge: a celebration or one thing to try.
 // tip: a piece of advice (shown as «Tip: …»); otherwise a celebration with its icon.

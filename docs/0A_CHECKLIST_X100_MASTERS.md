@@ -127,3 +127,10 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
 - [x] Comentario de Tomás (2026-11-29): «La instalación para el usuario final debe ser copiar y pegar una sola cosa». Un solo prompt (0C); para el equipo, una sola línea `/masters-llave <llave>`, solo si el ranking dice que falta la llave.
 - [x] Llaves por organización (no por equipo) y `/masters-llave`: Managed settings > `~/.claude/x100-score-keys.json` > `settings.json` solo de la primera organización que lo usó; `X100_SCORE_PRIVATE` solo en empresa interna. Registro único por persona y llave (causa del re-registro en cada reinicio: registros simultáneos y token rotado en el servidor).
 - [ ] Sin verificar [?]: que el rol Admin (no Owner) pueda ver Managed settings; que el `env` baje solo en el app de escritorio; cuánto de la línea `/masters-llave …` lee el modelo desde el historial de la conversación.
+- [x] Comentario de Tomás (2026-11-29): «el ranking de los clientes de 100x (tab 3) debería ser idéntico al ranking de empresa demo solo que agrega a nivel 3 la información y permite drill down hacia abajo». El tab «100x» ES el ranking de empresa (mismo panel y mismo script de `visuals.ts`, sin pantalla propia), un nivel arriba:
+  - Nivel 3 `#100x`: cada fila es una organización cliente (puntaje, nivel, categorías y métricas = media de sus personas con puntaje en 30 días; columna «Personas»).
+  - Nivel 2 `#100x?org=<id>`: el ranking de esa organización, sus personas como «Usuario NN».
+  - Nivel 1 `#100x?org=<id>&persona=<NN>`: la misma hoja de persona.
+  - `orden` y `dir` viajan en la URL; «←» en cada nivel.
+  - La copia anónima no trae nombre, nivel real, días, ADN, áreas, licencia, resumen, recomendaciones ni consumo: esas columnas, filtros, ejes y bloques NO se dibujan (nunca «en formación» ni un cero).
+  - Regla para lo que venga: lo nuevo del ranking de empresa llega solo al tab «100x»; no crear vistas propias en `global-portal.ts`.
