@@ -59,6 +59,10 @@ export const sha256 = (text: string): string => {
 // The person's id in the database: never the email itself.
 export const personaOf = (email: string) => sha256(`x100-masters:${email.trim().toLowerCase()}`)
 
+// 0.8 (S2): what `empresas.interna_hash` keeps, sha256 of the internal secret's hex text (cripto.ts `secretoInterno`). The
+// server compares `encode(digest(p_interna, 'sha256'), 'hex')` with it.
+export const internaHashDe = (secreto: string) => sha256(secreto)
+
 // The name shown in the ranking, from the account's full name or, failing that, the email's local part.
 // «Marta Ruiz Peña» → «Marta Ruiz»; «marta.ruiz@…» → «Marta Ruiz»; «marta.r@…» → «Marta R.».
 // With no surname to deduce it is the first name alone. Pure; only letters, spaces and . ' - survive; 60 characters.

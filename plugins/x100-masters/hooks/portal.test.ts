@@ -2,9 +2,10 @@ import { expect, test } from 'claude-code/testing'
 import { PORTAL_FILTERS, STRONG_FILTER, categoryRings, dimensionRings, portalFiles, registerPortalFilter, utf8Bytes } from './visuals'
 import { ALL_METRICS, CATEGORIES, CATEGORY_ABOUT } from './rubric'
 import { GUIDE, MEASURE_THEM } from './guide'
-import { AREAS_ABOUT, AREAS_LEGEND_TIP, AREAS_LEGEND_TIP_THEM } from './areas-view'
+import { areasAbout, areasLegendTip, areasLegendTipThem } from './areas-view'
 import { ARCHETYPES } from './talent'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
+import { conIdioma } from './i18n'
 
 // The host refuses writes over 4 194 304 bytes; the portal keeps every file well under it.
 const LIMIT = 3.5 * 1024 * 1024
@@ -25,13 +26,16 @@ test('a very large team splits into several data files, all under the limit and 
   expect(files.length).toBeGreaterThan(2)
   for (const file of files) expect(utf8Bytes(file.content)).toBeLessThan(LIMIT)
   const page = files[0]?.content ?? ''
-  for (const file of files.slice(1)) expect(page.includes(`src="${file.name}?v=7"`)).toBe(true)
-  expect(people(files.slice(1))).toBe(3000)
+  const data = files.filter(file => file.name.endsWith('.js'))
+  expect(data.length).toBeGreaterThan(1)
+  for (const file of data) expect(page.includes(`src="${file.name}?v=7"`)).toBe(true)
+  expect(people(data)).toBe(3000)
 })
 
 test('a personal install has no tabs and no ranking', () => {
   const files = portalFiles(syntheticProfile(null), null, syntheticTalent())
-  expect(files.length).toBe(1)
+  // One page per registered language: the main one and its siblings (`tu-ai-score.en.html`); no data files.
+  expect(files.filter(file => !/\.[a-z]{2}\.html$/.test(file.name)).length).toBe(1)
   const page = files[0]?.content ?? ''
   expect(page.includes('class="tabs"')).toBe(false)
   expect(page.includes('id="pane-rank"')).toBe(false)
@@ -85,7 +89,7 @@ test('a member opens any sheet: webs, talent DNA, partners and areas of that per
   // The archetypes' fixed texts travel once in the page; per person only { listo, par, top, puntajes }.
   const arch = JSON.parse(page.match(/<script type="application\/json" id="arch">([\s\S]*?)<\/script>/)?.[1] ?? '{}')
   expect(Object.values(arch).every(item => Array.isArray(item) && item.length === 10 && Array.isArray((item as unknown[])[8]))).toBe(true)
-  const data = files.slice(1).map(file => file.content).join('')
+  const data = files.filter(file => file.name.endsWith('.js')).map(file => file.content).join('')
   expect(data.includes('"talento":{"listo":true')).toBe(true)
   expect(data.includes('"areas":{')).toBe(true)
   expect(data.includes('Recomendación sintética')).toBe(false)
@@ -112,10 +116,10 @@ test('every family is a scope, a measure and a color: categories, dimensions, ar
   const page = files[0]?.content ?? ''
   const filters = JSON.parse(page.match(/<script type="application\/json" id="filters">([\s\S]*?)<\/script>/)?.[1] ?? '[]') as { id: string; measure: boolean; options: { id: string; children?: unknown[] }[] }[]
   const byId = Object.fromEntries(filters.map(filter => [filter.id, filter]))
-  // Scopes: archetype (11), area › subárea (8 › 41) and «Fuerte en» categoría › dimensión (4 › 41).
+  // Scopes: archetype (11), area › subárea (8 › 44) and «Fuerte en» categoría › dimensión (4 › 41).
   expect(byId.arquetipo?.options.length).toBe(11)
   expect(byId.area?.options.length).toBe(8)
-  expect(byId.area?.options.reduce((n, o) => n + (o.children?.length ?? 0), 0)).toBe(41)
+  expect(byId.area?.options.reduce((n, o) => n + (o.children?.length ?? 0), 0)).toBe(44)
   expect(byId.fuerte?.options.length).toBe(4)
   expect(byId.fuerte?.options.reduce((n, o) => n + (o.children?.length ?? 0), 0)).toBe(ALL_METRICS.length)
   expect(byId.fuerte?.measure).toBe(false)
@@ -123,7 +127,7 @@ test('every family is a scope, a measure and a color: categories, dimensions, ar
   const names = JSON.parse(page.match(/<script type="application\/json" id="names">([\s\S]*?)<\/script>/)?.[1] ?? '{}')
   expect(Object.keys(names).sort()).toEqual(ALL_METRICS.map(metric => metric.id).sort())
   const measurable = filters.filter(filter => filter.measure).reduce((n, filter) => n + filter.options.length + filter.options.reduce((m, o) => m + (o.children?.length ?? 0), 0), 0)
-  expect(1 + 4 + Object.keys(names).length + measurable).toBe(1 + 4 + ALL_METRICS.length + 11 + 8 + 41)
+  expect(1 + 4 + Object.keys(names).length + measurable).toBe(1 + 4 + ALL_METRICS.length + 11 + 8 + 44)
   // The archetype measure reads every intensity, not only the top two.
   const data = files.slice(1).map(file => file.content).join('')
   expect(data).toMatch(/"mx":\{"arquetipo":\{("[a-z]+":\d+,){10}"[a-z]+":\d+\}\}/)
@@ -177,7 +181,7 @@ test('every hover is a list of short bullets: no line over 110 characters, every
   for (const metric of ALL_METRICS) lines.push(`${metric.name}: ${GUIDE[metric.id]?.how[0] ?? ''}`)
   for (const guide of Object.values(GUIDE)) lines.push(guide.measure, ...guide.how, ...guide.examples.map(example => `«${example}»`))
   for (const item of ARCHETYPES) lines.push(item.xray, item.talent, item.signal, item.genius, item.kryptonite, item.them.xray, item.them.talent, item.them.genius, item.them.kryptonite)
-  lines.push(...Object.values(MEASURE_THEM), ...AREAS_LEGEND_TIP.split('\n'), ...AREAS_LEGEND_TIP_THEM.split('\n'), ...AREAS_ABOUT.split('\n'))
+  lines.push(...Object.values(MEASURE_THEM), ...areasLegendTip().split('\n'), ...areasLegendTipThem().split('\n'), ...areasAbout().split('\n'))
   for (const about of Object.values(CATEGORY_ABOUT)) lines.push(...about.split('\n'))
   for (const filter of PORTAL_FILTERS) lines.push(...(filter.info ?? '').split('\n'))
   const long = lines.filter(line => line.length > TIP_MAX)
@@ -228,10 +232,28 @@ test('0.6.2: the two area measures read «Ocupación» and «Expertise» everywh
     expect(all.includes('Ocupación') && all.includes('Expertise')).toBe(true)
     expect(all.includes('Escala: 10 recién egresado · 100 senior doctoral laureado')).toBe(true)
   }
-  expect(AREAS_LEGEND_TIP).toMatch(/^Ocupación: tu día a día, cuánto de tu trabajo es de esa área \(frecuencia\)\nExpertise: cuánto sabes de verdad: profundidad, lo que dices sin preguntar, anticipas y conectas\n/)
-  expect(AREAS_LEGEND_TIP_THEM).toMatch(/^Ocupación: su día a día, cuánto de su trabajo es de esa área \(frecuencia\)\nExpertise: cuánto sabe de verdad: profundidad, lo que dice sin preguntar, anticipa y conecta\n/)
-  expect(SECOND.test(AREAS_LEGEND_TIP_THEM)).toBe(false)
+  expect(areasLegendTip()).toMatch(/^Ocupación: tu día a día, cuánto de tu trabajo es de esa área \(frecuencia\)\nExpertise: cuánto sabes de verdad: profundidad, lo que dices sin preguntar, anticipas y conectas\n/)
+  expect(areasLegendTipThem()).toMatch(/^Ocupación: su día a día, cuánto de su trabajo es de esa área \(frecuencia\)\nExpertise: cuánto sabe de verdad: profundidad, lo que dice sin preguntar, anticipa y conecta\n/)
+  expect(SECOND.test(areasLegendTipThem())).toBe(false)
   const area = PORTAL_FILTERS.find(filter => filter.id === 'area')
   expect(area?.unit).toBe('Ocupación')
   expect(area?.info).toMatch(/Como medida: Ocupación, de 0 a 100/)
+})
+
+test('the portal comes out in the language in force, with one sibling page per other language and a ?lang= redirect', () => {
+  const team = syntheticTeam(17, true)
+  const build = (lang: 'es' | 'en') => conIdioma(lang, () => portalFiles(syntheticProfile(team), team, syntheticTalent(), 'tu-ai-score', 1))
+  const english = build('en')
+  expect(english.map(file => file.name)).toEqual(['tu-ai-score.html', 'tu-ai-score.e0.js', 'tu-ai-score.es.html'])
+  const page = english[0]?.content ?? ''
+  expect(page.includes('<html lang="en-US">')).toBe(true)
+  expect(page.includes('Your AI Score')).toBe(true)
+  expect(page.includes('"showMore":"Show more"')).toBe(true)
+  for (const spanish of ['Mostrar más', 'Nivel momentáneo', 'Limpiar filtros', 'Solo owners y admins', 'Baja para ver tus', 'CUÁNTO Y CÓMO USAS CLAUDE']) expect(page.includes(`>${spanish}<`) || page.includes(`"${spanish}"`) || page.includes(`'${spanish}'`)).toBe(false)
+  // The sibling is the Spanish page and the redirect names both.
+  expect(english[2]?.content.includes('<html lang="es-MX">')).toBe(true)
+  expect(page.includes('lang=([a-z]{2})')).toBe(true)
+  // The Spanish page keeps its texts.
+  const es = build('es')[0]?.content ?? ''
+  expect(es.includes('"showMore":"Mostrar más"')).toBe(true)
 })

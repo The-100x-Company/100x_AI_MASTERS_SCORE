@@ -1,22 +1,26 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import type { Category, Consumo, MastersProfile, Recommendation, Team, TeamTalent } from '../types'
-import { CATEGORIES, CATEGORY_NAMES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
-import { addReading, buildProfile, codeValues, dayKey, emptyDay, isAutomationCall, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, KEEP_DAYS, mergeLevel, parseJson, prune, remember, totals } from './score'
-import type { DayText, RealMemory, TextLevel, Usage } from './score'
-import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch } from './backfill'
+import { CATEGORIES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
+import { addReading, buildProfile, codeValues, dayKey, emptyDay, isAutomationCall, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, KEEP_DAYS, SCALE_VERSION, memoryOf, memoryStore, mergeLevel, parseJson, prune, rebuildScoreLog, remember, totals } from './score'
+import type { DayText, TextLevel, Usage } from './score'
+import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch, isScheduledRun } from './backfill'
 import type { Sample } from './backfill'
-import { BYLINE, PORTAL_NAME, TITLE, improvements, portalFiles, spider, webIcon } from './visuals'
+import { PORTAL_NAME, improvements, portalFiles, spider, webIcon } from './visuals'
 import { candadoIcon } from './icons'
 import { nameOf, personaOf } from './hash'
 import { cleanPromptText, clipPrompt, fitBudget, sanitizeEntries } from './prompt-text'
-import { celebrations, parseNudges, pickNudge, ruleTips } from './nudge'
-import { homeOf, llaves, separatorOf } from './llaves'
+import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pickNudge, ruleTips } from './nudge'
+import { c, fmt, numero, t } from './i18n'
+import { leeIdioma } from './i18n/deteccion'
+import { nivelNombre } from './i18n/nivel'
+import { conLlave, cuentaActiva, escribeAlmacen, homeOf, leeAlmacen, leeClaudeJson, llaves, origenTexto, separatorOf } from './llaves'
 import type { Llaves } from './llaves'
 import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMA } from './sobres'
 import type { Combinado, Contexto, Sobre } from './sobres'
 import { construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
+import { parseLlave, personaK, pruebaDe, publicaDe, secretoInterno } from './cripto'
 import type { Llave } from './cripto'
 import { construyeGlobal } from './global'
 import type { FilaGlobal, Global, Memo, Organizacion, RespuestaGlobal } from './global'
@@ -30,20 +34,20 @@ import type { TalentStore } from './talent-score'
 import { applyAreaBaseline, areasDeep, areasObserve, areasPayload, readAreas } from './areas'
 import { AREA_BASELINE_E } from './areas-baseline'
 
-// areas: hilo E's b3 cuts (uniform bands, strong area from 20 % of Ocupación, Doctoral at 95). Module level, no `$`; the id travels in the package (areas.v = «r3.b3»).
+// areas: hilo E's b4 cuts (0.8.0) (uniform bands, strong area from 20 % of Ocupación, Doctoral at 95). Module level, no `$`; the id travels in the package (areas.v = «r4.b4»).
 applyAreaBaseline(AREA_BASELINE_E)
 
 // «Tu AI Score» by The 100x Co. Measures how well a person uses Claude on 41 metrics in four categories and
 // sends the scores, never the prompts and never the email (only its hash). Any company can use it: the server
 // knows which organizations and domains belong to which company, and hands each install a key on its first send.
-// On its first run it sweeps the person's last 45 days of local transcripts; after that, code counts every prompt
+// On its first run it sweeps the person's last 60 days of local transcripts; after that, code counts every prompt
 // and tool, Haiku reads each 10-prompt window and Sonnet does the full evaluation once a day.
 
 const PANE = 'x100-masters'
-const VERSION = '0.7.0'
-// The band speaks in first person; the portal keeps «Tu AI Score».
-const BAND_TITLE = 'Mi AI Score'
-const SWEEP = 'v3'
+const VERSION = '0.8.0'
+// The band speaks in first person (panel.banda.titulo); the portal keeps «Tu AI Score».
+// 0.8.0: the sweep reruns once per scale, so every day is read again on it (score.ts SCALE_VERSION).
+const SWEEP = `v4-${SCALE_VERSION}`
 const WINDOW = 10
 const DAY = 86_400_000
 // The doors into Supabase (100x-staging): checked RPCs. The publishable key is public by design; the functions,
@@ -65,7 +69,17 @@ type Trigger = 'ventana' | 'diaria' | 'cierre' | 'barrido'
 type Excerpt = { at: number; text: string }
 // The install's registration: the server's token lives only here (the server keeps its hash). `kid` is the id of the
 // company key the install registered under (its public key derives from it); `empresa_id` binds every envelope.
-type Alta = { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean; kid?: string; persona?: string; at: number }
+// 0.8: `persona` is the plain sha256 of the email (kept only on this computer); `personaK` is what the server knows (S5).
+// An alta with no `personaK` is from 0.7.x and registers again. `rechazo`: the server refused the proof of the key (S1).
+type Alta = { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean; kid?: string; persona?: string; personaK?: string; rechazo?: 'llave' | 'verificador'; at: number }
+// What indexes everything that belongs to one registration: the outbox, the ranking cache, the resend mark, the own combined profile.
+const slotDe = (alta: Alta) => `${alta.empresa_id ?? ''}|${alta.personaK ?? ''}|${alta.kid ?? ''}`
+// A simple counter of what went wrong, for diagnosis: envelopes the server refused, failed combines, refused registrations.
+const anotaError = async ($: EngineInterface, campo: 'rechazados' | 'combina' | 'registro', n = 1) => {
+  const errores = ((await $.store.get('errores').catch(() => undefined)) as Record<string, number> | undefined) ?? {}
+  errores[campo] = (errores[campo] ?? 0) + n
+  await $.store.set('errores', errores).catch(() => undefined)
+}
 
 const profile = atom({ plugin: 'x100-masters', key: 'profile' } as const, null as MastersProfile | null)
 const nudge = atom({ plugin: 'x100-masters', key: 'nudge' } as const, null as Nudge | null)
@@ -135,7 +149,7 @@ let isSweeping = false
 
 // On Team the organization's guard denies `session.identity` to a mod, so the account Claude Code signed in
 // with is read from ~/.claude.json (oauthAccount) when the engine does not answer.
-const identity = async ($: EngineInterface) => {
+const identity = async ($: EngineInterface, reciente = false) => {
   const who = await $.session.identity().catch(() => undefined)
   let email = who?.email ?? ''
   let organizationId = who?.organizationId ?? ''
@@ -143,8 +157,8 @@ const identity = async ($: EngineInterface) => {
   let role = ''
   let seat = ''
   let rate = ''
-  const home = homeOf($.plugin.root)
-  const raw = await $.fs.read(`${home}${separatorOf(home)}.claude.json`).catch(() => '')
+  // 0.8: the Pane's render reads it at most every 30 s (`reciente`).
+  const raw = await leeClaudeJson($, reciente)
   try {
     const account = (JSON.parse(typeof raw === 'string' ? raw : '{}') as { oauthAccount?: { emailAddress?: string; organizationUuid?: string; fullName?: string; displayName?: string; organizationRole?: string; seatTier?: string; userRateLimitTier?: string } }).oauthAccount
     email ||= account?.emailAddress ?? ''
@@ -180,23 +194,109 @@ const readAlta = async ($: EngineInterface): Promise<Alta> => {
   return alta
 }
 
-// The install's registration: asked once per person and company key; a company that is not registered is asked again after
-// a day. Without the company key (X100_SCORE_KEY) nothing is registered and nothing is sent.
+// The registrations remembered per person, so an account that comes back (two companies on one computer) finds its own
+// token again. `alta` stays the slot of the active one.
+type Altas = Record<string, Alta>
+
+// A refused token (or a key that changed): the active registration and its copy in the map are forgotten.
+const forgetAlta = async ($: EngineInterface) => {
+  const current = await load<Alta>($, 'alta', { at: 0 })
+  if (current.persona !== undefined) {
+    const map = await load<Altas>($, 'altas', {})
+    delete map[current.persona]
+    await $.store.set('altas', map)
+  }
+  await $.store.set('alta', { at: 0 })
+}
+
+// Registering is what rotates the install's token on the server (it keeps five). So it is single-flight per person and key
+// id: the send, the ranking, the 100x tab and the combiner all ask at the start of a session, and four calls at once were
+// four tokens, the oldest revoked under the others. After an attempt that did not settle, it waits two minutes.
+const enrolling = new Map<string, Promise<Alta | null>>()
+const lastTry = new Map<string, number>()
+const RETRY_AFTER = 2 * 60_000
+
+// The install's registration: asked once per person and company key id (kept per person, so switching accounts does not
+// ask again); a company that is not registered is asked again after a day. Without the company key nothing is registered
+// and nothing is sent.
+const ALTA_LOCK = 'altaEnCurso'
+type AltaLock = { id: string; at: number; mine: number }
+
 const enroll = async ($: EngineInterface, who: Who, key: Llave | null): Promise<Alta | null> => {
   const alta = await readAlta($)
-  if (key === null) return null
-  const mine = alta.persona === who.persona && alta.kid === key.id
+  if (key === null || who.persona === '') return null
+  // 0.8 (S5): what the server knows of the person depends on the company key. A 0.7.x alta (no personaK) does not match and
+  // the install registers again with the proof of the key (S1).
+  const pk = personaK(key, who.persona)
+  const mine = alta.persona === who.persona && alta.kid === key.id && alta.personaK === pk
   if (mine && alta.llave !== undefined) return alta
-  if (mine && alta.empresa === null && Date.now() - alta.at < DAY) return alta
+  if (mine && alta.rechazo === undefined && alta.empresa === null && Date.now() - alta.at < DAY) return alta
+  // A key the server did not accept for this company: asked again after an hour (or at once with /masters-llave).
+  if (mine && alta.rechazo !== undefined && Date.now() - alta.at < 60 * 60_000) return alta
+  // Another account of this computer registered before under this very key id: back to its slot, no new token.
+  const kept = (await load<Altas>($, 'altas', {}))[who.persona]
+  if (kept !== undefined && kept.kid === key.id && kept.personaK === pk && kept.llave !== undefined && kept.empresa_id !== undefined) {
+    await $.store.set('alta', kept)
+
+    return kept
+  }
   // Membership is the email domain, not the Claude organization: a personal plan (other organization, no role, other
   // license) still sends its domain and the server decides. The organization travels as plain data, empty if unknown.
-  if (who.persona === '' || !/^[^@\s]+\.[^@\s]+$/.test(who.dominio)) return null
-  const answer = await $.http
-    .fetch(REGISTER_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_persona: who.persona, p_dominio: who.dominio, p_organizacion: who.organizationId, p_clave_publica: clavePublica(key, who.persona) }) })
-    .then(response => (response.ok ? (JSON.parse(response.text) as { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean }) : undefined))
-    .catch(() => undefined)
-  if (answer === undefined) return null
-  const next: Alta = { empresa: answer.empresa ?? null, persona: who.persona, kid: key.id, at: Date.now() }
+  if (!/^[^@\s]+\.[^@\s]+$/.test(who.dominio)) return null
+  const id = `${who.persona}|${key.id}`
+  const running = enrolling.get(id)
+  if (running !== undefined) return running
+  if (Date.now() - (lastTry.get(id) ?? 0) < RETRY_AFTER) return null
+  lastTry.set(id, Date.now())
+  // The promise is in `enrolling` before the first await, so every caller of this module waits on the same registration.
+  const task = registerLocked($, who, key, pk, id).finally(() => enrolling.delete(id))
+  enrolling.set(id, task)
+
+  return task
+}
+
+// 0.8 (M9): every open session runs its own copy of the mod but they share the store. The lock lives there, so two sessions
+// do not register at once and revoke each other's token; the one that loses finds the winner's alta in `altas` next time.
+const registerLocked = async ($: EngineInterface, who: Who, key: Llave, pk: string, id: string): Promise<Alta | null> => {
+  const lock = await load<AltaLock | null>($, ALTA_LOCK, null)
+  if (lock !== null && lock.id === id && Date.now() - lock.at < RETRY_AFTER) return null
+  const mineLock = Date.now() + Math.random()
+  await $.store.set(ALTA_LOCK, { id, at: Date.now(), mine: mineLock })
+  // Another session wrote over our mark: it registers. (A store that keeps nothing does not block the registration.)
+  const back = await load<AltaLock | null>($, ALTA_LOCK, null)
+  if (back !== null && back.mine !== mineLock) return null
+  try {
+    return await registerInstall($, who, key, pk)
+  } finally {
+    await $.store.set(ALTA_LOCK, null).catch(() => undefined)
+  }
+}
+
+type RespuestaAlta = { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean }
+
+const registerInstall = async ($: EngineInterface, who: Who, key: Llave, pk: string): Promise<Alta | null> => {
+  // S1: the proof that this install holds the company key; S5: `p_abierta` (the plain sha256) is read by the function to find the
+  // person in `aceptados`, `admins` and `perfiles`, and is not stored.
+  const clave = clavePublica(key, pk)
+  const body = { p_persona: pk, p_dominio: who.dominio, p_organizacion: who.organizationId, p_clave_publica: clave, p_prueba: pruebaDe(key, pk, clave), p_abierta: who.persona }
+  const response = await $.http.fetch(REGISTER_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) }).catch(() => undefined)
+  if (response === undefined) return null
+  if (!response.ok) {
+    const rechazo = /llave de empresa no coincide/.test(response.text) ? 'llave' : /empresa sin verificador/.test(response.text) ? 'verificador' : undefined
+    if (rechazo === undefined) return null
+    await anotaError($, 'registro')
+    const refused: Alta = { persona: who.persona, personaK: pk, kid: key.id, rechazo, at: Date.now() }
+    await $.store.set('alta', refused)
+
+    return refused
+  }
+  let answer: RespuestaAlta
+  try {
+    answer = JSON.parse(response.text) as RespuestaAlta
+  } catch {
+    return null
+  }
+  const next: Alta = { empresa: answer.empresa ?? null, persona: who.persona, personaK: pk, kid: key.id, at: Date.now() }
   if (typeof answer.llave === 'string') next.llave = answer.llave
   if (typeof answer.empresa_id === 'string') next.empresa_id = answer.empresa_id
   if (typeof answer.ranking === 'string') next.ranking = answer.ranking
@@ -204,11 +304,32 @@ const enroll = async ($: EngineInterface, who: Who, key: Llave | null): Promise<
   next.interna = answer.interna === true
   if (typeof answer.empresa === 'string') await $.store.set('empresaVista', answer.empresa)
   await $.store.set('alta', next)
+  if (next.llave !== undefined) await $.store.set('altas', { ...(await load<Altas>($, 'altas', {})), [who.persona]: next })
 
   return next
 }
 
+// The keys, with 100x's private one when this account is a registered 100x one: that is known only from the registration,
+// so the first read of a new account registers it (once, single-flight) and reads again.
+const llavesListas = async ($: EngineInterface, reciente = false): Promise<Llaves> => {
+  const keys = await llaves($, reciente)
+  if (keys.actual === null || keys.privada100x !== null) return keys
+  const alta = await enroll($, await identity($, reciente), keys.actual)
+  // Only a registration that says «internal» can change the answer.
+  if (alta?.interna !== true) return keys
+
+  return llaves($, reciente)
+}
+
 const today = () => dayKey(Date.now())
+
+// The language is detected once (hooks/i18n/deteccion.ts: Claude Code's `language` setting, then the system's) and fixed for
+// the module (fijaIdioma). `session.start` reads it first; any entry point that draws or answers before that awaits the same read.
+let idiomaListo: Promise<unknown> | null = null
+const asegura = async ($: EngineInterface): Promise<void> => {
+  idiomaListo ??= leeIdioma($).catch(() => undefined)
+  await idiomaListo
+}
 
 const refreshNudge = async ($: EngineInterface, built: MastersProfile, usage: Usage) => {
   const now = Date.now()
@@ -224,8 +345,8 @@ const refreshNudge = async ($: EngineInterface, built: MastersProfile, usage: Us
   await update($, nudge, () => chosen)
   // Today's score and place, for tomorrow's celebrations (two weeks kept).
   const keep = (record: Record<string, unknown>, days = 14) => Object.keys(record).sort().slice(0, -days).forEach(day => delete record[day])
-  log[key] = { real: built.potential?.score ?? built.score, actual: built.score }
-  keep(log, KEEP_DAYS) // 0.7.0: 45 days, what the one-time resend of past days reads
+  log[key] = { real: built.potential?.score ?? built.score, actual: built.score, escala: SCALE_VERSION }
+  keep(log, KEEP_DAYS) // 60 days (0.8.0, was 45): what the one-time resend of past days reads
   await $.store.set('scoreLog', log)
   const at = (team?.personas ?? []).findIndex(person => person.yo)
   if (at >= 0) {
@@ -239,7 +360,7 @@ const refresh = async ($: EngineInterface) => {
   const now = Date.now()
   const { email } = await identity($)
   const usage = prune(await load<Usage>($, 'usage', {}), now)
-  const memory = await load<RealMemory>($, 'realMemory', {})
+  const memory = memoryOf(await load<unknown>($, 'realMemory', null))
   const built = buildProfile(
     email,
     usage,
@@ -250,7 +371,7 @@ const refresh = async ($: EngineInterface) => {
     now,
     memory,
   )
-  if (Object.keys(built.realToday).length > 0) await $.store.set('realMemory', remember(memory, now, built.realToday))
+  if (Object.keys(built.realToday).length > 0) await $.store.set('realMemory', memoryStore(remember(memory, now, built.realToday)))
   await update($, profile, () => built)
   await refreshNudge($, built, usage).catch(() => undefined)
 
@@ -280,13 +401,16 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   const who = await identity($)
   const keys = await llaves($)
   const alta = await enroll($, who, keys.actual)
-  if (keys.actual === null || alta?.llave === undefined || alta.empresa_id === undefined) return
+  if (keys.actual === null || alta?.llave === undefined || alta.empresa_id === undefined || alta.personaK === undefined) return
   const built = await refresh($)
   const now = Date.now()
   const usage = await load<Usage>($, 'usage', {})
   const day = dayKey(now)
   const at = new Date(now).toISOString()
-  const context: Contexto = { llave: keys.actual, empresaId: alta.empresa_id, empresa: alta.empresa ?? '', persona: who.persona, perfil: alta.perfil === true, version: VERSION }
+  const slot = slotDe(alta)
+  // 0.8 (S5): the envelopes are bound to persona_k; the plain sha256 goes only inside the contribution sealed for 100x.
+  const context: Contexto = { llave: keys.actual, empresaId: alta.empresa_id, empresa: alta.empresa ?? '', persona: alta.personaK, abierta: who.persona, perfil: alta.perfil === true, version: VERSION }
+  const propio = await load<{ slot?: string; combinado?: Combinado } | null>($, 'combinadoPropio', null)
   let aporte: { uso: Usage; texto: Record<string, TextLevel>; dayText: DayText } | null = null
   if (context.perfil) {
     const from = dayKey(now - KEEP_DAYS * DAY)
@@ -301,16 +425,22 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
     talento: talentOf(await load<TalentStore>($, 'talento', emptyTalent())),
     areas: areasPayload(await readAreas($)), // areas: scores only, never phrases or evidence
     consumo: consumoOf(await load<Spend>($, 'consumo', {}), now),
-    combinado: await load<Combinado | null>($, 'combinadoPropio', null),
+    combinado: propio?.slot === slot && propio.combinado !== undefined ? propio.combinado : null,
     aporte,
   })
-  // Once per install and company key: the score log's past days go too, so the ranking and 100x's copy have history.
+  // Once per registration (company, persona_k, key id) and scale: the score log's past days go too, so the ranking and 100x's
+  // copy have history. 0.8.0: only days read on the current scale go; the mark carries the scale, so a new scale resends the window.
   const resent = await load<string[]>($, 'reenvio', [])
-  const first = !resent.includes(keys.actual.id)
+  const mark = `${slot}@${SCALE_VERSION}`
+  const first = !resent.includes(mark)
   const log = await load<ScoreLog>($, 'scoreLog', {})
-  const past = first ? Object.entries(log).filter(([key]) => key < day && key >= dayKey(now - KEEP_DAYS * DAY)).map(([key, entry]) => armaSobrePasado(context, key, at, who.nombre, entry.actual)) : []
-  // Only sealed envelopes of this version stay queued: plain 0.6.x packages (schemas /3 and /4) are dropped, never sent.
-  const queued = (await load<Sobre[]>($, 'outbox', [])).filter(entry => entry.esquema === ESQUEMA)
+  const past = first ? Object.entries(log).filter(([key, entry]) => key < day && key >= dayKey(now - KEEP_DAYS * DAY) && entry.escala === SCALE_VERSION).map(([key, entry]) => armaSobrePasado(context, key, at, who.nombre, entry.actual)) : []
+  // 0.8 (M2): the outbox is per registration; an envelope sealed for one account is never sent with another account's token.
+  // Only /6 envelopes stay queued: /5 ones are bound to the person in plain (S5) and the server no longer shows them, and the
+  // past-days resend rebuilds that window under persona_k. Older ones (0.6.x plain) are dropped too, never sent.
+  const stored = await load<Record<string, Sobre[]> | Sobre[]>($, 'outbox', {})
+  const bandeja: Record<string, Sobre[]> = Array.isArray(stored) ? {} : stored
+  const queued = (Array.isArray(bandeja[slot]) ? (bandeja[slot] as Sobre[]) : []).filter(entry => entry.esquema === ESQUEMA)
   const byRow = new Map<string, Sobre>()
   for (const entry of [...queued, ...past, sealed]) byRow.set(`${entry.herramienta}|${entry.dia}`, entry)
   const all = [...byRow.values()].slice(-60)
@@ -318,22 +448,28 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   const outcome = await post($, alta.llave, all)
   if (outcome === 'key') {
     // A revoked token: forget it so the next send registers again. The envelopes do not depend on it and stay queued.
-    await $.store.set('alta', { at: 0 })
+    await forgetAlta($)
     left.push(...all)
   } else if (outcome === 'retry') left.push(...all)
   else if (outcome === 'refused' && all.length > 1) {
     // One bad envelope must not take the rest with it: one by one, and only the refused ones are dropped.
+    let dropped = 0
     for (const entry of all) {
       const each = await post($, alta.llave, [entry])
       if (each === 'retry' || each === 'key') left.push(entry)
+      else if (each === 'refused') dropped += 1
     }
-  }
-  await $.store.set('outbox', left)
-  if (first && !left.some(entry => past.includes(entry))) await $.store.set('reenvio', [...resent, keys.actual.id])
+    if (dropped > 0) await anotaError($, 'rechazados', dropped)
+  } else if (outcome === 'refused') await anotaError($, 'rechazados', all.length)
+  const nextBandeja = { ...bandeja }
+  if (left.length > 0) nextBandeja[slot] = left
+  else delete nextBandeja[slot]
+  await $.store.set('outbox', nextBandeja)
+  if (first && !left.some(entry => past.includes(entry))) await $.store.set('reenvio', [...resent, mark].slice(-20))
 }
 
 // The ranking with nobody in it, to say why: this computer has no key, or its key opens none of the rows.
-const withoutRows = (company: string, estado: 'sin-llave' | 'no-coincide'): Team => ({ empresa: company, ranking: `Ranking ${company}`, admin: false, corte: '', personas: [], metricas: {}, categorias: {} as Team['categorias'], estado })
+const withoutRows = (company: string, estado: 'sin-llave' | 'no-coincide'): Team => ({ empresa: company, ranking: fmt(t().panel.ranking, { empresa: company }), admin: false, corte: '', personas: [], metricas: {}, categorias: {} as Team['categorias'], estado })
 
 // The company's ranking for the portal and the panel: the server hands back sealed rows, this computer opens them with the
 // company key and rebuilds the ranking (hooks/equipo.ts). Cached for ten minutes; a refusal leaves the last one.
@@ -347,15 +483,19 @@ const fetchTeam = async ($: EngineInterface): Promise<Team | null> => {
 
     return company === null ? null : withoutRows(company, 'sin-llave')
   }
-  if (alta?.llave === undefined || alta.empresa_id === undefined) return null
-  // Ten minutes, and never across versions nor keys: a role or a field the server just learned shows up at once.
+  // 0.8 (S1): the server did not accept this key for the company: the ranking says the key does not match.
+  if (alta?.rechazo === 'llave') return withoutRows((await load<string | null>($, 'empresaVista', null)) ?? who.dominio, 'no-coincide')
+  if (alta?.llave === undefined || alta.empresa_id === undefined || alta.personaK === undefined) return null
+  // Ten minutes, and never across versions nor registrations (0.8, M7: company, persona_k and key id): a role or a field the
+  // server just learned shows up at once, and one account never sees the ranking cached for another.
+  const slot = slotDe(alta)
   const cached = await load<{ at: number; team: Team | null; v?: string; k?: string }>($, 'team', { at: 0, team: null })
-  const mine = cached.team !== null && cached.k === keys.actual.id
+  const mine = cached.team !== null && cached.k === slot
   if (mine && cached.v === VERSION && cached.team?.ranking !== undefined && Date.now() - cached.at < 10 * 60_000) return cached.team
   const answer = await $.http
     .fetch(TEAM_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave, p_rol: who.rol }) })
     .then(async response => {
-      if (!response.ok && /llave no válida/.test(response.text)) await $.store.set('alta', { at: 0 })
+      if (!response.ok && /llave no válida/.test(response.text)) await forgetAlta($)
 
       return response.ok ? (JSON.parse(response.text) as RespuestaEquipo) : null
     })
@@ -363,12 +503,15 @@ const fetchTeam = async ($: EngineInterface): Promise<Team | null> => {
   if (answer === null) return mine ? cached.team : null
   const open = [keys.actual, ...(keys.anterior === null ? [] : [keys.anterior])]
   const empresaId = answer.empresa_id ?? alta.empresa_id
-  // The caller's combined profile (design section 6): sealed to this install, opened with its pair; kept for the next envelope.
+  // The caller's combined profile (design section 6): sealed to this install, opened with its pair and 100x's public key (S3, `c1`
+  // only); kept for the next envelope under this registration (M8). The server saying null forgets it.
   let own: Combinado | null = null
-  for (const key of open) own ??= abreCombinado(key, empresaId, who.persona, answer.combinado)
-  if (own !== null) await $.store.set('combinadoPropio', own)
+  const x100 = keys.privada100x === null ? undefined : publicaDe(keys.privada100x)
+  for (const key of open) own ??= abreCombinado(key, empresaId, alta.personaK, answer.combinado, x100)
+  if (own !== null) await $.store.set('combinadoPropio', { slot, combinado: own })
+  else if (answer.combinado === null || answer.combinado === undefined) await $.store.set('combinadoPropio', null)
   const { team } = construyeEquipo({ ...answer, empresa_id: empresaId }, open, own)
-  await $.store.set('team', { at: Date.now(), team, v: VERSION, k: keys.actual.id })
+  await $.store.set('team', { at: Date.now(), team, v: VERSION, k: slot })
 
   return team
 }
@@ -384,21 +527,22 @@ let globalTry = 0
 let globalNow: { at: number; day: string; data: Global } | null = null
 
 const fetchGlobal = async ($: EngineInterface): Promise<boolean> => {
-  const keys = await llaves($)
+  const keys = await llavesListas($)
   if (keys.privada100x === null || keys.actual === null) return false
   const who = await identity($)
   const alta = await enroll($, who, keys.actual)
   if (alta?.llave === undefined) return false
+  // 0.8 (S2): the internal RPCs also ask for the secret derived from 100x's private key; the server keeps only its hash.
   const answer = await $.http
-    .fetch(GLOBAL_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave }) })
+    .fetch(GLOBAL_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave, p_interna: secretoInterno(keys.privada100x) }) })
     .then(async response => {
-      if (!response.ok && /llave no válida/.test(response.text)) await $.store.set('alta', { at: 0 })
+      if (!response.ok && /llave no válida/.test(response.text)) await forgetAlta($)
 
       return response.ok ? (JSON.parse(response.text) as RespuestaGlobal) : null
     })
     .catch(() => null)
   if (answer === null) return false
-  const next: GlobalCache = { at: Date.now(), filas: Array.isArray(answer.filas) ? answer.filas : [], k: keys.actual.id }
+  const next: GlobalCache = { at: Date.now(), filas: Array.isArray(answer.filas) ? answer.filas : [], k: slotDe(alta) }
   globalRows = next
   // Only the sealed rows are stored, and only when they are small enough to be worth it.
   if (JSON.stringify(next.filas).length < GLOBAL_STORE_LIMIT) await $.store.set('global', next).catch(() => undefined)
@@ -414,7 +558,7 @@ const combinaPerfiles = async ($: EngineInterface): Promise<void> => {
   if (combinando) return
   combinando = true
   try {
-    const keys = await llaves($)
+    const keys = await llavesListas($)
     if (keys.privada100x === null || keys.actual === null) return
     const now = Date.now()
     if (now - (await load<number>($, 'combinadoAt', 0)) < 60 * 60_000) return
@@ -423,14 +567,22 @@ const combinaPerfiles = async ($: EngineInterface): Promise<void> => {
     if (alta?.llave === undefined) return
     // The mark goes first: a failure waits for the next hour instead of retrying on every render.
     await $.store.set('combinadoAt', now)
+    const interna = secretoInterno(keys.privada100x)
     const answer = await $.http
-      .fetch(APORTES_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave }) })
+      .fetch(APORTES_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave, p_interna: interna }) })
       .then(response => (response.ok ? (JSON.parse(response.text) as RespuestaAportes) : null))
       .catch(() => null)
-    if (answer === null) return
+    if (answer === null) {
+      await anotaError($, 'combina')
+      return
+    }
     const { filas } = calculaCombinados(answer, keys.privada100x, now)
     for (let from = 0; from < filas.length; from += 100) {
-      await $.http.fetch(COMBINA_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave, p_filas: filas.slice(from, from + 100) }) }).catch(() => undefined)
+      const ok = await $.http
+        .fetch(COMBINA_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave, p_interna: interna, p_filas: filas.slice(from, from + 100) }) })
+        .then(response => response.ok)
+        .catch(() => false)
+      if (!ok) await anotaError($, 'combina')
     }
   } finally {
     combinando = false
@@ -439,7 +591,7 @@ const combinaPerfiles = async ($: EngineInterface): Promise<void> => {
 
 // Haiku reads 10 prompts against the fixed rubric and labels each one for the talent X-ray.
 const readPrompts = async ($: EngineInterface, prompts: readonly Sample[]) => {
-  const result = await ask($, { model: 'haiku', system: HAIKU_SYSTEM, prompt: prompts.map((sample, i) => `### Prompt ${i + 1}\n${sample.text}`).join('\n\n'), maxTokens: 1_600, timeoutMs: 60_000 }).catch(() => undefined)
+  const result = await ask($, { model: 'haiku', system: HAIKU_SYSTEM, prompt: `${prompts.map((sample, i) => `### Prompt ${i + 1}\n${sample.text}`).join('\n\n')}\n\n${instruccionConsejos()}`, maxTokens: 1_600, timeoutMs: 60_000 }).catch(() => undefined)
 
   return result?.isAnswered === true ? parseJson(result.text) : undefined
 }
@@ -495,6 +647,8 @@ const evaluateDaily = async ($: EngineInterface) => {
     `Ayer (${yesterday}): ${day === undefined ? 'sin uso' : JSON.stringify({ prompts: day.prompts, sesiones: day.sessions, herramientas: day.tools, artefactos: day.artifacts ?? 0, nube: day.cloud ?? 0, movil: day.mobile ?? 0, automatizaciones: day.auto ?? 0, especificaciones: day.plans })}`,
     'Extractos de prompts recientes:',
     ...excerpts.map(excerpt => `- ${excerpt.text}`),
+    '',
+    instruccionDiaria(),
   ].join('\n')
   const result = await ask($, { model: 'sonnet', system: SONNET_SYSTEM, prompt, maxTokens: 2_800, timeoutMs: 120_000 }).catch(() => undefined)
   const parsed = result?.isAnswered === true ? parseJson(result.text) : undefined
@@ -512,7 +666,7 @@ const evaluateDaily = async ($: EngineInterface) => {
   await send($, 'diaria')
 }
 
-// First run (and once per new sweep version): rebuild the last 45 days from the person's local transcripts,
+// First run (and once per new sweep version or scale): rebuild the last 60 days from the person's local transcripts,
 // read one sample of each day with Haiku, then send. Runs once per person and machine, in the background.
 const sweep = async ($: EngineInterface) => {
   if (isSweeping || (await load<string>($, 'barrido', '')) === SWEEP) return
@@ -548,13 +702,13 @@ const sweep = async ($: EngineInterface) => {
       }
     }
     const swept = finishSweep(state)
-    // The sweep is the truth for the days it saw; phone use is only seen live, so it is kept.
+    // The sweep is the truth for the days it saw; phone use seen live (prompts that arrived by Remote Control) is kept too, once.
     const live = await load<Usage>($, 'usage', {})
     const usage: Usage = { ...live }
-    for (const [key, day] of Object.entries(swept)) usage[key] = { ...day, mobile: live[key]?.mobile ?? 0 }
+    for (const [key, day] of Object.entries(swept)) usage[key] = { ...day, mobile: Math.max(day.mobile ?? 0, live[key]?.mobile ?? 0) }
     await $.store.set('usage', prune(usage, now))
     const done = await load<string[]>($, 'barridoLeidos', [])
-    for (const key of Object.keys(swept).sort().slice(-45)) {
+    for (const key of Object.keys(swept).sort().slice(-KEEP_DAYS)) {
       // A day already read by this sweep version is not read again (a sweep cut short resumes).
       if (done.includes(key)) continue
       const sample = pickPrompts(state.samples[key] ?? [])
@@ -566,6 +720,10 @@ const sweep = async ($: EngineInterface) => {
       done.push(key)
       await $.store.set('barridoLeidos', done)
     }
+    // 0.8.0: the past days of the score log, rebuilt on the current scale; entries of the live log of this scale stay.
+    const rebuilt = rebuildScoreLog(usage, await load<DayText>($, 'dayText', {}), now)
+    const current = Object.fromEntries(Object.entries(await load<ScoreLog>($, 'scoreLog', {})).filter(([, entry]) => entry.escala === SCALE_VERSION))
+    await $.store.set('scoreLog', { ...rebuilt, ...current })
     await $.store.set('barrido', SWEEP)
     await $.store.set('barridoLeidos', [])
     await send($, 'barrido')
@@ -612,7 +770,7 @@ const openPane = async ($: EngineInterface) => {
   await refresh($)
   void fetchTeam($).catch(() => undefined)
   void actualiza100x($).catch(() => undefined)
-  await $.ui.open({ id: PANE, title: `${TITLE} ${BYLINE}` })
+  await $.ui.open({ id: PANE, title: t().panel.tituloPanel })
 }
 
 // The portal: a page and its data files (each under the host's 4 MB write limit), written next to the person's Claude
@@ -630,19 +788,20 @@ const openReport = async ($: EngineInterface) => {
     const areas = await readAreas($) // areas: the person's own evidence shows only in their own portal
     const areasView = { view: areasPayload(areas), evidence: areas.evidence }
     const team = await fetchTeam($).catch(() => null)
+    const global100x = await globalParaPortal($).catch(() => null) // 0.7.1: the «100x» tab of the portal (only with 100x's private key)
     const stamp = Date.now()
     const places: [string, string][] = [[`${home}${sep}.claude`, PORTAL_NAME], [$.plugin.root, PORTAL_NAME], [home, 'mi-ai-score']]
     let path: string | null = null
     for (const [folder, base] of places) {
       // The data first and the page last: a page is never left pointing at files that were not written.
-      const files = portalFiles(built, team, talent, base, stamp, areasView)
+      const files = portalFiles(built, team, talent, base, stamp, areasView, global100x)
       const page = files[0]
       try {
         for (const file of [...files.slice(1), ...(page === undefined ? [] : [page])]) await $.fs.write(`${folder}${sep}${file.name}`, file.content)
         path = `${folder}${sep}${base}.html`
         break
       } catch (x) {
-        failed.push(`escribir: ${reason(x)}`)
+        failed.push(fmt(t().panel.portal.fallaEscribir, { motivo: reason(x) }))
       }
     }
     if (path === null) throw new Error(failed.join(' · '))
@@ -653,12 +812,12 @@ const openReport = async ($: EngineInterface) => {
 
         return
       } catch (x) {
-        failed.push(`abrir: ${reason(x)}`)
+        failed.push(fmt(t().panel.portal.fallaAbrir, { motivo: reason(x) }))
       }
     }
-    $.ui.toast(`Mi AI Score: el portal está en ${path}, ábrelo desde ahí (${failed.join(' · ')})`)
+    $.ui.toast(fmt(t().panel.portal.ubicacion, { ruta: path, fallos: failed.join(' · ') }))
   } catch (x) {
-    $.ui.toast(`Mi AI Score no pudo abrir el portal: ${reason(x)}`)
+    $.ui.toast(fmt(t().panel.portal.noAbrio, { motivo: reason(x) }))
   }
 }
 
@@ -668,8 +827,8 @@ const openReport = async ($: EngineInterface) => {
 export type PaneTab = { id: string; label: string; visible: (keys: Llaves) => boolean }
 const X100_TAB_READY = true
 export const PANE_TABS: PaneTab[] = [
-  { id: 'mi-nivel', label: 'Mi nivel', visible: () => true },
-  { id: '100x', label: '100x', visible: keys => X100_TAB_READY && keys.privada100x !== null },
+  { id: 'mi-nivel', get label() { return t().panel.tabs.miNivel }, visible: () => true },
+  { id: '100x', get label() { return t().panel.tabs.x100 }, visible: keys => X100_TAB_READY && keys.privada100x !== null },
 ]
 // The tab state of the panel, for the modules that add tabs.
 export { paneTab }
@@ -687,24 +846,24 @@ const panelMiNivel = async ($: EngineInterface, e: Parameters<EngineInterface['u
   return (
     <Box flexDirection="column" gap={1} paddingX={1}>
       <Box key="head" flexDirection="row" justifyContent="space-between">
-        <Text bold>{shown.potential === null ? `${TITLE} ${BYLINE} · ${shown.score} · ${shown.tier}` : `${TITLE} ${BYLINE} · real ${shown.potential.score} · hoy ${shown.score}`}</Text>
-        <Button key="masters-report" plain label="Abrir el portal" onPress={() => openReport($)}>
+        <Text bold>{shown.potential === null ? fmt(t().panel.mi.cabeza, { puntaje: shown.score, nivel: nivelNombre(shown.score) }) : fmt(t().panel.mi.cabezaReal, { real: shown.potential.score, hoy: shown.score })}</Text>
+        <Button key="masters-report" plain label={t().panel.mi.abrirPortal} onPress={() => openReport($)}>
           <Text color="#6D92D6">↗</Text>
         </Button>
       </Box>
       {CATEGORIES.map(category => (
         <Box key={`cat-${category}`} flexDirection="column">
           {Svg ? (
-            <Svg source={spider(shown, category, 560, team)} alt={`${CATEGORY_NAMES[category]}: ${shown.categories[category] ?? 'sin datos'}`} width={560} isInteractive />
+            <Svg source={spider(shown, category, 560, team)} alt={`${c().categorias[category].nombre}: ${shown.categories[category] ?? t().panel.mi.sinDatos}`} width={560} isInteractive />
           ) : (
-            <Text bold>{`${CATEGORY_NAMES[category]} · ${shown.categories[category] ?? '—'}`}</Text>
+            <Text bold>{`${c().categorias[category].nombre} · ${shown.categories[category] ?? '—'}`}</Text>
           )}
           {improvements(shown, category).map((tip, i) => (
             <Text key={`r-${category}-${i}`} color="#E6E8EA">{`• ${tip}`}</Text>
           ))}
         </Box>
       ))}
-      <Text key="count" color="#84888E">{`${shown.prompts.toLocaleString('es-MX')} prompts analizados · últimos ${shown.days} días de uso`}</Text>
+      <Text key="count" color="#84888E">{fmt(t().panel.mi.conteo, { n: numero(shown.prompts), dias: shown.days })}</Text>
     </Box>
   )
 }
@@ -723,27 +882,27 @@ const pad = (text: string, width: number, align: Column['align']) => {
   return align === 'flex-end' ? cut.padStart(width) : cut.padEnd(width)
 }
 const ORG_COLUMNS: Column[] = [
-  { id: 'org', label: 'Organización', width: 24, align: 'flex-start' },
-  { id: 'activos', label: 'Activos', width: 9, align: 'flex-end' },
-  { id: 'media', label: 'Media', width: 9, align: 'flex-end' },
-  { id: 'mediana', label: 'Mediana', width: 9, align: 'flex-end' },
-  { id: 'mejor', label: 'Mejor', width: 9, align: 'flex-end' },
-  { id: 'cambio', label: 'Cambio', width: 9, align: 'flex-end' },
+  { id: 'org', get label() { return t().panel.x100.cols.org }, width: 24, align: 'flex-start' },
+  { id: 'activos', get label() { return t().panel.x100.cols.activos }, width: 9, align: 'flex-end' },
+  { id: 'media', get label() { return t().panel.x100.cols.media }, width: 9, align: 'flex-end' },
+  { id: 'mediana', get label() { return t().panel.x100.cols.mediana }, width: 9, align: 'flex-end' },
+  { id: 'mejor', get label() { return t().panel.x100.cols.mejor }, width: 9, align: 'flex-end' },
+  { id: 'cambio', get label() { return t().panel.x100.cols.cambio }, width: 9, align: 'flex-end' },
 ]
 const PEOPLE_COLUMNS: Column[] = [
-  { id: 'usuario', label: 'Persona', width: 12, align: 'flex-start' },
-  { id: 'puntaje', label: 'Puntaje', width: 9, align: 'flex-end' },
-  { id: 'nivel', label: 'Nivel', width: 27, align: 'flex-start' },
-  { id: 'herramienta', label: 'Herr.', width: 7, align: 'flex-end' },
-  { id: 'estructura', label: 'Estr.', width: 7, align: 'flex-end' },
-  { id: 'sistema', label: 'Sist.', width: 7, align: 'flex-end' },
-  { id: 'valor', label: 'Valor', width: 7, align: 'flex-end' },
-  { id: 'dia', label: 'Día', width: 8, align: 'flex-end' },
+  { id: 'usuario', get label() { return t().panel.x100.cols.usuario }, width: 12, align: 'flex-start' },
+  { id: 'puntaje', get label() { return t().panel.x100.cols.puntaje }, width: 9, align: 'flex-end' },
+  { id: 'nivel', get label() { return t().panel.x100.cols.nivel }, width: 27, align: 'flex-start' },
+  { id: 'herramienta', get label() { return t().panel.x100.cols.herramienta }, width: 7, align: 'flex-end' },
+  { id: 'estructura', get label() { return t().panel.x100.cols.estructura }, width: 7, align: 'flex-end' },
+  { id: 'sistema', get label() { return t().panel.x100.cols.sistema }, width: 7, align: 'flex-end' },
+  { id: 'valor', get label() { return t().panel.x100.cols.valor }, width: 7, align: 'flex-end' },
+  { id: 'dia', get label() { return t().panel.x100.cols.dia }, width: 8, align: 'flex-end' },
 ]
 
 // Ten minutes of cache and at most one try a minute; a new answer redraws the tab. The combined profiles go along (hourly).
 const actualiza100x = async ($: EngineInterface): Promise<void> => {
-  if ((await llaves($)).privada100x === null) return
+  if ((await llavesListas($)).privada100x === null) return
   void combinaPerfiles($).catch(() => undefined)
   const cached = globalRows ?? (await load<GlobalCache | null>($, 'global', null))
   if (cached !== null && globalRows === null) globalRows = cached
@@ -751,6 +910,26 @@ const actualiza100x = async ($: EngineInterface): Promise<void> => {
   if (Date.now() - globalTry < 60_000) return
   globalTry = Date.now()
   if (await fetchGlobal($)) await update($, datos100x, n => n + 1)
+}
+
+// The portal's «100x» tab (0.7.1): the same route as the panel (sealed rows cached ten minutes, opened in memory with
+// 100x's private key, figures from global.ts), awaited here so the page is written with data. Null without the key;
+// with the key but no rows it is an empty `Global` (the tab shows its totals as «–»). Also starts the combined profiles.
+const globalParaPortal = async ($: EngineInterface): Promise<Global | null> => {
+  const keys = await llavesListas($)
+  if (keys.privada100x === null) return null
+  void combinaPerfiles($).catch(() => undefined)
+  let cached = globalRows ?? (await load<GlobalCache | null>($, 'global', null))
+  if (cached !== null && globalRows === null) globalRows = cached
+  if ((cached === null || Date.now() - cached.at >= 10 * 60_000) && (await fetchGlobal($).catch(() => false))) {
+    cached = globalRows
+    await update($, datos100x, n => n + 1)
+  }
+  const day = today()
+  if (cached === null) return construyeGlobal({ filas: [] }, keys.privada100x, day, abiertas)
+  if (globalNow === null || globalNow.at !== cached.at || globalNow.day !== day) globalNow = { at: cached.at, day, data: construyeGlobal({ filas: cached.filas }, keys.privada100x, day, abiertas) }
+
+  return globalNow.data
 }
 
 const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], keys: Llaves) => {
@@ -779,10 +958,10 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
     <Box key="totales" flexDirection="row" gap={3}>
       {(
         [
-          ['Organizaciones', entero(totals?.organizaciones)],
-          ['Personas', entero(totals?.personas)],
-          ['Media', decimal(totals?.media)],
-          ['Mediana', entero(totals?.mediana)],
+          [t().panel.x100.organizaciones, entero(totals?.organizaciones)],
+          [t().panel.x100.personas, entero(totals?.personas)],
+          [t().panel.x100.media, decimal(totals?.media)],
+          [t().panel.x100.mediana, entero(totals?.mediana)],
         ] as const
       ).map(([label, value]) => (
         <Box key={`tot-${label}`} flexDirection="column">
@@ -792,7 +971,7 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
       ))}
       {data !== null && data.omitidas > 0 ? (
         <Box key="tot-omit" flexDirection="row" gap={1} alignItems="center">
-          {Svg ? <Svg source={candadoIcon(14)} alt="Filas que no abren con la llave de 100x" width={14} height={14} /> : <Text color={INK_3}>●</Text>}
+          {Svg ? <Svg source={candadoIcon(14)} alt={t().panel.x100.filasCerradas} width={14} height={14} /> : <Text color={INK_3}>●</Text>}
           <Text color={INK_3}>{entero(data.omitidas)}</Text>
         </Box>
       ) : null}
@@ -802,26 +981,26 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
   const detail = (org: Organizacion) => (
     <Box key={`org-${org.id}`} flexDirection="column" gap={1}>
       <Box key="org-head" flexDirection="row" justifyContent="space-between">
-        <Text bold color={INK}>{`${org.org} · ${entero(org.activos)} activos`}</Text>
-        <Button key="org-close" plain label="Cerrar" onPress={() => update($, ver100x, state => ({ ...state, org: null }))}>
+        <Text bold color={INK}>{fmt(t().panel.x100.activosDe, { org: org.org, n: entero(org.activos) })}</Text>
+        <Button key="org-close" plain label={t().panel.x100.cerrar} onPress={() => update($, ver100x, state => ({ ...state, org: null }))}>
           <Text color={INK_3} hover={{ color: INK }}>×</Text>
         </Button>
       </Box>
-      <Text color={INK_3}>Personas por nivel 1 a 10</Text>
-      {picture(distribucionSvg(org), 'Personas por nivel', 560)}
+      <Text color={INK_3}>{t().panel.x100.personasPorNivel}</Text>
+      {picture(distribucionSvg(org), t().panel.x100.altPersonasPorNivel, 560)}
       {CATEGORIES.map(category => (
         <Box key={`org-cat-${category}`}>
-          {Svg ? <Svg source={spider(perfilPromedio(org), category, 560, null)} alt={`${CATEGORY_NAMES[category]}: ${org.categorias[category] ?? 'sin datos'}`} width={560} isInteractive /> : <Text bold>{`${CATEGORY_NAMES[category]} · ${entero(org.categorias[category])}`}</Text>}
+          {Svg ? <Svg source={spider(perfilPromedio(org), category, 560, null)} alt={`${c().categorias[category].nombre}: ${org.categorias[category] ?? t().panel.mi.sinDatos}`} width={560} isInteractive /> : <Text bold>{`${c().categorias[category].nombre} · ${entero(org.categorias[category])}`}</Text>}
         </Box>
       ))}
       <Box key="org-evo-head" flexDirection="row" gap={2}>
-        <Text color={INK_3}>Media diaria, escala 0 a 100</Text>
+        <Text color={INK_3}>{t().panel.x100.mediaDiaria}</Text>
         {CATEGORIES.map(category => (
-          <Text key={`evo-${category}`} color={CATEGORY_TONE[category]}>{CATEGORY_NAMES[category]}</Text>
+          <Text key={`evo-${category}`} color={CATEGORY_TONE[category]}>{c().categorias[category].nombre}</Text>
         ))}
       </Box>
-      {picture(evolucion(org.serie), 'Evolución de la media por día', 560)}
-      <Text color={INK_3}>Personas · puntaje 0 a 100</Text>
+      {picture(evolucion(org.serie), t().panel.x100.altEvolucion, 560)}
+      <Text color={INK_3}>{t().panel.x100.personasTabla}</Text>
       <Text key="pe-head" color={INK_3}>{line(PEOPLE_COLUMNS, PEOPLE_COLUMNS.map(column => column.label))}</Text>
       {org.personas.map(person => (
         <Text key={`pe-${person.seudo}`} color={person.activa ? INK : INK_3}>
@@ -833,25 +1012,25 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
 
   const table = (
     <Box key="orgs" flexDirection="column">
-      <Text color={INK_3}>Organizaciones · puntaje 0 a 100 · cambio en puntos a 30 días</Text>
+      <Text color={INK_3}>{t().panel.x100.tablaOrgs}</Text>
       <Box key="orgs-head" flexDirection="row" gap={1}>
         {ORG_COLUMNS.map(column => {
           const active = view.col === column.id
 
           return (
-            <Button key={`or-h-${column.id}`} plain label={`${column.label}${active ? (view.desc ? ', de mayor a menor' : ', de menor a mayor') : ''}`} onPress={() => sortBy(column.id)}>
+            <Button key={`or-h-${column.id}`} plain label={`${column.label}${active ? (view.desc ? t().panel.x100.mayorAMenor : t().panel.x100.menorAMayor) : ''}`} onPress={() => sortBy(column.id)}>
               <Text bold={active} color={active ? ACCENT : INK_3} hover={{ color: INK }}>{pad(column.label, column.width, column.align)}</Text>
             </Button>
           )
         })}
-        <Text color={INK_3}>{pad('30 días', 10, 'flex-start')}</Text>
+        <Text color={INK_3}>{pad(t().panel.x100.treintaDias, 10, 'flex-start')}</Text>
       </Box>
       {orderedOrgs(data?.organizaciones ?? [], view.col, view.desc).map(org => (
         <Box key={`or-row-${org.id}`} flexDirection="row" gap={1}>
           <Button key={`or-${org.id}`} plain label={org.org} onPress={() => update($, ver100x, state => ({ ...state, org: org.id }))}>
             <Text color={INK} hover={{ color: ACCENT }}>{line(ORG_COLUMNS, [org.org, entero(org.activos), decimal(org.media), entero(org.mediana), entero(org.mejor), cambio(org.cambio)])}</Text>
           </Button>
-          {picture(miniLinea(org.serie), 'Media diaria, últimos 30 días', 72) ?? <Text color={INK_3}>–</Text>}
+          {picture(miniLinea(org.serie), t().panel.x100.altMini, 72) ?? <Text color={INK_3}>–</Text>}
         </Box>
       ))}
     </Box>
@@ -861,39 +1040,88 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
     <Box flexDirection="column" gap={1} paddingX={1}>
       {totalsRow}
       {open === undefined ? table : detail(open)}
-      <Text color={INK_3}>Personas por tramo de puntaje</Text>
-      {picture(histogramaSvg(data?.histograma ?? []), 'Personas por tramo de puntaje', 560)}
+      <Text color={INK_3}>{t().panel.x100.tramo}</Text>
+      {picture(histogramaSvg(data?.histograma ?? []), t().panel.x100.altTramo, 560)}
     </Box>
   )
 }
 
+// The line the person sees after `/masters-llave`. Never the key's value.
+const llaveCommand = async ($: EngineInterface, args: string): Promise<string> => {
+  const typed = args.trim().replace(/^[`'"“”‘’]+|[`'"“”‘’]+$/g, '').trim()
+  const cuenta = await cuentaActiva($)
+  if (typed === '') {
+    const keys = await llaves($)
+
+    return origenTexto(keys)
+  }
+  const key = parseLlave(typed)
+  if (key === null) return t().panel.llave.invalida
+  if (cuenta.org === '' || cuenta.email === '') return t().panel.llave.sinEmpresa
+  const who = await identity($)
+  // The registration is asked under the new key now: the server says whether this account belongs to a registered company.
+  await forgetAlta($)
+  lastTry.delete(`${who.persona}|${key.id}`)
+  const alta = await enroll($, who, key)
+  // 0.8 (S1): the server checks the proof of the key against the company's verifiers; nothing is saved if it does not match.
+  if (alta?.rechazo === 'llave') return fmt(t().panel.llave.noCoincide, { id: key.id })
+  if (alta?.rechazo === 'verificador') return t().panel.llave.sinVerificador
+  if (alta !== null && alta.empresa === null) return t().panel.llave.sinEmpresa
+  const { almacen } = conLlave(await leeAlmacen($), cuenta.org, typed)
+  await escribeAlmacen($, almacen)
+  await $.store.set('team', { at: 0, team: null })
+  // Registration (already asked), sending and the ranking, in the background.
+  void send($, 'barrido').catch(() => undefined)
+  void fetchTeam($).catch(() => undefined)
+  const company = alta?.empresa ?? who.dominio
+  const reads = await llaves($)
+  if (reads.origen === 'managed' && reads.actual?.id !== key.id) return fmt(t().panel.llave.managedGana, { id: key.id, empresa: company, otra: reads.actual?.id ?? '' })
+
+  return fmt(alta === null ? t().panel.llave.sinConexion : t().panel.llave.guardada, { id: key.id, empresa: company })
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'masters', description: 'Tu AI Score (The 100x Co): tus Spiderweb Charts y cómo subir' })
+    // The language first: the command descriptions are written in it.
+    idiomaListo = leeIdioma($).catch(() => undefined)
+    await idiomaListo
+    await $.command.register({ name: 'masters', description: t().panel.comando.masters })
+    await $.command.register({ name: 'masters-llave', description: t().panel.comando.llave, argumentHint: t().panel.comando.pistaLlave })
     await touchDay($, day => {
       day.sessions += 1
     })
     void refresh($).catch(() => undefined)
     void combinaPerfiles($).catch(() => undefined)
-    // areas: after the 45-day sweep, the deep business-area calculation over the whole history (once per rubric).
+    // areas: after the 60-day sweep, the deep business-area calculation over the whole history (once per rubric).
     void sweep($).catch(() => undefined).then(() => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
 
     return next(e)
   })
 
   on('command.run', { command: 'masters' }, async ($, e) => {
-    if (/reporte|portal|html|grande/i.test(e.args ?? '')) {
+    await asegura($)
+    if (/reporte|report|portal|html|grande/i.test(e.args ?? '')) {
       await openReport($)
 
-      return { text: 'Portal abierto en el navegador.' }
+      return { text: t().panel.comando.portalAbierto }
     }
     await openPane($)
 
-    return { text: `${TITLE} abierto.` }
+    return { text: fmt(t().panel.comando.panelAbierto, { titulo: t().panel.titulo }) }
+  })
+
+  // `/masters-llave <key>`: stays on this computer. The hook answers by itself (no `next`), so no engine run beneath it sees
+  // the arguments; the answer is for the person's eyes only (`isTextDisplayOnly`). The key goes to ~/.claude/x100-score-keys.json
+  // and nowhere else: not the store, not a log, not a package.
+  on('command.run', { command: 'masters-llave' }, async ($, e) => {
+    await asegura($)
+
+    return { text: await llaveCommand($, e.args ?? ''), isTextDisplayOnly: true }
   })
 
   // Observe only: the prompt goes on untouched.
   on('prompt.submit', async ($, e, next) => {
+    if (isScheduledRun(e.text)) await touchDay($, day => { day.cloud = (day.cloud ?? 0) + 1 }).catch(() => undefined)
     if (PERSON.has(e.origin.kind)) await observePrompt($, e.text, e.origin.kind === 'bridge' || surface === 'mobile').catch(() => undefined)
 
     return next(e)
@@ -941,6 +1169,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     surface = e.surface
     if (e.props.hasSurvey) return next(e)
+    await asegura($)
     const inner = await next(e)
     const elements = $.ui.resolve(e)
     const { Box, Button, Text } = elements
@@ -952,14 +1181,14 @@ export const register: Register = on => {
       <Box flexDirection="row" alignItems="center" gap={1}>
         {inner}
         <Box key="masters" flexDirection="row" alignItems="center" gap={1}>
-          {Svg ? <Svg key="masters-web" source={webIcon(20)} alt={TITLE} width={20} height={20} /> : null}
+          {Svg ? <Svg key="masters-web" source={webIcon(20)} alt={t().panel.titulo} width={20} height={20} /> : null}
           {/* The name is the link: it opens the web portal; /masters still opens the panel. */}
-          <Button key="masters-open" plain label={`${BAND_TITLE} ↗`} onPress={() => openReport($)}>
-            <Text color="#A9ADB1" hover={{ color: '#E6E8EA' }}>{`${BAND_TITLE} ↗`}</Text>
+          <Button key="masters-open" plain label={`${t().panel.banda.titulo} ↗`} onPress={() => openReport($)}>
+            <Text color="#A9ADB1" hover={{ color: '#E6E8EA' }}>{`${t().panel.banda.titulo} ↗`}</Text>
           </Button>
           {hint === null ? null : (
-            <Button key="masters-nudge" plain label={hint.tip === true ? `Tip: ${hint.text}` : `${hint.icon} ${hint.text}`} onPress={() => openReport($)}>
-              <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{hint.tip === true ? `Tip: ${hint.text}` : `${hint.icon} ${hint.text}`}</Text>
+            <Button key="masters-nudge" plain label={hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`} onPress={() => openReport($)}>
+              <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`}</Text>
             </Button>
           )}
         </Box>
@@ -969,8 +1198,9 @@ export const register: Register = on => {
 
   // The panel: tabs when more than one is visible (see PANE_TABS), otherwise the content of the only tab.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    await asegura($)
     const { Box, Button, Text } = $.ui.resolve(e)
-    const keys = await llaves($)
+    const keys = await llavesListas($, true)
     const tabs = PANE_TABS.filter(tab => tab.visible(keys))
     const picked = await read($, paneTab)
     const tab = tabs.find(item => item.id === picked) ?? tabs[0]

@@ -1,18 +1,18 @@
-# Checklist «Tu Claude Score» (x100-masters) — comentarios de Tomás
+# Checklist «Tu AI Score» (x100-masters) — comentarios de Tomás
 
 Fuente única de lo que Tomás pidió para la pantalla. Cada subagente la lee completa antes de tocar código.
 Mod en desarrollo: `plugins/x100-masters/` (espejo del dev-mod local).
 
 ## Vigentes desde 0.5.0 (ya construidos, no romper)
 
-- Nivel real = máximo recurrente (4 veces en 45 días, 2 de ellas en 10 días seguidos, memoria 120 días). Momento actual = últimos 10 días.
+- Nivel real = máximo recurrente. Desde 0.8.0: al menos 10 días en los últimos 60, 3 de ellos dentro de 15 días seguidos, memoria 180 días (0.5.0 a 0.7.x: 4 veces en 45 días, 2 en 10 días, 120 días). Momento actual = últimos 10 días.
 - Curva ácida: un 80 crudo se ve como ~72.
 - Correos nunca salen de la máquina: hash sha256. Empresa por organización + dominios.
 - Pestañas grandes. Burbujas de ayuda (ⓘ) en encabezados. Nombre «Spiderweb Charts». Punto del Master del grupo en cada eje.
 - Nombre de ranking automático por empresa («Ranking ISMO Motors»).
 - La pestaña Ranking es IDÉNTICA para todos. Solo admins (owner, primary_owner, admin; por rol, nunca por nombre) ven, DEBAJO de la tabla, el Spiderweb del equipo y pueden hacer clic en una fila para ver el detalle de esa persona.
 - Coronita 👑 a licencia premium.
-- Banner arriba del prompt: [telaraña grande] [↗] «Tu Claude Score» [ícono con celebración o consejo].
+- Banner arriba del prompt: [telaraña grande] [↗] «Tu AI Score» [ícono con celebración o consejo].
 - Consejos (empujones) con Sonnet una vez al día sobre lo de ayer; empuje fuerte a criterios de verificación y definición de terminado, artefactos, tareas programadas y automatizaciones.
 - Radiografía de talento: 10 arquetipos + Learner; evita 4 sesgos (delegación, rutina, Learner, fuera de horario); gamificación (superpoder híbrido, referentes, zona de genio vs punto ciego, socio ideal, rutina, roles 2027).
 
@@ -117,3 +117,20 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
 
 - [x] «Tus áreas de negocio» (Mi nivel): una sola barra de color sólida hasta la Ocupación y la línea vertical con ◆ en el Expertise. Sin barra translúcida adicional, ni en el área ni en las subáreas. Prueba nueva en `areas.test.ts`.
 - [x] Los pendientes M1–M12 pasan de 0.6.3 a 0.6.4.
+
+## 0.7.1 (2026-11-29, rama `fix/x100-masters-071-tab-portal`)
+
+- [x] Comentario de Tomás (2026-11-29): «El tab 100x (todas las organizaciones) debe ser el tercer tab del portal HTML que abre /masters, junto a "Mi nivel" y "Ranking <empresa>"; no solo en el panel lateral». El portal gana `#100x` solo con `X100_SCORE_PRIVATE` (`portalFiles`, 7.º parámetro); URL como estado (`#100x?org=<id>&orden=media&dir=desc`). El panel lateral conserva su tab.
+
+- [x] Comentario de Tomás (2026-11-29): «Los modos de instalación se llaman Organización e Individuo, no A y B». Renombrado en 0C, 0D (es y en), diseño y READMEs; no queda ninguna mención a Prompt/Modo A o B.
+- [x] Comentario de Tomás (2026-11-29): «El protocolo de instalación obliga a Claude a preguntar con el módulo de preguntas (AskUserQuestion), con opciones según la licencia del usuario, y a preguntar o sugerir los dominios y la lista de correos personales/individuos». `docs/0D_*` (protocolo de preguntas: tipo de instalación, dominios, individuos aceptados, confirmación; lee `~/.claude.json` antes y recomienda según plan y rol; texto con las mismas opciones si la superficie no tiene el módulo).
+- [x] Comentario de Tomás (2026-11-29): «La instalación para el usuario final debe ser copiar y pegar una sola cosa». Un solo prompt (0C); para el equipo, una sola línea `/masters-llave <llave>`, solo si el ranking dice que falta la llave.
+- [x] Llaves por organización (no por equipo) y `/masters-llave`: Managed settings > `~/.claude/x100-score-keys.json` > `settings.json` solo de la primera organización que lo usó; `X100_SCORE_PRIVATE` solo en empresa interna. Registro único por persona y llave (causa del re-registro en cada reinicio: registros simultáneos y token rotado en el servidor).
+- [ ] Sin verificar [?]: que el rol Admin (no Owner) pueda ver Managed settings; que el `env` baje solo en el app de escritorio; cuánto de la línea `/masters-llave …` lee el modelo desde el historial de la conversación.
+- [x] Comentario de Tomás (2026-11-29): «el ranking de los clientes de 100x (tab 3) debería ser idéntico al ranking de empresa demo solo que agrega a nivel 3 la información y permite drill down hacia abajo». El tab «100x» ES el ranking de empresa (mismo panel y mismo script de `visuals.ts`, sin pantalla propia), un nivel arriba:
+  - Nivel 3 `#100x`: cada fila es una organización cliente (puntaje, nivel, categorías y métricas = media de sus personas con puntaje en 30 días; columna «Personas»).
+  - Nivel 2 `#100x?org=<id>`: el ranking de esa organización, sus personas como «Usuario NN».
+  - Nivel 1 `#100x?org=<id>&persona=<NN>`: la misma hoja de persona.
+  - `orden` y `dir` viajan en la URL; «←» en cada nivel.
+  - La copia anónima no trae nombre, nivel real, días, ADN, áreas, licencia, resumen, recomendaciones ni consumo: esas columnas, filtros, ejes y bloques NO se dibujan (nunca «en formación» ni un cero). **0.8:** esto quedó viejo para el nivel real, el ADN y el perfil: desde 0.8 la copia /6 SÍ trae el nivel real, el ADN y el perfil (Expertise por área), y esas columnas, filtros y ejes se dibujan en el tab «100x» (decisión de Tomás del 2026-11-29/30; ver `docs/0A_PLAN_X100_MASTERS_080.md`, trabajo 6). Siguen sin viajar: nombre, días, licencia, resumen, recomendaciones, consumo, Ocupación y evidencia de las áreas.
+  - Regla para lo que venga: lo nuevo del ranking de empresa llega solo al tab «100x»; no crear vistas propias en `global-portal.ts`.

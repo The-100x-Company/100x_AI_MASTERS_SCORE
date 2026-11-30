@@ -107,19 +107,28 @@ export const sella = (llave: Llave, aad: string, claro: string, contador = 0): s
   return `s1.${llave.id}.${b64u(nonce)}.${b64u(ct)}`
 }
 
+// 0.8: every key with the envelope's id is tried (two keys may share an id after a botched rotation).
 export const abre = (llaves: readonly Llave[], aad: string, sobre: string): string | null => {
+  const parts = typeof sobre === 'string' ? sobre.split('.') : []
+  if (parts.length !== 4 || parts[0] !== 's1') return null
+  let nonce: Uint8Array
+  let ct: Uint8Array
   try {
-    const parts = sobre.split('.')
-    if (parts.length !== 4 || parts[0] !== 's1') return null
-    const llave = llaves.find(item => item.id === parts[1])
-    if (!llave) return null
-    const nonce = deB64u(parts[2] ?? '')
-    if (nonce.length !== 24) return null
-    const plain = xchacha20poly1305(derive(llave.bytes, 'x100-score/enc'), nonce, utf8(aad)).decrypt(deB64u(parts[3] ?? ''))
-    return fromUtf8(plain)
+    nonce = deB64u(parts[2] ?? '')
+    ct = deB64u(parts[3] ?? '')
   } catch {
     return null
   }
+  if (nonce.length !== 24) return null
+  for (const llave of llaves) {
+    if (llave.id !== parts[1]) continue
+    try {
+      return fromUtf8(xchacha20poly1305(derive(llave.bytes, 'x100-score/enc'), nonce, utf8(aad)).decrypt(ct))
+    } catch {
+      // Not this key: the next one with the same id.
+    }
+  }
+  return null
 }
 
 export const publicaDe = (privada: Uint8Array): Uint8Array => x25519.getPublicKey(privada)
@@ -162,3 +171,44 @@ export const parDeInstalacion = (llave: Llave, persona: string): { privada: Uint
 }
 
 export const semillaDe = (llave: Llave): Uint8Array => derive(llave.bytes, 'x100-score/eph')
+
+// ── 0.8: security (design section 9) ──────────────────────────────────────────────────────────────────────────
+
+export const hexDe = hex
+
+// S1. Proof of the company key at registration. The server keeps only the verifier (HKDF(K, "x100-score/reg"), hex), never K;
+// the install proves it holds K by MACing what it registers: prueba = HMAC-SHA256(key = ver, msg = persona_k + "|" + clave_publica).
+export const verificador = (llave: Llave): Uint8Array => derive(llave.bytes, 'x100-score/reg')
+export const verificadorHex = (llave: Llave): string => hex(verificador(llave))
+export const pruebaDe = (llave: Llave, personaK: string, clavePublica: string): string => hex(hmac(sha256, verificador(llave), utf8(`${personaK}|${clavePublica}`)))
+
+// S5. The person as the database sees it: HMAC(HKDF(K, "x100-score/persona"), sha256 of the email) in hex, 64 characters.
+// Without K nobody can tell which email a row belongs to, not even with the list of the company's emails.
+export const personaK = (llave: Llave, personaSha: string): string => hex(hmac(sha256, derive(llave.bytes, 'x100-score/persona'), utf8(personaSha)))
+
+// S2. The secret that opens the internal RPCs (global, aportes, combina): hex(HKDF(100x private, "x100-score/interna")).
+// The server keeps sha256 of that hex text (`empresas.interna_hash`, see hash.ts `sha256`).
+export const secretoInterno = (privada: Uint8Array): string => hex(derive(privada, 'x100-score/interna'))
+
+// S3. Authenticated box between two X25519 keys (100x and one install): only the holder of either private key seals or opens.
+//   k = HKDF(X25519(mine, theirs), "x100-score/comb"); nonce = HMAC(k, aad + "\n" + plaintext)[0..24]; XChaCha20-Poly1305 with aad.
+// "c1.<nonce b64u>.<ct b64u>". 100x seals with (private 100x, install public); the install opens with (install private, X100_PUBLIC).
+const llaveC1 = (privada: Uint8Array, publica: Uint8Array) => derive(x25519.getSharedSecret(privada, publica), 'x100-score/comb')
+
+export const sellaC1 = (privada: Uint8Array, publica: Uint8Array, aad: string, claro: string): string => {
+  const key = llaveC1(privada, publica)
+  const nonce = hmac(sha256, key, utf8(`${aad}\n${claro}`)).slice(0, 24)
+  return `c1.${b64u(nonce)}.${b64u(xchacha20poly1305(key, nonce, utf8(aad)).encrypt(utf8(claro)))}`
+}
+
+export const abreC1 = (privada: Uint8Array, publica: Uint8Array, aad: string, sobre: string): string | null => {
+  try {
+    const parts = sobre.split('.')
+    if (parts.length !== 3 || parts[0] !== 'c1') return null
+    const nonce = deB64u(parts[1] ?? '')
+    if (nonce.length !== 24) return null
+    return fromUtf8(xchacha20poly1305(llaveC1(privada, publica), nonce, utf8(aad)).decrypt(deB64u(parts[2] ?? '')))
+  } catch {
+    return null
+  }
+}

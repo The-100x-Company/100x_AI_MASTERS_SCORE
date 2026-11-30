@@ -1,11 +1,12 @@
 // The anchored rubric of «Áreas de negocio» (docs/0A_CHECKLIST_X100_MASTERS.md, D4; r3: docs/0B_REVISION_CRITERIOS_X100_MASTERS.md
-// §2.1). Per subarea: what the work looks like, how the area reasons, and anonymized examples. The model gives two
+// §2.1; r4 = r3 one level harder, docs/0B_LINEA_BASE_X100_MASTERS.md §6). Per subarea: what the work looks like, how the area reasons, and anonymized examples. The model gives two
 // independent readings per phrase and subarea: o (Ocupación: the phrase IS work of that subarea, 0 or 1) and e
 // (Expertise, 0 to 6: what the person shows they know). areas.ts computes the scores. Changing anything that the
 // model reads here means a new AREAS_RUBRIC_VERSION: every install then redoes its deep calculation.
 import type { ModelTextBlock } from 'claude-code'
 
-export const AREAS_RUBRIC_VERSION = 'r3'
+// r4 (0.8.0, one level harder): a mentioned topic no longer scores, and e = 1 needs concrete work with the person's own context.
+export const AREAS_RUBRIC_VERSION = 'r4'
 
 // The 0-100 value of each Expertise reading e = 0..6 (§2.1).
 export const EXPERTISE_VALUES = [0, 10, 25, 45, 70, 90, 100] as const
@@ -212,6 +213,19 @@ export const AREAS_RUBRIC: readonly SubRubric[] = [
       ['Prepara la guía para que cualquier persona arme pantallas con el sistema de diseño', 'Plantea migrar todas las apps a un solo sistema de diseño y cómo hacerlo sin frenar entregas'],
     ],
   },
+  {
+    id: 'creativo',
+    hace: 'Produce piezas visuales y audiovisuales: gráficos, presentaciones, fotos, video, edición, guiones y guías visuales de marca.',
+    piensa: 'Piensa en jerarquía visual, composición, color, tipografía, formatos por canal, ritmo del video y consistencia con la identidad.',
+    anclas: ['Pregunta qué hace bueno a un diseño', 'Arma una pieza, una presentación o un guion de video concreto', 'Define el sistema visual, la guía de formatos o la dirección creativa de una campaña', 'Enseña dirección visual a otros o transforma cómo la empresa produce contenido visual'],
+    ejemplos: [
+      ['Programa la publicación de mañana en redes', 'Redacta el comunicado de prensa del lanzamiento'],
+      ['¿Qué es un moodboard?', '¿Este color se ve bien?'],
+      ['Arma la presentación de resultados del trimestre con una idea por lámina y gráficos legibles', 'Escribe el guion de un video corto para mostrar el taller, con tomas y texto en pantalla'],
+      ['Define la guía de formatos por canal con tamaños, márgenes seguros, tipografías y reglas de color para cada pieza', 'Diseña el sistema de plantillas de publicaciones para que cada campaña conserve la misma jerarquía visual'],
+      ['Arma el taller para que cualquier área produzca sus piezas con las plantillas y las revise contra la guía visual', 'Plantea pasar la producción visual de encargos sueltos a un banco de piezas reutilizables con responsables y tiempos para toda la empresa'],
+    ],
+  },
   // ── Ingeniería, Tecnología y Data ──
   {
     id: 'software',
@@ -342,6 +356,32 @@ export const AREAS_RUBRIC: readonly SubRubric[] = [
       ['Compara estas tres cotizaciones de llantas por costo total y tiempo de entrega', 'Escribe la solicitud de cotización para el servicio de limpieza'],
       ['Define la política de compras con montos de autorización y número mínimo de cotizaciones', 'Diseña la evaluación anual de proveedores con criterios y pesos'],
       ['Arma la capacitación para que cada área compre con la política y las plantillas comunes', 'Diseña la centralización de compras de todas las sucursales y el plan de transición'],
+    ],
+  },
+  {
+    id: 'pmo',
+    hace: 'Gestiona proyectos: alcance, cronograma, hitos, dependencias, riesgos, responsables, seguimiento de avance y cierre.',
+    piensa: 'Piensa en ruta crítica, dependencias, capacidad del equipo, riesgos con dueño y avance medido, no declarado.',
+    anclas: ['Pregunta qué es un cronograma o un hito', 'Arma el plan, el seguimiento o el reporte de avance de un proyecto concreto', 'Define la metodología, el tablero de portafolio o los criterios para priorizar proyectos', 'Enseña gestión de proyectos o transforma cómo la empresa planea y entrega'],
+    ejemplos: [
+      ['Documenta el proceso de alta de un cliente en un procedimiento con pasos', 'Prioriza el backlog del producto por impacto'],
+      ['¿Qué es la ruta crítica?', '¿Cómo se lleva un proyecto?'],
+      ['Arma el cronograma de la apertura de la sucursal con hitos, responsables y dependencias entre compras y obra', 'Escribe el reporte semanal del proyecto con avance real contra plan, riesgos abiertos y decisiones pendientes'],
+      ['Define la metodología de proyectos de la empresa con etapas, puntos de control y criterios para frenar o seguir', 'Diseña el tablero de portafolio con capacidad por equipo y la regla para priorizar cuando chocan dos proyectos'],
+      ['Arma el curso para que cada líder planee su proyecto con la misma plantilla y revise los riesgos con dueño', 'Plantea pasar de proyectos sueltos con fechas prometidas a un portafolio con capacidad medida y cierre con lecciones para toda la empresa'],
+    ],
+  },
+  {
+    id: 'calidad',
+    hace: 'Cuida la calidad y mejora procesos: estándares, inspecciones, auditorías, no conformidades, causa raíz e indicadores de calidad.',
+    piensa: 'Piensa en variación, defecto contra estándar, causa raíz, costo de la mala calidad y mejoras que se sostienen.',
+    anclas: ['Pregunta qué es calidad total o Lean', 'Arma un formato de inspección, clasifica defectos o investiga una queja concreta', 'Define el estándar de calidad, el indicador y el proceso de auditoría', 'Enseña calidad o transforma cómo la empresa previene defectos'],
+    ejemplos: [
+      ['Arma el flujo de caja de las próximas semanas', 'Escribe el procedimiento de alta de proveedores'],
+      ['¿Qué es Lean?', '¿Qué significa mejora continua?'],
+      ['Arma el formato de inspección de entrega de unidades con los puntos a revisar y el criterio de aceptación', 'Clasifica estas quejas del mes por tipo de defecto y dime los tres que más se repiten'],
+      ['Define el estándar de calidad por etapa del taller y el indicador de retrabajo con su meta', 'Diseña el proceso de auditoría interna mensual con muestra, criterio y acción correctiva con responsable'],
+      ['Arma el taller para que cada equipo encuentre la causa raíz de sus defectos con el mismo método y registre la acción', 'Plantea pasar de corregir defectos a prevenirlos en toda la empresa, con indicadores por proceso y revisión trimestral'],
     ],
   },
   // ── Talento y Cultura ──
@@ -576,12 +616,14 @@ const rubricLines = () => {
   const names: Record<string, [string, string]> = Object.fromEntries(SUB_INDEX.map(([id, area, name]) => [id, [area, name]]))
   return AREAS_RUBRIC.map(sub => {
     const [area, name] = names[sub.id] ?? ['', sub.id]
-    const [near, ...rest] = sub.ejemplos
+    // ejemplos[0]: near misses of a neighbor area; [1]: only mentions the topic (0.8.0: it scores nothing); the rest is work.
+    const [near, mention, ...work] = sub.ejemplos
     return [
       `### ${sub.id} · ${name} (${area})`,
       `Trabajo: ${sub.hace}`,
       `Criterio del área: ${sub.piensa}`,
-      `Ejemplos: ${rest.flat().map(text => `«${text}»`).join(' · ')}`,
+      `Ejemplos de trabajo: ${work.flat().map(text => `«${text}»`).join(' · ')}`,
+      `Solo menciona o pregunta, no puntúa (o = 0, e = 0): «${mention[0]}» · «${mention[1]}»`,
       `No es de esta subárea: «${near[0]}» · «${near[1]}»`,
     ].join('\n')
   }).join('\n\n')
@@ -591,29 +633,31 @@ const rubricLines = () => {
 export const SUB_INDEX: readonly (readonly [string, string, string])[] = [
   ['growth_exp', 'Growth & Marketing', 'Growth Hacking & Experimentación'], ['demanda', 'Growth & Marketing', 'Generación de Demanda'], ['brand', 'Growth & Marketing', 'Brand & Comms'], ['contenido', 'Growth & Marketing', 'Content & Community'], ['performance', 'Growth & Marketing', 'Performance Marketing'],
   ['revops', 'Ventas y Revenue', 'RevOps'], ['prospeccion', 'Ventas y Revenue', 'Prospección'], ['cierre', 'Ventas y Revenue', 'Closing / Cierre de Ventas'], ['alianzas', 'Ventas y Revenue', 'Desarrollo de Negocios y Alianzas'], ['cs', 'Ventas y Revenue', 'Customer Success'], ['cx', 'Ventas y Revenue', 'CX Experiencia del Cliente'],
-  ['gestion_producto', 'Producto y Diseño', 'Gestión de Producto'], ['product_ops', 'Producto y Diseño', 'Product Ops'], ['ux_ui', 'Producto y Diseño', 'UX/UI Design'],
+  ['gestion_producto', 'Producto y Diseño', 'Gestión de Producto'], ['product_ops', 'Producto y Diseño', 'Product Ops'], ['ux_ui', 'Producto y Diseño', 'UX/UI Design'], ['creativo', 'Producto y Diseño', 'Diseño Gráfico y Audiovisual'],
   ['software', 'Ingeniería, Tecnología y Data', 'Desarrollo de Software'], ['cloud_devops', 'Ingeniería, Tecnología y Data', 'Infra Cloud & DevOps'], ['infra_fisica', 'Ingeniería, Tecnología y Data', 'Infra Física y Redes'], ['ciber', 'Ingeniería, Tecnología y Data', 'Cyber & InfoSec'], ['datos_ia', 'Ingeniería, Tecnología y Data', 'Ciencia de Datos e IA'], ['bi', 'Ingeniería, Tecnología y Data', 'Business Intelligence & Analytics'],
-  ['bizops', 'Operaciones y Logística', 'BizOps'], ['logistica', 'Operaciones y Logística', 'Suministro y Logística'], ['fulfillment', 'Operaciones y Logística', 'Fulfillment'], ['compras', 'Operaciones y Logística', 'Compras y Abastecimiento'],
+  ['bizops', 'Operaciones y Logística', 'BizOps'], ['logistica', 'Operaciones y Logística', 'Suministro y Logística'], ['fulfillment', 'Operaciones y Logística', 'Fulfillment'], ['compras', 'Operaciones y Logística', 'Compras y Abastecimiento'], ['pmo', 'Operaciones y Logística', 'Gestión de Proyectos y PMO'], ['calidad', 'Operaciones y Logística', 'Calidad y Mejora Continua'],
   ['people_ops', 'Talento y Cultura', 'People Ops'], ['reclutamiento', 'Talento y Cultura', 'Adquisición de Talento'], ['endomarketing', 'Talento y Cultura', 'Branding y Endomarketing'], ['aprendizaje', 'Talento y Cultura', 'Aprendizaje y Desarrollo'], ['exp_empleado', 'Talento y Cultura', 'Experiencia del Empleado'],
   ['fpa', 'Finanzas, Legal y Estrategia', 'FP&A'], ['contabilidad', 'Finanzas, Legal y Estrategia', 'Contabilidad e Impuestos'], ['estrategia', 'Finanzas, Legal y Estrategia', 'Estrategia Corporativa'], ['legal', 'Finanzas, Legal y Estrategia', 'Legal, Riesgo y Cumplimiento'], ['inversionistas', 'Finanzas, Legal y Estrategia', 'Relación con Inversionistas'],
   ['uxr', 'R&D', 'UXR Consumidor y Usuario'], ['mercado', 'R&D', 'Mercado y Competencia'], ['prototipado', 'R&D', 'Tecnológica y Prototipado'], ['ia_aplicada', 'R&D', 'IA y Ciencia Aplicada'], ['innovacion', 'R&D', 'Producto e Innovación'], ['modelos_negocio', 'R&D', 'Nuevos Modelos de Negocio'], ['nuevos_ingresos', 'R&D', 'Nuevas Fuentes de Ingresos'],
 ]
 
 const INSTRUCTIONS = `Eres un clasificador. Recibes frases cortas y anonimizadas, cada una resume un prompt que una persona escribió a un asistente de IA en su trabajo. Para cada frase decides en qué subáreas de negocio cae, con dos lecturas independientes por subárea:
-- o (Ocupación): 1 si la frase ES trabajo de esa subárea, a cualquier nivel; 0 si no. o y e son independientes: e puede ser > 0 con o = 0.
-- e (Expertise), de 0 a 6: lo que la frase demuestra que la persona sabe de esa subárea.
-  0 Sin evidencia: no muestra conocimiento de la subárea.
-  1 Recién egresado: nombra el tema con palabras comunes. Pregunta qué es, o pide el entregable sin criterio propio.
-  2 Junior: usa un término del área con precisión. Pide un entregable estándar; el criterio lo pone Claude.
-  3 Semi-senior: pone los criterios del área: qué comparar, contra qué medir, qué excluir. O corrige un error de fondo.
-  4 Senior: aporta sin preguntar un marco, regla o dato del área. Anticipa riesgo, excepción o efecto de segundo orden. Nombra la renuncia y la liga a un indicador de negocio.
+- o (Ocupación): 1 si la frase ES trabajo concreto de esa subárea (un entregable, un dato, una decisión o un cambio de ese oficio), a cualquier nivel; 0 si solo la menciona, pregunta qué es o la toca de pasada. o y e son independientes: e puede ser > 0 con o = 0.
+- e (Expertise), de 0 a 6: lo que la frase demuestra que la persona sabe de esa subárea. La escala es dura: ante la duda, el nivel menor.
+  0 Sin evidencia: solo menciona el tema, pregunta qué es, nombra una herramienta o pide algo sin dato, contexto ni criterio propio. Mencionar un tema no puntúa.
+  1 Recién egresado: pide trabajo concreto del área con datos o contexto propio, pero el criterio lo pone Claude.
+  2 Junior: usa un término del área con precisión en un caso concreto y fija un criterio básico: qué comparar o contra qué medir.
+  3 Semi-senior: pone varios criterios del área: qué comparar, contra qué medir, qué excluir y por qué. O corrige un error de fondo con razón propia.
+  4 Senior: aporta sin preguntar un marco, regla o dato verificable del área. Anticipa riesgo, excepción o efecto de segundo orden. Nombra la renuncia y la liga a un indicador de negocio.
   5 Referente: cuestiona el supuesto o el marco estándar y dice cuándo no aplica. Cuantifica el impacto con supuestos explícitos. Une dos disciplinas o diagnostica la causa raíz desde la experiencia.
   6 Doctoral: lo de 5, más un método o modelo propio contrastado con el estado del arte, y cómo se probaría que está mal.
 
 Reglas:
-- e mide lo que la persona demuestra saber, no lo que pide. Pedir una estrategia, un taller o un manual sin aportar criterio es 1 o 2.
+- e mide lo que la persona demuestra saber, no lo que pide. Pedir una estrategia, un taller o un manual sin aportar criterio es 0 o 1.
 - Una pregunta puede ser 4 o 5 si revela conocimiento: "¿el lift se sostiene si controlo estacionalidad y efecto novedad?".
-- Vocabulario sin uso correcto es 1. Una frase larga no sube. El tipo de entregable no sube.
+- Vocabulario sin uso correcto es 0. Una frase larga no sube. El tipo de entregable no sube.
+- Mencionar un tema, un cargo o una herramienta («tengo que ver lo de impuestos», «necesito una campaña») no puntúa, aunque la frase sea larga: e = 0 y o = 0. Hace falta trabajo concreto o conocimiento que se note.
+- Una frase muestra un nivel, no un hábito: califica solo lo que ella demuestra, sin suponer más. La constancia la mide el código con muchas frases.
 - El 6 es excepcional: menos de 1 frase entre 1 000.
 - Clasifica solo lo que la frase muestra; no adivines el puesto de la persona.
 - Higiene (ortografía, formato, traducir, resumir un texto sin juicio propio) no cuenta: deja la frase vacía salvo que el contenido sea claramente de un área.

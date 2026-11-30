@@ -12,10 +12,11 @@ import type { Team } from '../types'
 
 const PERSONAL = /@|https?:|\b\d{4,}\b|[\\/]\w+[\\/]/
 
-test('the taxonomy is the checklist: 8 areas and 41 subareas, the same in the rubric', () => {
+test('the taxonomy is the checklist plus the three of 0.8.0: 8 areas and 44 subareas, the same in the rubric', () => {
   expect(AREAS.length).toBe(8)
-  expect(SUBAREAS.length).toBe(41)
-  expect(new Set(SUBAREAS.map(sub => sub.id)).size).toBe(41)
+  expect(SUBAREAS.length).toBe(44)
+  expect(new Set(SUBAREAS.map(sub => sub.id)).size).toBe(44)
+  for (const id of ['creativo', 'pmo', 'calidad']) expect(SUBAREAS.some(sub => sub.id === id)).toBe(true)
   expect(SUB_INDEX.map(([id]) => id)).toEqual(SUBAREAS.map(sub => sub.id))
   expect(SUB_INDEX.map(([, area, name]) => `${area}|${name}`)).toEqual(SUBAREAS.map(sub => `${AREAS.find(area => area.id === sub.area)?.name}|${sub.name}`))
   expect(AREAS_RUBRIC.map(sub => sub.id)).toEqual(SUBAREAS.map(sub => sub.id))
@@ -46,26 +47,31 @@ test('the prompt opens with a stable, cached prefix without dates and ends with 
   expect(a[1]?.text).toMatch(/1\. uno largo de prueba\n2\. dos/)
 })
 
-test('r3 prompt: o and e anchors with the exact texts of §2.1, no r2 anchors, output [id, o, e, evidencia]', () => {
-  expect(AREAS_RUBRIC_VERSION).toBe('r3')
+test('r4 prompt: o and e anchors one level harder (a mention scores nothing), no r2 anchors, output [id, o, e, evidencia]', () => {
+  expect(AREAS_RUBRIC_VERSION).toBe('r4')
   expect([...EXPERTISE_VALUES]).toEqual([0, 10, 25, 45, 70, 90, 100])
   for (const text of [
-    'e mide lo que la persona demuestra saber, no lo que pide. Pedir una estrategia, un taller o un manual sin aportar criterio es 1 o 2.',
+    'e mide lo que la persona demuestra saber, no lo que pide. Pedir una estrategia, un taller o un manual sin aportar criterio es 0 o 1.',
     'Una pregunta puede ser 4 o 5 si revela conocimiento: "¿el lift se sostiene si controlo estacionalidad y efecto novedad?".',
-    'Vocabulario sin uso correcto es 1. Una frase larga no sube. El tipo de entregable no sube.',
+    'Vocabulario sin uso correcto es 0. Una frase larga no sube. El tipo de entregable no sube.',
     'El 6 es excepcional: menos de 1 frase entre 1 000.',
-    'o (Ocupación): 1 si la frase ES trabajo de esa subárea, a cualquier nivel; 0 si no. o y e son independientes: e puede ser > 0 con o = 0.',
+    'o (Ocupación): 1 si la frase ES trabajo concreto de esa subárea (un entregable, un dato, una decisión o un cambio de ese oficio), a cualquier nivel; 0 si solo la menciona, pregunta qué es o la toca de pasada. o y e son independientes: e puede ser > 0 con o = 0.',
     'Construir software es "software" solo si la frase trata del código mismo. Si el qué es de otra área, o = 1 va en esa área.',
-    'Pone los criterios del área: qué comparar, contra qué medir, qué excluir. O corrige un error de fondo',
+    'Pone varios criterios del área: qué comparar, contra qué medir, qué excluir y por qué. O corrige un error de fondo con razón propia',
     'Lo de 5, más un método o modelo propio contrastado con el estado del arte, y cómo se probaría que está mal',
+    'Mencionar un tema, un cargo o una herramienta («tengo que ver lo de impuestos», «necesito una campaña») no puntúa, aunque la frase sea larga: e = 0 y o = 0.',
+    'La escala es dura: ante la duda, el nivel menor.',
+    'Solo menciona o pregunta, no puntúa (o = 0, e = 0): «',
   ]) expect(AREAS_PREFIX.replace(/\n\s*/g, ' ').toLowerCase().includes(text.toLowerCase().replace(/^o \(ocupación\): /, ''))).toBe(true)
   expect(AREAS_PREFIX).not.toMatch(/Anclas de «hace»|casi siempre van juntas|p = h|Ejemplos ancla \d/)
   expect(AREAS_PREFIX).toMatch(/\[id de subárea, o, e, evidencia\]/)
   expect(AREAS_PREFIX).toMatch(/No es de esta subárea: «/)
 })
 
-test('the r3 reference set: [o, e] per subarea, deep items over 220 characters, and the deviation rule', () => {
-  expect(AREAS_GOLDEN.length >= 44 && AREAS_GOLDEN.length <= 60).toBe(true)
+test('the r4 reference set: [o, e] per subarea, deep items over 220 characters, and the deviation rule', () => {
+  expect(AREAS_GOLDEN.length >= 44 && AREAS_GOLDEN.length <= 70).toBe(true)
+  // r4: at least five phrases that only mention a topic, with nothing expected.
+  expect(AREAS_GOLDEN.filter(item => Object.keys(item.expected).length === 0).length >= 8).toBe(true)
   const ids = new Set(SUBAREAS.map(sub => sub.id))
   for (const item of AREAS_GOLDEN) {
     for (const [id, [o, e]] of Object.entries(item.expected)) {
@@ -101,8 +107,8 @@ const h = (...n: number[]): Hist => [0, 1, 2, 3, 4, 5].map(i => n[i] ?? 0) as Hi
 test('Expertise: the average of the best decile, at least 3 phrases, raw counts', () => {
   expect(expertiseOf(undefined)).toBe(0)
   expect(expertiseOf(h())).toBe(0)
-  expect(expertiseOf(h(0, 0, 0, 0, 0, 1))).toBe(33) // one doctoral phrase alone
-  expect(expertiseOf(h(0, 0, 0, 0, 2))).toBe(45) // two Referente: capped
+  expect(expertiseOf(h(0, 0, 0, 0, 0, 1))).toBe(25) // one doctoral phrase alone: capped at Junior (0.8.0, was 33)
+  expect(expertiseOf(h(0, 0, 0, 0, 2))).toBe(25) // two Referente: capped (0.8.0, was 45)
   expect(expertiseOf(h(0, 0, 0, 0, 3))).toBe(90) // three Referente
   expect(expertiseOf(h(0, 3))).toBe(25) // three «arma el taller de…»
   expect(expertiseOf(h(0, 490, 0, 10))).toBe(34) // 500 basic with 2 % false readings at 70
@@ -116,7 +122,7 @@ test('Expertise: the average of the best decile, at least 3 phrases, raw counts'
   }
 })
 
-test('§4 edge case: 6 000 phrases with one deep reading sampled stay at 45 or less (counts are never weighted)', () => {
+test('§4 edge case: 6 000 phrases with one deep reading sampled stay at 25 or less (counts are never weighted)', () => {
   const seen: Seen[] = Array.from({ length: 6_000 }, (_, i) => ({ at: NOW - (6_000 - i) * 3_600_000, text: `frase ${i}` }))
   const picked = deepPick(seen, NOW)
   expect(picked.length).toBe(DEEP_CAP)
@@ -133,7 +139,7 @@ test('§4 edge case: 6 000 phrases with one deep reading sampled stay at 45 or l
   }
   expect(store.x.estrategia?.reduce((a, b) => a + b, 0)).toBe(DEEP_CAP)
   expect(store.phrases).toBe(DEEP_CAP)
-  expect(expertiseOf(store.x.estrategia) <= 45).toBe(true)
+  expect(expertiseOf(store.x.estrategia) <= 25).toBe(true)
 })
 
 test('Ocupación: share of the last 90 days, 1/k per phrase, hygiene out, «–» under 30', () => {
@@ -163,9 +169,9 @@ test('Ocupación: share of the last 90 days, 1/k per phrase, hygiene out, «–�
   expect(old.x.fpa).toEqual(h(1))
 })
 
-test('the cuts are one replaceable object (b3 bands, Doctoral at 95), globally or per subarea', () => {
-  expect(AREA_BASELINE.id).toBe('b3')
-  expect(cutsFor().bands).toEqual([[0, 5], [5, 35], [35, 57.5], [57.5, 80], [80, 100]])
+test('the cuts are one replaceable object (b4 bands, Doctoral at 95), globally or per subarea', () => {
+  expect(AREA_BASELINE.id).toBe('b4')
+  expect(cutsFor().bands).toEqual([[0, 10], [10, 40], [40, 62.5], [62.5, 85], [85, 100]])
   expect(levelOf(10)).toBe(1) // a recent graduate reads Junior, not «Sin evidencia»
   expect(levelOf(45)).toBe(2)
   expect(levelOf(70)).toBe(3)
@@ -175,7 +181,7 @@ test('the cuts are one replaceable object (b3 bands, Doctoral at 95), globally o
   expect(levelOf(45, 'fpa')).toBe(0)
   expect(levelOf(45, 'software')).toBe(2)
   applyAreaBaseline({ id: 'b9' })
-  expect(areasPayload({ ...emptyAreas(), deep: true }, NOW).v).toBe('r3.b9')
+  expect(areasPayload({ ...emptyAreas(), deep: true }, NOW).v).toBe('r4.b9')
   applyAreaBaseline(saved)
   expect(levelOf(45, 'fpa')).toBe(2)
 })
@@ -237,13 +243,13 @@ test('a cut answer keeps its complete rows', () => {
   expect(parseAnswer('sin json', 2)).toBeUndefined()
 })
 
-test('only scores leave the machine: [Ocupación, Expertise], v r3.b3', () => {
+test('only scores leave the machine: [Ocupación, Expertise], v r4.b4', () => {
   const store: AreasStore = { ...emptyAreas(), deep: true, x: { software: h(0, 4, 2) }, occ: { [dayKey(NOW)]: { software: 40 } }, evidence: { software: ['texto local'] }, pending: [{ t: 'frase local', at: NOW }], phrases: 12 }
   const sent = areasPayload(store, NOW)
   const text = JSON.stringify(sent)
   expect(text).not.toMatch(/texto local|frase local/)
   expect(Object.keys(sent).sort()).toEqual(['a', 'frases', 'fuertes', 'listo', 'perfil', 's', 'v'])
-  expect(sent.v).toBe('r3.b3')
+  expect(sent.v).toBe('r4.b4')
   expect(sent.a.ingenieria).toEqual([100, 38])
   expect(sent.s).toEqual({ software: [100, 38] })
   expect(sent.frases).toBe(12)
@@ -263,7 +269,7 @@ const synthetic = (): Team => {
 test('the bars draw every area, open into subareas and respect reduced motion', () => {
   const html = areasSection(synthetic().personas[0]?.areas ?? null, { software: ['corrige error y agrega prueba'] })
   expect((html.match(/class="ar-row"/g) ?? []).length).toBe(8)
-  expect((html.match(/class="ar-sub[ "]/g) ?? []).length).toBe(41)
+  expect((html.match(/class="ar-sub[ "]/g) ?? []).length).toBe(44)
   expect(html).toMatch(/Especialista/)
   expect(html).toMatch(/corrige error y agrega prueba/)
   expect(areasSection(null)).toMatch(/Calculando/)
@@ -282,7 +288,7 @@ test('the bars draw every area, open into subareas and respect reduced motion', 
 test('the filter for the portal registry of hilo A: área › subárea options and values only for ready people', () => {
   const options = areasPortalFilter.options()
   expect(options.length).toBe(8)
-  expect(options.reduce((n, o) => n + (o.children?.length ?? 0), 0)).toBe(41)
+  expect(options.reduce((n, o) => n + (o.children?.length ?? 0), 0)).toBe(44)
   const person = synthetic().personas[0] ?? { areas: null }
   const values = areasPortalFilter.values(person)
   expect((values.ingenieria ?? 0) > 0).toBe(true)

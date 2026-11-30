@@ -7,11 +7,11 @@ export type Potential = {
   score: number
   tier: string
   categories: Record<Category, number | null>
-  // 0 to 1: how much evidence stands behind it (substantive days seen in 45).
+  // 0 to 1: how much evidence stands behind it (substantive days seen in 60).
   confidence: number
   // Score 80+ with confidence 0.75+.
   crack: boolean
-  // Metrics whose level met the recurrence rule today (4 times in 45 days, 2 of them within 10 days).
+  // Metrics whose level met the recurrence rule today (10 days in 60, 3 of them inside 15 calendar days).
   recurrent: number
 }
 export type MastersProfile = {
@@ -28,8 +28,10 @@ export type MastersProfile = {
   // Each category's score on each of those days, oldest first.
   trend: Record<Category, (number | null)[]>
   potential: Potential | null
-  // Today's recurrent maximum per metric, for the 120-day memory.
+  // Today's recurrent maximum per metric, for the 180-day memory.
   realToday: Record<string, number>
+  // 0.8.0: the scale this profile was read on («0.8»). Day entries of the score log carry it too (ScoreLog.escala).
+  escala?: string
   updatedAt: string
 }
 // Tokens the mod itself spent on its evaluations (Haiku, Sonnet), last 30 days. Admins see it as a hidden column.
@@ -47,7 +49,9 @@ export type AreasPayload = { v: string; listo: boolean; perfil: AreaPerfil; fuer
 // 0.7.0: the profile 100x combined from all the accounts of one person (uso sumado + mejor nivel de texto). When present,
 // the ranking orders by `puntaje` and marks the name with the «Varias cuentas» icon. `cuentas` = how many accounts it joins.
 export type TeamCombinado = { puntaje: number; nivel?: string; categorias?: Record<Category, number | null>; cuentas: number }
-export type TeamPerson = { nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null; areas?: AreasPayload | null; combinado?: TeamCombinado | null }
+// 0.8.0: the shape of a person's Expertise (hooks/perfil.ts): I, T, Pi, Peine, Generalista or none, and the area ids behind it.
+export type TeamPerfil = { forma: 'I' | 'T' | 'Pi' | 'Peine' | 'Generalista' | null; areas: string[] }
+export type TeamPerson = { nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null; areas?: AreasPayload | null; combinado?: TeamCombinado | null; perfil?: TeamPerfil | null }
 export type Team = {
   // The company's name and its ranking's name, both from the server: «ISMO Motors», «Ranking ISMO Motors».
   empresa?: string
@@ -62,6 +66,10 @@ export type Team = {
   // none opened with it. `omitidas`: rows that did not open and were ignored.
   estado?: 'sin-llave' | 'no-coincide'
   omitidas?: number
+  // 0.7.1, the «100x» tab: `anonimo` = built from the anonymous copies (no name, real level, days, talent nor areas:
+  // the page does not draw what is missing); `organizaciones` = each row is a client organization, not a person.
+  anonimo?: boolean
+  organizaciones?: boolean
 }
 // The band's nudge: a celebration or one thing to try.
 // tip: a piece of advice (shown as «Tip: …»); otherwise a celebration with its icon.

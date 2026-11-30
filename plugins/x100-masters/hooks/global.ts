@@ -4,14 +4,21 @@
 import type { Category } from '../types'
 import { abreCon } from './cripto'
 import { CATEGORIES, LEVELS, levelName } from './rubric'
+import { fmt, t } from './i18n'
+import { perfilDe } from './perfil'
+import type { CopiaAreas, Perfil } from './perfil'
+import { SCALE_VERSION, scaleOfVersion } from './score'
 import { aadCopia, HERRAMIENTA } from './sobres'
+import type { CopiaPotencial, CopiaTalento } from './sobres'
 
 // A row of `x100_masters_global`: `empresa` is the company's uuid, the person never comes.
-export type FilaGlobal = { empresa: string; herramienta?: string; dia: string; copia_100x: string }
+// 0.8 (S3): `nombre` is the company's name as the server registered it (`empresas.nombre`); the name inside the copy is not trusted.
+export type FilaGlobal = { empresa: string; nombre?: string | null; herramienta?: string; dia: string; copia_100x: string; version?: string }
 export type RespuestaGlobal = { filas?: FilaGlobal[] }
 
-// What a copy carries once opened (sobres.ts `Copia`), plus the company's uuid it came under.
-export type CopiaAbierta = { empresa: string; org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string }
+// What a copy carries once opened (sobres.ts `Copia`), plus the company's uuid it came under. A copy /5 has no real level,
+// DNA nor areas: those three are null and the tab shows «—» for them.
+export type CopiaAbierta = { empresa: string; org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; potencial: CopiaPotencial | null; talento: CopiaTalento | null; areas: CopiaAreas | null; escala?: string }
 
 // Opened copies are remembered in memory (never in the store) so a refresh opens only the new rows: opening one is a
 // curve multiplication in pure TypeScript.
@@ -19,6 +26,27 @@ export type Memo = Map<string, CopiaAbierta | null>
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+
+const ID = /^[a-z0-9_]{1,32}$/
+const potencialOf = (value: unknown): CopiaPotencial | null => {
+  if (!isObject(value)) return null
+  const puntaje = num(value.puntaje)
+
+  return puntaje === null ? null : { puntaje, nivel: typeof value.nivel === 'string' ? value.nivel.slice(0, 60) : levelName(puntaje), confianza: num(value.confianza) ?? 0 }
+}
+const talentoOf = (value: unknown): CopiaTalento | null => {
+  if (!isObject(value) || value.listo !== true) return null
+  const top = (Array.isArray(value.top) ? value.top : []).filter((id): id is string => typeof id === 'string' && ID.test(id)).slice(0, 2)
+
+  return top.length === 0 ? null : { listo: true, par: typeof value.par === 'string' ? value.par.slice(0, 80) : null, top }
+}
+const levelsOf = (value: unknown): Record<string, number> => {
+  const out: Record<string, number> = {}
+  if (isObject(value)) for (const [id, level] of Object.entries(value)) if (ID.test(id) && typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 5) out[id] = level
+
+  return out
+}
+const areasOf = (value: unknown): CopiaAreas | null => (isObject(value) ? { v: typeof value.v === 'string' ? value.v.slice(0, 32) : '', a: levelsOf(value.a), s: levelsOf(value.s) } : null)
 
 const parseCopia = (text: string, empresa: string, dia: string): CopiaAbierta | null => {
   try {
@@ -30,7 +58,7 @@ const parseCopia = (text: string, empresa: string, dia: string): CopiaAbierta | 
     const niveles: Record<string, number> = {}
     if (isObject(found.niveles)) for (const [id, level] of Object.entries(found.niveles)) if (num(level) !== null) niveles[id] = level as number
 
-    return { empresa, org: typeof found.org === 'string' ? found.org : '', seudo: found.seudo, puntaje, nivel: typeof found.nivel === 'string' ? found.nivel : levelName(puntaje), categorias, niveles, dia }
+    return { empresa, org: typeof found.org === 'string' ? found.org : '', seudo: found.seudo, puntaje, nivel: typeof found.nivel === 'string' ? found.nivel : levelName(puntaje), categorias, niveles, dia, potencial: potencialOf(found.potencial), talento: talentoOf(found.talento), areas: areasOf(found.areas) }
   } catch {
     return null
   }
@@ -50,8 +78,10 @@ export const abreFilas = (privada: Uint8Array, filas: readonly FilaGlobal[], mem
       copia = text === null ? null : parseCopia(text, String(fila.empresa), dia)
       memo.set(key, copia)
     }
+    // 0.8: the organization's name is the server's, never the one sealed by whoever holds that company's key.
+    if (copia !== null) copia = { ...copia, org: typeof fila.nombre === 'string' ? fila.nombre.slice(0, 120) : '' }
     if (copia === null) omitidas += 1
-    else copias.push(copia)
+    else copias.push(typeof fila.version === 'string' && fila.version !== '' ? { ...copia, escala: scaleOfVersion(fila.version) } : copia)
   }
 
   return { copias, omitidas }
@@ -70,8 +100,12 @@ const median = (list: readonly number[]) => {
   return sorted.length % 2 === 1 ? (sorted[mid] as number) : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2
 }
 
-export type Persona = { usuario: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; dia: string; activa: boolean }
-export type PuntoDia = { dia: string; media: number; categorias: Record<Category, number | null> }
+// `niveles`: the level (1 to 5) of each metric in the person's latest copy.
+// 0.8.0: `potencial` = the real level, `talento` = the DNA column, `perfil` = the shape of the Expertise (perfil.ts); all
+// empty for a person whose latest copy is /5.
+export type Persona = { usuario: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; activa: boolean; potencial: CopiaPotencial | null; talento: CopiaTalento | null; perfil: Perfil }
+// `escala`: the scoring scale the day was measured with («0.8»); optional, drawn discreetly in the evolution when it changes.
+export type PuntoDia = { dia: string; media: number; categorias: Record<Category, number | null>; escala?: string }
 export type Organizacion = {
   id: string
   org: string
@@ -80,6 +114,8 @@ export type Organizacion = {
   media: number | null
   mediana: number | null
   mejor: number | null
+  // Mean real level (score) over the active people whose copy carries it; null with none.
+  real: number | null
   // Mean now minus mean 30 days ago, over the people who have both; null with no base.
   cambio: number | null
   serie: PuntoDia[]
@@ -133,7 +169,7 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
     const personas: Persona[] = seudos.map((seudo, i) => {
       const row = latest.get(seudo) as CopiaAbierta
 
-      return { usuario: `Usuario ${String(i + 1).padStart(width, '0')}`, seudo, puntaje: row.puntaje, nivel: row.nivel, categorias: row.categorias, dia: row.dia, activa: row.dia > desde30 }
+      return { usuario: fmt(t().global.usuario, { n: String(i + 1).padStart(width, '0') }), seudo, puntaje: row.puntaje, nivel: row.nivel, categorias: row.categorias, niveles: row.niveles, dia: row.dia, activa: row.dia > desde30, potencial: row.potencial ?? null, talento: row.talento ?? null, perfil: perfilDe(row.areas?.a ?? {}) }
     })
     const active = seudos.filter(seudo => (latest.get(seudo) as CopiaAbierta).dia > desde30)
     const scores = active.map(seudo => (latest.get(seudo) as CopiaAbierta).puntaje)
@@ -150,7 +186,11 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
     const serie: PuntoDia[] = days.map(dia => {
       const of = rows.filter(row => row.dia === dia)
 
-      return { dia, media: Math.round((mean(of.map(row => row.puntaje)) as number) * 10) / 10, categorias: meanCategories(of) }
+      // 0.8.0: the scale of the day (from the envelope's version); the newest of the rows when they differ.
+      const escalas = [...new Set(of.flatMap(row => (row.escala === undefined ? [] : [row.escala])))]
+      const escala = escalas.includes(SCALE_VERSION) ? SCALE_VERSION : escalas[0]
+
+      return { dia, media: Math.round((mean(of.map(row => row.puntaje)) as number) * 10) / 10, categorias: meanCategories(of), ...(escala === undefined ? {} : { escala }) }
     })
     const levelRows = active.map(seudo => latest.get(seudo) as CopiaAbierta)
     const ids = new Set(levelRows.flatMap(row => Object.keys(row.niveles)))
@@ -164,6 +204,7 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
       media: mean(scores),
       mediana: median(scores),
       mejor: scores.length === 0 ? null : Math.max(...scores),
+      real: mean(levelRows.flatMap(row => (row.potencial === null || row.potencial === undefined ? [] : [row.potencial.puntaje]))),
       cambio: nowMean === null || beforeMean === null ? null : nowMean - beforeMean,
       serie,
       distribucion: LEVELS.map(nivel => ({ nivel, n: levelRows.filter(row => levelName(row.puntaje) === nivel).length })),

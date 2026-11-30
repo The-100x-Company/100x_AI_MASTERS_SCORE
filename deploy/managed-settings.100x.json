@@ -1,0 +1,18 @@
+{
+  "extraKnownMarketplaces": {
+    "ism-mods": {
+      "source": {
+        "source": "github",
+        "repo": "The-100x-Company/100x_AI_MASTERS_SCORE",
+        "ref": "release"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "x100-masters@ism-mods": true
+  },
+  "env": {
+    "X100_SCORE_KEY": "<PEGAR DESDE BITWARDEN: X100_SCORE_KEY>"
+  }
+}

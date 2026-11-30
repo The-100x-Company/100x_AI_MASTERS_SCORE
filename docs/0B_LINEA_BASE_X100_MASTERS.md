@@ -1,4 +1,4 @@
-# Línea base por seniority «Tu Claude Score» (x100-masters)
+# Línea base por seniority «Tu AI Score» (x100-masters)
 
 Hilo E, 2026-11-28. Código: `plugins/x100-masters/hooks/baseline.ts` (escala, curva, cortes, `BASELINE`), `baseline-personas.ts` y `baseline-areas-fixtures.ts` (personas sintéticas), `baseline.test.ts` (prueba).
 Versión de línea base: `e1-2026-11-28+mesa-2026-11-28`. Cortes: `hooks/baseline-table.ts`, generado por la mesa de asesores (sección 4); es la única fuente para el motor, la prueba y este documento.
@@ -26,7 +26,7 @@ Una sola escala para las 41 dimensiones, el ADN de talento y las áreas de negoc
   - `modelo`: Haiku califica cada ventana de 10 prompts contra las anclas; Sonnet recalibra una vez al día. Cada ventana de Haiku mueve un tercio; la lectura de Sonnet del día gana.
 - **Nivel por métrica de código.** Valor de los últimos 30 días cortado por 4 umbrales: bajo el primero = 1, en el último o arriba = 5. Jornada promedia dos cortes: horas por día `[0,5 · 1 · 3 · 6]` y sesiones por día `[1,5 · 3 · 5 · 8]`.
 - **Momento actual.** Promedio del nivel diario de los últimos 10 días activos. El nivel diario de código sale de los 30 días previos a ese día.
-- **Nivel real.** Máximo recurrente: el nivel más alto alcanzado 4 veces en 45 días, 2 de ellas a menos de 10 días. Se recuerda 120 días. Los días ligeros (< 8 prompts o < 50 mil tokens) no cuentan. Adopción y Variedad se miden sobre el periodo completo. Nunca queda bajo el momento actual.
+- **Nivel real.** (0.8.0) El nivel más alto alcanzado al menos 10 días de los últimos 60, con al menos 3 de esos días dentro de una misma ventana de 15 días de calendario. Un día cuenta una vez aunque el nivel se alcance varias veces en él. Se recuerda 180 días. (0.5.0 a 0.7.x: 4 veces en 45 días, 2 a menos de 10 días, 120 días.) Los días ligeros (< 8 prompts o < 50 mil tokens) no cuentan. Adopción y Variedad se miden sobre el periodo completo. Nunca queda bajo el momento actual.
 - **Categoría y puntaje.** Promedio de niveles de la categoría → curva 0–100 (sección 3). Puntaje = Herramienta 30 % · Estructura 30 % · Sistema 20 % · Valor 20 %.
 - **ADN de talento.** Haiku etiqueta cada prompt: higiene (peso 0,05), delegación (0,25) o co-creación (1); fuera de horario × 1,5; hasta 2 de los 10 arquetipos + Learner (el segundo vale la mitad); tope de 6 puntos por día y eje; 90 días. Listo con 40 puntos en 7 días (antes 30 en 5; mesa de asesores). No toca el puntaje.
 
@@ -228,7 +228,7 @@ En código: `MINIMUMS` y `SEGMENTS` (`baseline.ts`), `AREA_PROFILE` (`baseline-a
 | Sesiones por día dentro de Jornada | 5 de 5 | Agregado (`jornada_sesiones`). Solo 1 propuesta: 1 · 2,5 · 5 · 8 `[?]`. |
 | Ancla «lo enseña o lo transforma» en áreas | 4 de 5 | Falta en el hilo D (anclas 0–3). Sin ella, Referente en un área sale solo de volumen. Propuesta: frase «enseña» (crea un skill, SOP o plantilla que otros usan). |
 | Pesos por categoría 30 / 30 / 20 / 20 | Adopción, Datos | Sin línea base. Pendiente. |
-| Día ligero (< 8 prompts o < 50 mil tokens) y la regla de recurrencia (4 veces en 45 días, 2 a < 10 días) | Adopción, Datos | Sin línea base. Pendiente. |
+| Día ligero (< 8 prompts o < 50 mil tokens) y la regla de recurrencia (0.8.0: 10 días en 60, 3 dentro de 15; antes 4 veces en 45 días) | Adopción, Datos | Sin línea base. Pendiente. |
 | Tendencia del nivel real (progreso en 30 días) | Enablement | Sin línea base; es la métrica de efecto de una capacitación. |
 | Puntaje «apto» (piensa como el área; en pantalla desde 0.6.2: Expertise) por subárea | Operaciones | Se calcula y se envía; sin cortes propios. Usar los de «hace» hasta tener datos. |
 | Frases mínimas antes de publicar áreas | Operaciones | Sin línea base. |
@@ -367,3 +367,56 @@ Consultadas el 2026-11-28 salvo indicación:
 - Prompting best practices — https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices (consultada 2026-11-26).
 - Distribución real: `x100_masters.envios`, último envío por persona, solo agregados.
 - Propuestas completas de cada asesor (JSON con razón y fuente por elemento): carpeta de notas compartidas de la ronda, `mesa_asesores_x100_masters/`.
+
+## 9. 0.8.0 · Un nivel más dura (2026-11-30)
+
+Decisión de Tomás: el mod sobrecalificaba. Escala nueva `SCALE_VERSION = '0.8'` (`hooks/score.ts`). Lo que daba 4 de 5 da ~3, un usuario típico queda en 2 a 3 y el 5 pide evidencia concreta y repetida.
+
+**Dimensiones de código** (cada corte sube un escalón: el valor que antes leía Junior, Semi-senior, Senior y Referente ahora lee un nivel menos; el 5 pide más que el viejo Referente). La prueba `escala.test.ts` lo exige en las 20 métricas.
+
+| Dimensión | Antes (Junior · Semi · Senior · Referente) | Ahora |
+|---|---|---|
+| Adopción (días de 30) | 3 · 8 · 16 · 22 | 5 · 12 · 20 · 26 |
+| Frecuencia | 0,3 · 0,5 · 0,66 · 0,81 | 0,4 · 0,6 · 0,75 · 0,9 |
+| Jornada (h/día) · sesiones/día | 0,75 · 2,25 · 4 · 6 · 1 · 2,5 · 5 · 8 | 1,5 · 3,5 · 5,5 · 7,5 · 1,5 · 3,5 · 6 · 9 |
+| Profundidad | 2 · 4 · 8 · 15 | 3 · 6 · 12 · 22 |
+| Consumo (tokens/día) | 75 mil · 300 mil · 1,5 M · 5 M | 200 mil · 900 mil · 3 M · 8 M |
+| Variedad | 9 · 19 · 31 · 46,5 | 14 · 26 · 40 · 58 |
+| Referencias | 0,02 · 0,08 · 0,18 · 0,35 | 0,04 · 0,12 · 0,25 · 0,45 |
+| Especificación (por 100) | 0,5 · 1,5 · 4 · 8 | 1 · 3 · 6 · 12 |
+| Skills | 0,2 · 0,75 · 2 · 5 | 0,5 · 1,5 · 3,5 · 7 |
+| Conectores | 5 · 22,5 · 110 · 500 | 15 · 60 · 250 · 800 |
+| Conducción (por 100) | 0,4 · 1 · 2,75 · 6 | 0,8 · 2 · 4 · 8 |
+| Escritorio | 0,25 · 0,5 · 0,75 · 0,95 | 0,5 · 0,75 · 0,9 · 0,98 |
+| Móvil | 0,05 · 0,15 · 0,3 · 0,5 | 0,1 · 0,25 · 0,45 · 0,7 |
+| Artefactos | 0,05 · 0,25 · 0,7 · 2 | 0,1 · 0,4 · 1 · 3 |
+| Nube | 0,04 · 0,15 · 0,4 · 1,5 | 0,08 · 0,25 · 0,7 · 2 |
+| Delegación | 0,1 · 0,5 · 2 · 8 | 0,25 · 1 · 3 · 10 |
+| Automatización | 0,075 · 0,3 · 1 · 3 | 0,15 · 0,6 · 1,5 · 4 |
+| Comandos | 0,01 · 0,03 · 0,08 · 0,15 | 0,02 · 0,05 · 0,12 · 0,22 |
+| Sistematiza | 0,05 · 0,275 · 1 · 3,5 | 0,1 · 0,5 · 1,5 · 4,5 |
+| Memoria | 0,1 · 0,65 · 2 · 5 | 0,25 · 1 · 3 · 7 |
+
+**Dimensiones de texto.** Los cortes de la tabla (% de prompts con el ancla del nivel o arriba) suben ×1,3. Siguen siendo línea base documental: el nivel lo lee el modelo. Lo que endurece al modelo son las RULES de `rubric.ts` (`HAIKU_SYSTEM` y `SONNET_SYSTEM`): la escala es dura (1 es ausencia, 2 y 3 lo habitual, 4 y 5 raros, entre dos niveles el menor); para 4 hace falta un ejemplo concreto en el prompt y para 5 que se repita en más de un prompt de la ventana; decir que hará algo no es hacerlo; Sonnet baja el nivel de Haiku si no hay evidencia concreta y repetida detrás. Anclas de Objetivo y Precisión más exigentes.
+
+**Áreas de negocio.** Rúbrica `r4` (antes `r3`): mencionar un tema, nombrar una herramienta o preguntar qué es NO puntúa (`o = 0`, `e = 0`); `e = 1` pide trabajo concreto con datos o contexto propio; `e = 2` término usado con precisión más un criterio básico; `e = 3` varios criterios o corregir un error de fondo; 4 a 6 sin cambio. Ante la duda, el nivel menor. En el prompt, el par de ejemplos «solo menciona» ya no se muestra como trabajo. Código: cortes b4 de subáreas y áreas `10 · 40 · 62,5 · 85` (antes b3: `5 · 35 · 57,5 · 80`); con menos de 3 frases el tope pasa de 45 a 25 (una frase afortunada no pasa de Junior). Los casos dorados se rehicieron a la escala nueva (la mayoría baja un paso) y ganan cinco frases que solo mencionan, con nada esperado. Como cambia la versión de rúbrica, cada instalación vuelve a hacer su cálculo profundo una vez.
+
+**Subáreas nuevas (3, total 44).** Las 41 de la lista de Tomás no cubrían tres oficios comunes de cualquier cliente:
+
+| Id | Área | Nombre | Por qué faltaba |
+|---|---|---|---|
+| `creativo` | Producto y Diseño | Diseño Gráfico y Audiovisual | UX/UI es diseño de producto; piezas, presentaciones, foto y video de marketing no cabían en ningún lado (Content & Community es el mensaje, no la pieza). |
+| `pmo` | Operaciones y Logística | Gestión de Proyectos y PMO | Cronograma, hitos, dependencias, riesgos y seguimiento de avance son trabajo diario en todas las industrias; BizOps es el proceso repetible, no el proyecto. |
+| `calidad` | Operaciones y Logística | Calidad y Mejora Continua | Inspecciones, auditorías, no conformidades y causa raíz (taller, entregas, servicio) no tenían casa. |
+
+Cada una trae rúbrica con 5 pares de ejemplos, corte b4, `CONSENSUS` (`No`: no pasó por la mesa), nombre en el fixture y caso dorado. Total: 44 subáreas, 113 elementos con consenso.
+
+**Se recalcula todo.** Cada registro guardado lleva la escala:
+- `dayText` (lecturas de texto por día): cada lectura guarda `v`. Sin `v` o con otra versión cuenta como inexistente y se reemplaza al volver a leer. Igual `text` (niveles de texto): `TextLevel.v`.
+- `realMemory`: se guarda como `{ escala, dias }`; la memoria de 0.7.x (mapa suelto) se olvida.
+- `scoreLog`: cada día lleva `escala`; los días sin marca no se reenvían ni comparan (la celebración «subiste X puntos» no cruza el cambio de escala).
+- El barrido de arranque se llama `v4-0.8`: corre una vez por equipo, relee con Haiku los 60 días y reconstruye `scoreLog` con la escala nueva (`rebuildScoreLog`). `reenvio` guarda `<id de llave>@0.8`, así que el equipo reenvía su ventana una vez con la escala nueva.
+- Combinado de 100x: ignora lecturas y niveles de texto sin la marca.
+- Dato para la interfaz: `profile.escala` (`'0.8'`), `ScoreLog[día].escala` por día y `scaleOfVersion(version)` (`'0.8'` desde la versión 0.8.0 del plugin, `'anterior'` antes). El `PuntoDia` de la evolución del ranking no cambia (el sobre no se toca): la interfaz puede marcar `escala 0.8` con la versión del sobre.
+
+**Nivel real, regla nueva.** 10 días de los últimos 60 (ventana de datos 45 → 60: `KEEP_DAYS`, barrido, `scoreLog`, reenvío), con 3 de ellos dentro de una misma ventana de 15 días de calendario (extremos a 14 días o menos). Un día cuenta una vez. Permanencia 180 días. Texto visible: «El nivel más alto que alcanzaste al menos 10 días en los últimos 60, 3 de ellos dentro de 15 días seguidos. Se queda 180 días».

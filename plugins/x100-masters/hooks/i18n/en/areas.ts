@@ -1,0 +1,46 @@
+import type { Textos } from '../tipos'
+
+// Interface texts: business areas (English). Area and subarea names live in `c().areas` and `c().subareas`.
+export const areas: Textos['areas'] = {
+  titulo: 'Your business areas',
+  tituloEquipo: "The team's business areas",
+  acerca: "Where you work with Claude, across your whole history\nA few tests don't inflate the score\nOnly short, anonymous phrases go to the model",
+  acercaEquipo: 'The whole team by area and subarea: each person and the average\nOnly counts people whose calculation is ready\n“Strong”: people who have that area among their strengths\nHover the number to see the Master\nFollows the filters above',
+  ocupacion: 'Occupation',
+  expertise: 'Expertise',
+  escala: 'Scale: 10 new graduate · 100 senior doctoral laureate',
+  leyendaTip: '{ocup}: your day to day, how much of your work belongs to that area (frequency)\n{expert}: how much you really know: depth, what you say unprompted, what you anticipate and connect\n{escala}\nYou can have expertise in an area that is not your day to day',
+  leyendaTipEllos: '{ocup}: their day to day, how much of their work belongs to that area (frequency)\n{expert}: how much they really know: depth, what they say unprompted, what they anticipate and connect\n{escala}\nSomeone can have expertise in an area that is not their day to day',
+  leyendaTipEquipo: '{ocup}: one bar per person, stacked\n{nota}\n{expert}: one mark per person at their value; hover: who it is; click: their sheet\nThin lines: team average\n{ellos}',
+  notaDistribucion: 'Darker = more people reach that far',
+  promedio: 'Average',
+  expandirTodo: 'Expand all',
+  colapsarTodo: 'Collapse all',
+  perfil: {
+    titulo: 'Profile',
+    equipo: 'Team',
+    calculando: 'Calculating',
+    especialista: 'Specialist',
+    generalista: 'Generalist',
+    enFormacion: 'Taking shape',
+    en: 'in {areas}',
+    y: ' and ',
+    fuertes: '{n} strong areas',
+    especialistasGeneralistas: 'specialists · generalists',
+  },
+  equipo: {
+    soloAdmins: 'Owners and admins only',
+    fuertes: 'strong',
+    unaPersona: '{n} person',
+    variasPersonas: '{n} people',
+    master: 'Master: {nombre}',
+    sinMaster: 'No Master yet',
+  },
+  ariaBarra: '{ocup} {h}, {expert} {a}',
+  ariaDist: '{n} people · {ocup} average {a} · {expert} average {b}',
+  filtro: {
+    etiqueta: 'Business areas',
+    todas: 'All areas',
+    info: 'Area or subarea where each person works with Claude\nAs a measure: {ocup}, from 0 to 100\nAcross their whole history',
+  },
+}

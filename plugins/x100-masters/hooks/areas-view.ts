@@ -3,9 +3,10 @@
 // Dark and matte (100x design system): one matte color per area, no shadows, no gradients, no neon. Bars grow when
 // they come into view or open; with prefers-reduced-motion they are drawn at once.
 import type { Team } from '../types'
-import { AREAS, SUBAREAS, areaOf, cutsFor, levelOf } from './areas'
-import { ANCHOR_NAMES } from './areas-rubric'
+import { AREAS, SUBAREAS, cutsFor, levelOf } from './areas'
 import type { AreasPayload, Perfil } from './areas'
+import type { SeniorityId } from './baseline'
+import { c, fmt, t } from './i18n'
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 // 0.6.1: every hover is a short list, one idea per line (\n): the same <ul class="tb"> the portal uses.
@@ -15,30 +16,35 @@ const bubble = (text: string) => `<i class="info" tabindex="0">i<em>${tipList(te
 export const clip = (text: string, max = 100) => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`)
 const pct = (n: number) => Math.max(0, Math.min(100, Math.round(n)))
 
-export const AREAS_TITLE = 'Tus áreas de negocio'
-export const AREAS_TEAM_TITLE = 'Las áreas de negocio del equipo'
-export const AREAS_TEAM_ABOUT = 'Todo el equipo por área y subárea: cada persona y el promedio\nSolo cuenta a quien ya tiene su cálculo listo\n«Fuertes»: quienes tienen esa área entre sus fuertes\nPasa el cursor por el número para ver al master\nResponde a los filtros de arriba'
-export const AREAS_ABOUT = 'Dónde trabajas con Claude, con todo tu historial\nPocas pruebas no inflan el puntaje\nAl modelo solo van frases cortas y anónimas'
+// Every visible word comes from the dictionary `areas` (i18n/<lang>/areas.ts) and is read when used, never at import.
+export const areasTitle = () => t().areas.titulo
+export const areasTeamTitle = () => t().areas.tituloEquipo
+export const areasTeamAbout = () => t().areas.acercaEquipo
+export const areasAbout = () => t().areas.acerca
 // 0.6.2: the two measures are read as «Ocupación» (the solid bar, field `hace`, [0]) and «Expertise» (◆ and light
 // bar, field `apto`, [1]). Only the words changed: fields, payload and math stay as they were.
-export const OCUPACION = 'Ocupación'
-export const EXPERTISE = 'Expertise'
-const HACE = OCUPACION
-const PIENSA = EXPERTISE
-const SCALE = 'Escala: 10 recién egresado · 100 senior doctoral laureado'
+export const ocupacion = () => t().areas.ocupacion
+export const expertise = () => t().areas.expertise
+const words = () => ({ ocup: ocupacion(), expert: expertise(), escala: t().areas.escala })
 // The legend's own hover: what each measure means. «Mi nivel» in the second person; another person's sheet and the
 // team (the page script, through areasMeta) in the third.
-export const AREAS_LEGEND_TIP = `${OCUPACION}: tu día a día, cuánto de tu trabajo es de esa área (frecuencia)\n${EXPERTISE}: cuánto sabes de verdad: profundidad, lo que dices sin preguntar, anticipas y conectas\n${SCALE}\nPuedes tener expertise en un área que no es tu día a día`
-export const AREAS_LEGEND_TIP_THEM = `${OCUPACION}: su día a día, cuánto de su trabajo es de esa área (frecuencia)\n${EXPERTISE}: cuánto sabe de verdad: profundidad, lo que dice sin preguntar, anticipa y conecta\n${SCALE}\nSe puede tener expertise en un área que no es su día a día`
-const PERFIL_NAME: Record<Perfil, string> = { especialista: 'Especialista', generalista: 'Generalista', 'en formación': 'En formación' }
+export const areasLegendTip = () => fmt(t().areas.leyendaTip, words())
+export const areasLegendTipThem = () => fmt(t().areas.leyendaTipEllos, words())
+const perfilName = (perfil: Perfil) => ({ especialista: t().areas.perfil.especialista, generalista: t().areas.perfil.generalista, 'en formación': t().areas.perfil.enFormacion })[perfil]
+// Names of areas, subareas and seniority bands: the content of the language in force (`c()`), by id.
+const areaName = (id: string) => (c().areas as Record<string, { nombre: string; corto: string }>)[id]?.nombre ?? id
+const areaShort = (id: string) => (c().areas as Record<string, { nombre: string; corto: string }>)[id]?.corto ?? id
+const subName = (id: string) => c().subareas[id]?.nombre ?? id
+const ANCHOR_IDS: readonly SeniorityId[] = ['sin_evidencia', 'junior', 'semi_senior', 'senior', 'referente']
+const anchorNames = () => ANCHOR_IDS.map(id => c().senioridad[id].name)
 
 const chevron = '<svg class="ar-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
 
 // One bar: the light one (apto) behind, the solid one (hace) in front, and a tall ◆ marker where apto ends.
 const bar = (hace: number, apto: number, k: number) =>
-  `<span class="ar-bar" style="--k:${k}" role="img" aria-label="${esc(`${HACE} ${hace}, ${PIENSA} ${apto}`)}"><i class="h" style="width:${pct(hace)}%"></i>${apto > 0 ? `<i class="t" style="left:${pct(apto)}%"></i>` : ''}</span>`
+  `<span class="ar-bar" style="--k:${k}" role="img" aria-label="${esc(fmt(t().areas.ariaBarra, { ocup: ocupacion(), expert: expertise(), h: hace, a: apto }))}"><i class="h" style="width:${pct(hace)}%"></i>${apto > 0 ? `<i class="t" style="left:${pct(apto)}%"></i>` : ''}</span>`
 
-const values = (hace: number, apto: number) => `<span class="ar-v"><b data-tip="${HACE}">${pct(hace)}</b><em data-tip="${PIENSA}"><i class="dm"></i>${pct(apto)}</em></span>`
+const values = (hace: number, apto: number) => `<span class="ar-v"><b data-tip="${esc(ocupacion())}">${pct(hace)}</b><em data-tip="${esc(expertise())}"><i class="dm"></i>${pct(apto)}</em></span>`
 
 type Row = { id: string; name: string; hace: number; apto: number; tip?: string; extra?: string }
 
@@ -48,24 +54,25 @@ const subRows = (rows: readonly Row[]) =>
     .join('')
 
 const areaRow = (area: (typeof AREAS)[number], k: number, hace: number, apto: number, subs: readonly Row[], extra = '') =>
-  `<details class="ar-row" open style="--c:${area.color}" data-area="${area.id}"><summary><span class="ar-n">${esc(area.name)}</span>${bar(hace, apto, k)}${values(hace, apto)}${extra}${chevron}</summary><div class="ar-subs">${subRows(subs)}</div></details>`
+  `<details class="ar-row" open style="--c:${area.color}" data-area="${area.id}"><summary><span class="ar-n">${esc(areaName(area.id))}</span>${bar(hace, apto, k)}${values(hace, apto)}${extra}${chevron}</summary><div class="ar-subs">${subRows(subs)}</div></details>`
 
 // 0.6.1: every table opens expanded, with «Expandir todo» and «Colapsar todo» (delegated handler in AREAS_JS).
-export const AREAS_TOOLS = '<div class="ar-tools"><button type="button" class="ar-all" data-ar="open">Expandir todo</button><button type="button" class="ar-all" data-ar="close">Colapsar todo</button></div>'
-const areasLegend = (tip: string) => `<div class="ar-lg"><span class="lg-h"><i class="h"></i>${HACE}</span><span class="lg-p"><i class="p"><i class="t"></i></i><b>◆</b> ${PIENSA}</span>${bubble(tip)}</div>`
-export const AREAS_LEGEND = areasLegend(AREAS_LEGEND_TIP)
-export const AREAS_LEGEND_THEM = areasLegend(AREAS_LEGEND_TIP_THEM)
-const legend = `<div class="ar-ctl">${AREAS_LEGEND}${AREAS_TOOLS}</div>`
+export const areasTools = () => `<div class="ar-tools"><button type="button" class="ar-all" data-ar="open">${t().areas.expandirTodo}</button><button type="button" class="ar-all" data-ar="close">${t().areas.colapsarTodo}</button></div>`
+const legendHtml = (tip: string) => `<div class="ar-lg"><span class="lg-h"><i class="h"></i>${ocupacion()}</span><span class="lg-p"><i class="p"><i class="t"></i></i><b>◆</b> ${expertise()}</span>${bubble(tip)}</div>`
+export const areasLegend = () => legendHtml(areasLegendTip())
+export const areasLegendThem = () => legendHtml(areasLegendTipThem())
+const legend = () => `<div class="ar-ctl">${areasLegend()}${areasTools()}</div>`
 // 0.6.2: the team's rows show the whole population (AREAS_JS `dist`), so its legend reads the distribution.
-export const AREAS_DIST_NOTE = 'Más intenso = más personas llegan hasta ahí'
-export const AREAS_LEGEND_TIP_TEAM = `${OCUPACION}: una barra por persona, superpuestas\n${AREAS_DIST_NOTE}\n${EXPERTISE}: una marca por persona en su valor; cursor: quién es; clic: su hoja\nLíneas finas: promedio del equipo\n${AREAS_LEGEND_TIP_THEM}`
-export const AREAS_LEGEND_TEAM = `<div class="ar-lg"><span class="lg-d"><i class="d"></i>${HACE}<small>${AREAS_DIST_NOTE}</small></span><span class="lg-k"><i class="k"><i></i><i></i><i></i></i>${PIENSA}</span><span class="lg-m"><i class="m"></i>Promedio</span>${bubble(AREAS_LEGEND_TIP_TEAM)}</div>`
-const legendTeam = `<div class="ar-ctl">${AREAS_LEGEND_TEAM}${AREAS_TOOLS}</div>`
+export const areasDistNote = () => t().areas.notaDistribucion
+export const areasLegendTipTeam = () => fmt(t().areas.leyendaTipEquipo, { ocup: ocupacion(), expert: expertise(), nota: areasDistNote(), ellos: areasLegendTipThem() })
+export const areasLegendTeam = () => `<div class="ar-lg"><span class="lg-d"><i class="d"></i>${ocupacion()}<small>${areasDistNote()}</small></span><span class="lg-k"><i class="k"><i></i><i></i><i></i></i>${expertise()}</span><span class="lg-m"><i class="m"></i>${t().areas.promedio}</span>${bubble(areasLegendTipTeam())}</div>`
+const legendTeam = () => `<div class="ar-ctl">${areasLegendTeam()}${areasTools()}</div>`
 
 const perfilLine = (perfil: Perfil, fuertes: readonly string[]) => {
-  const names = fuertes.map(id => areaOf(id)?.name ?? id)
-  const where = names.length === 0 ? '' : perfil === 'especialista' ? `en ${names.join(' y ')}` : `${names.length} áreas fuertes`
-  return `<div class="ar-perfil"><small>Perfil</small><b>${PERFIL_NAME[perfil]}</b>${where === '' ? '' : `<span>${esc(where)}</span>`}</div>`
+  const x = t().areas.perfil
+  const names = fuertes.map(areaName)
+  const where = names.length === 0 ? '' : perfil === 'especialista' ? fmt(x.en, { areas: names.join(x.y) }) : fmt(x.fuertes, { n: names.length })
+  return `<div class="ar-perfil"><small>${x.titulo}</small><b>${perfilName(perfil)}</b>${where === '' ? '' : `<span>${esc(where)}</span>`}</div>`
 }
 
 // ── The person ─────────────────────────────────────────────────────────────────────────────────────────
@@ -75,6 +82,7 @@ export const areasSection = (view: AreasPayload | null, evidence: Record<string,
   const a = view?.a ?? {}
   const s = view?.s ?? {}
   const order = [...AREAS].sort((x, y) => (a[y.id]?.[0] ?? 0) - (a[x.id]?.[0] ?? 0) || (a[y.id]?.[1] ?? 0) - (a[x.id]?.[1] ?? 0))
+  const anchors = anchorNames()
   const rows = order
     .map((area, k) => {
       const subs: Row[] = SUBAREAS.filter(sub => sub.area === area.id)
@@ -82,16 +90,16 @@ export const areasSection = (view: AreasPayload | null, evidence: Record<string,
           const [hace, apto] = s[sub.id] ?? [0, 0]
           const seen = evidence[sub.id] ?? []
           // The seniority level of «hace» and «apto», then the person's own evidence (local only).
-          const tip = hace === 0 && apto === 0 ? undefined : [`${HACE}: ${ANCHOR_NAMES[levelOf(hace, sub.id)]} (${pct(hace)})`, `${PIENSA}: ${ANCHOR_NAMES[levelOf(apto, sub.id)]} (${pct(apto)})`, ...seen.slice(0, 2).map(line => `«${clip(line, 96)}»`)].join('\n')
-          return { id: sub.id, name: sub.name, hace, apto, ...(tip === undefined ? {} : { tip }) }
+          const tip = hace === 0 && apto === 0 ? undefined : [`${ocupacion()}: ${anchors[levelOf(hace, sub.id)]} (${pct(hace)})`, `${expertise()}: ${anchors[levelOf(apto, sub.id)]} (${pct(apto)})`, ...seen.slice(0, 2).map(line => `«${clip(line, 96)}»`)].join('\n')
+          return { id: sub.id, name: subName(sub.id), hace, apto, ...(tip === undefined ? {} : { tip }) }
         })
         .sort((x, y) => y.hace - x.hace || y.apto - x.apto)
       const [hace, apto] = a[area.id] ?? [0, 0]
       return areaRow(area, k, hace, apto, subs)
     })
     .join('')
-  const head = ready && view !== null ? perfilLine(view.perfil, view.fuertes) : `<div class="ar-perfil calc"><small>Perfil</small><b>Calculando</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`
-  return `<section class="areas${ready ? '' : ' calc'}" id="areas"><div class="ar-head"><h3>${AREAS_TITLE}${bubble(AREAS_ABOUT)}</h3>${head}</div>${legend}<div class="ar-list">${rows}</div></section>`
+  const head = ready && view !== null ? perfilLine(view.perfil, view.fuertes) : `<div class="ar-perfil calc"><small>${t().areas.perfil.titulo}</small><b>${t().areas.perfil.calculando}</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`
+  return `<section class="areas${ready ? '' : ' calc'}" id="areas"><div class="ar-head"><h3>${areasTitle()}${bubble(areasAbout())}</h3>${head}</div>${legend()}<div class="ar-list">${rows}</div></section>`
 }
 
 // ── The team (owners and admins) ───────────────────────────────────────────────────────────────────────
@@ -132,16 +140,16 @@ export const areasTeamSection = (team: Team | null) => {
     .sort((x, y) => y.mean[0] - x.mean[0] || y.strong - x.strong)
     .map((item, k) => {
       const subs: Row[] = item.subs
-        .map(({ sub, mean, master }) => ({ id: sub.id, name: sub.name, hace: mean[0], apto: mean[1], ...(master === null ? {} : { tip: `Master: ${master}` }) }))
+        .map(({ sub, mean, master }) => ({ id: sub.id, name: subName(sub.id), hace: mean[0], apto: mean[1], ...(master === null ? {} : { tip: fmt(t().areas.equipo.master, { nombre: master }) }) }))
         .sort((x, y) => y.hace - x.hace || y.apto - x.apto)
-      const extra = `<span class="ar-who" data-tip="${esc(item.master === null ? 'Aún sin master' : `Master: ${item.master}`)}">${item.strong}<small> fuertes</small></span>`
+      const extra = `<span class="ar-who" data-tip="${esc(item.master === null ? t().areas.equipo.sinMaster : fmt(t().areas.equipo.master, { nombre: item.master }))}">${item.strong}<small> ${t().areas.equipo.fuertes}</small></span>`
       return areaRow(item.area, k, item.mean[0], item.mean[1], subs, extra)
     })
     .join('')
   const head = data.people === 0
-    ? `<div class="ar-perfil calc"><small>Equipo</small><b>Calculando</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`
-    : `<div class="ar-perfil"><small>${data.people} ${data.people === 1 ? 'persona' : 'personas'}</small><b>${data.perfiles.especialista} · ${data.perfiles.generalista}</b><span>especialistas · generalistas</span></div>`
-  return `<section class="areas team${data.people === 0 ? ' calc' : ''}" id="areas-team"><div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>${AREAS_TEAM_TITLE}${bubble(AREAS_TEAM_ABOUT)}</h3>${head}</div>${legendTeam}<div class="ar-list">${rows}</div></section>`
+    ? `<div class="ar-perfil calc"><small>${t().areas.perfil.equipo}</small><b>${t().areas.perfil.calculando}</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`
+    : `<div class="ar-perfil"><small>${fmt(data.people === 1 ? t().areas.equipo.unaPersona : t().areas.equipo.variasPersonas, { n: data.people })}</small><b>${data.perfiles.especialista} · ${data.perfiles.generalista}</b><span>${t().areas.perfil.especialistasGeneralistas}</span></div>`
+  return `<section class="areas team${data.people === 0 ? ' calc' : ''}" id="areas-team"><div class="tw-k">${t().areas.equipo.soloAdmins}</div><div class="ar-head"><h3>${areasTeamTitle()}${bubble(areasTeamAbout())}</h3>${head}</div>${legendTeam()}<div class="ar-list">${rows}</div></section>`
 }
 
 // ── The ranking filter, in the shape of hilo A's registry (visuals.ts: registerPortalFilter) ──────────────────────
@@ -150,13 +158,22 @@ export const areasTeamSection = (team: Team | null) => {
 type FilterOption = { id: string; label: string; color?: string; children?: FilterOption[] }
 export const areasPortalFilter = {
   id: 'area',
-  label: 'Áreas de negocio',
-  all: 'Todas las áreas',
-  info: `Área o subárea donde cada persona trabaja con Claude\nComo medida: ${OCUPACION}, de 0 a 100\nCon todo su historial`,
+  // Getters: the words are read in the language in force each time the portal draws, not when this file loads.
+  get label() {
+    return t().areas.filtro.etiqueta
+  },
+  get all() {
+    return t().areas.filtro.todas
+  },
+  get info() {
+    return fmt(t().areas.filtro.info, { ocup: ocupacion() })
+  },
   measure: true,
   // 0.6.2: what «Medir por», the hidden columns and the team's Spiderweb call this filter's value.
-  unit: OCUPACION,
-  options: (): FilterOption[] => AREAS.map(area => ({ id: area.id, label: area.name, color: area.color, children: SUBAREAS.filter(sub => sub.area === area.id).map(sub => ({ id: `${area.id}/${sub.id}`, label: sub.name })) })),
+  get unit() {
+    return ocupacion()
+  },
+  options: (): FilterOption[] => AREAS.map(area => ({ id: area.id, label: areaName(area.id), color: area.color, children: SUBAREAS.filter(sub => sub.area === area.id).map(sub => ({ id: `${area.id}/${sub.id}`, label: subName(sub.id) })) })),
   values: (person: { areas?: AreasPayload | null }): Record<string, number> => {
     const x = person.areas
     if (x === null || x === undefined || !x.listo) return {}
@@ -244,7 +261,7 @@ export const AREAS_CSS = `
 // Self-contained on purpose: AREAS_JS copies its source with toString(), so it reads no outer name and has no named
 // inner function (a bundler could wrap those in a helper the page does not have).
 export type DistPerson = { h: number; p: number; name: string; k: number }
-export function areasDist(list: readonly DistPerson[], color: string, big: boolean, ocup: string, expert: string): string {
+export function areasDist(list: readonly DistPerson[], color: string, big: boolean, ocup: string, expert: string, aria?: string): string {
   const n = list.length
   const bh = big ? 10 : 6, tk = big ? 7 : 6, y0 = bh + 4
   // Alpha per bar so that the whole scope stacked reaches 0.92 (ceiling 0.6 for one person, floor 0.004). 1/√n
@@ -276,7 +293,10 @@ export function areasDist(list: readonly DistPerson[], color: string, big: boole
   })
   const mh = n ? sumH / n : 0, mp = n ? sumP / n : 0
   const means = n === 0 ? '' : '<line class="ar-mean" x1="' + mh.toFixed(1) + '%" x2="' + mh.toFixed(1) + '%" y1="-3" y2="' + (bh + 3) + '"/>' + (shown.length ? '<line class="ar-mean e" x1="' + mp.toFixed(1) + '%" x2="' + mp.toFixed(1) + '%" y1="' + (y0 - 1) + '" y2="' + (h - 1) + '"/>' : '')
-  return '<svg class="ar-dist" height="' + h + '" role="img" aria-label="' + n + ' personas · ' + ocup + ' promedio ' + Math.round(mh) + ' · ' + expert + ' promedio ' + Math.round(mp) + '"><rect class="tr" x="0" y="0" width="100%" height="' + bh + '"/>' + occ + means + ticks + '</svg>'
+  // `aria` is the language's template ({n} {ocup} {a} {expert} {b}); without it the label is only numbers and the two names.
+  const vals: Record<string, string | number> = { n, ocup, expert, a: Math.round(mh), b: Math.round(mp) }
+  const label = aria ? aria.replace(/\{(\w+)\}/g, (hit: string, key: string) => (vals[key] === undefined ? hit : String(vals[key]))) : n + ' · ' + ocup + ' ' + Math.round(mh) + ' · ' + expert + ' ' + Math.round(mp)
+  return '<svg class="ar-dist" height="' + h + '" role="img" aria-label="' + label + '"><rect class="tr" x="0" y="0" width="100%" height="' + bh + '"/>' + occ + means + ticks + '</svg>'
 }
 
 // Browser side, loaded BEFORE the portal script (0.6.1). It defines window.X100_AREAS:
@@ -293,7 +313,10 @@ export const AREAS_JS = String.raw`(() => {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
   const pct = n => Math.max(0, Math.min(100, Math.round(n || 0)))
   const HACE = M.ocup || '', PIENSA = M.expert || ''
-  const PERFIL = { especialista: 'Especialista', generalista: 'Generalista', 'en formación': 'En formación' }
+  // The interface words of the language in force (areasMeta().txt): nothing visible is written in this script.
+  const X = M.txt || {}, XP = X.perfil || {}, XE = X.equipo || {}
+  const fmt = (s, v) => String(s == null ? '' : s).replace(/\{(\w+)\}/g, (m, k) => (v[k] === undefined ? m : String(v[k])))
+  const PERFIL = { especialista: XP.especialista, generalista: XP.generalista, 'en formación': XP.enFormacion }
   const bubble = t => '<i class="info" tabindex="0">i<em><ul class="tb">' + String(t || '').split('\n').filter(Boolean).map(l => '<li>' + esc(l) + '</li>').join('') + '</ul></em></i>'
   const chev = '<svg class="ar-chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
   const bar = (h, p, k) => '<span class="ar-bar" style="--k:' + k + '" role="img" aria-label="' + esc(HACE + ' ' + h + ', ' + PIENSA + ' ' + p) + '"><i class="h" style="width:' + pct(h) + '%"></i>' + (p > 0 ? '<i class="t" style="left:' + pct(p) + '%"></i>' : '') + '</span>'
@@ -303,7 +326,7 @@ export const AREAS_JS = String.raw`(() => {
   const row = (a, k, h, p, subs, extra, viz) => '<details class="ar-row" open style="--c:' + a.color + '" data-area="' + a.id + '"><summary><span class="ar-n">' + esc(a.name) + '</span>' + (viz || bar(h, p, k)) + vals(h, p) + (extra || '') + chev + '</summary><div class="ar-subs">' + subRows(subs) + '</div></details>'
   const ctl = '<div class="ar-ctl">' + (M.legend || '') + (M.tools || '') + '</div>'
   const ctlTeam = '<div class="ar-ctl">' + (M.legendTeam || '') + (M.tools || '') + '</div>'
-  const calc = small => '<div class="ar-perfil calc"><small>' + small + '</small><b>Calculando</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>'
+  const calc = small => '<div class="ar-perfil calc"><small>' + small + '</small><b>' + XP.calculando + '</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>'
   const byPair = (x, y) => y.h - x.h || y.p - x.p
   const two = (o, id) => (o && o[id]) || [0, 0]
   const person = (view, title, about) => {
@@ -317,17 +340,17 @@ export const AREAS_JS = String.raw`(() => {
       const v = two(a, area.id)
       return row(area, k, v[0], v[1], subs, '')
     }).join('')
-    let head = calc('Perfil')
+    let head = calc(XP.titulo)
     if (ready) {
       const names = (view.fuertes || []).map(id => (A.find(x => x.id === id) || { name: id }).name)
-      const where = names.length === 0 ? '' : view.perfil === 'especialista' ? 'en ' + names.join(' y ') : names.length + ' áreas fuertes'
-      head = '<div class="ar-perfil"><small>Perfil</small><b>' + (PERFIL[view.perfil] || '') + '</b>' + (where ? '<span>' + esc(where) + '</span>' : '') + '</div>'
+      const where = names.length === 0 ? '' : view.perfil === 'especialista' ? fmt(XP.en, { areas: names.join(XP.y) }) : fmt(XP.fuertes, { n: names.length })
+      head = '<div class="ar-perfil"><small>' + XP.titulo + '</small><b>' + (PERFIL[view.perfil] || '') + '</b>' + (where ? '<span>' + esc(where) + '</span>' : '') + '</div>'
     }
     return '<section class="areas in' + (ready ? '' : ' calc') + '"><div class="ar-head"><h3>' + esc(title) + bubble(about) + '</h3>' + head + '</div>' + ctl + '<div class="ar-list">' + rows + '</div></section>'
   }
   // 0.6.2: the whole population in every team row (areasDist, copied from hooks/areas-view.ts), drawn once per redraw.
   const areasDist = ${areasDist.toString()}
-  const dist = (list, color, big) => areasDist(list, color, big, HACE, PIENSA)
+  const dist = (list, color, big) => areasDist(list, color, big, HACE, PIENSA, M.distAria)
   // Same math as teamAreas (hooks/areas-view.ts): the people whose calculation is ready, rounded means, strong and master.
   // keyOf(person) → its index in the portal (for the click); without it, no click.
   const team = (all, keyOf) => {
@@ -339,13 +362,13 @@ export const AREAS_JS = String.raw`(() => {
     const items = A.map(area => ({ area, mean: mean(x => (x.a || {})[area.id]), strong: people.filter(p => (p.areas.fuertes || []).indexOf(area.id) >= 0).length, master: master(x => two(x.a, area.id)[0]),
       subs: S.filter(sub => sub.area === area.id).map(sub => ({ sub, mean: mean(x => (x.s || {})[sub.id]), master: master(x => two(x.s, sub.id)[0]) })) }))
     const rows = items.slice().sort((x, y) => y.mean[0] - x.mean[0] || y.strong - x.strong).map((it, k) => {
-      const subs = it.subs.map(x => ({ name: x.sub.name, h: x.mean[0], p: x.mean[1], viz: people.length ? dist(pop(y => (y.s || {})[x.sub.id]), it.area.color, false) : '', tip: x.master === null ? '' : 'Master: ' + x.master })).sort(byPair)
-      const extra = '<span class="ar-who" data-tip="' + esc(it.master === null ? 'Aún sin master' : 'Master: ' + it.master) + '">' + it.strong + '<small> fuertes</small></span>'
+      const subs = it.subs.map(x => ({ name: x.sub.name, h: x.mean[0], p: x.mean[1], viz: people.length ? dist(pop(y => (y.s || {})[x.sub.id]), it.area.color, false) : '', tip: x.master === null ? '' : fmt(XE.master, { nombre: x.master }) })).sort(byPair)
+      const extra = '<span class="ar-who" data-tip="' + esc(it.master === null ? XE.sinMaster : fmt(XE.master, { nombre: it.master })) + '">' + it.strong + '<small> ' + XE.fuertes + '</small></span>'
       return row(it.area, k, it.mean[0], it.mean[1], subs, extra, people.length ? dist(pop(y => (y.a || {})[it.area.id]), it.area.color, true) : '')
     }).join('')
     const esp = people.filter(p => p.areas.perfil === 'especialista').length, gen = people.filter(p => p.areas.perfil === 'generalista').length
-    const head = people.length === 0 ? calc('Equipo') : '<div class="ar-perfil"><small>' + people.length + (people.length === 1 ? ' persona' : ' personas') + '</small><b>' + esp + ' · ' + gen + '</b><span>especialistas · generalistas</span></div>'
-    return { calc: people.length === 0, html: '<div class="tw-k">Solo owners y admins</div><div class="ar-head"><h3>' + esc(M.teamTitle || '') + bubble(M.teamAbout || '') + '</h3>' + head + '</div>' + ctlTeam + '<div class="ar-list">' + rows + '</div>' }
+    const head = people.length === 0 ? calc(XP.equipo) : '<div class="ar-perfil"><small>' + fmt(people.length === 1 ? XE.unaPersona : XE.variasPersonas, { n: people.length }) + '</small><b>' + esp + ' · ' + gen + '</b><span>' + XP.especialistasGeneralistas + '</span></div>'
+    return { calc: people.length === 0, html: '<div class="tw-k">' + XE.soloAdmins + '</div><div class="ar-head"><h3>' + esc(M.teamTitle || '') + bubble(M.teamAbout || '') + '</h3>' + head + '</div>' + ctlTeam + '<div class="ar-list">' + rows + '</div>' }
   }
   window.X100_AREAS = { person, team }
   // «Expandir todo» / «Colapsar todo»: one listener for every table, present or injected later.
@@ -362,22 +385,25 @@ export const AREAS_TABLE_CSS = `td.ar-c{white-space:nowrap;font-size:13.5px;colo
 
 // What the page renderer needs: names, colors, the seniority bands per subarea (cuts in force) and the team texts.
 export const areasMeta = () => ({
-  areas: AREAS.map(area => ({ id: area.id, name: area.name, short: area.short, color: area.color })),
-  subs: SUBAREAS.map(sub => ({ id: sub.id, name: sub.name, area: sub.area })),
-  anchors: [...ANCHOR_NAMES],
+  areas: AREAS.map(area => ({ id: area.id, name: areaName(area.id), short: areaShort(area.id), color: area.color })),
+  subs: SUBAREAS.map(sub => ({ id: sub.id, name: subName(sub.id), area: sub.area })),
+  anchors: anchorNames(),
   band: cutsFor().bands,
   bands: Object.fromEntries(SUBAREAS.map(sub => [sub.id, cutsFor(sub.id).bands])),
-  tools: AREAS_TOOLS,
-  legend: AREAS_LEGEND_THEM,
-  legendTeam: AREAS_LEGEND_TEAM,
-  ocup: OCUPACION,
-  expert: EXPERTISE,
-  teamTitle: AREAS_TEAM_TITLE,
-  teamAbout: AREAS_TEAM_ABOUT,
+  tools: areasTools(),
+  legend: areasLegendThem(),
+  legendTeam: areasLegendTeam(),
+  ocup: ocupacion(),
+  expert: expertise(),
+  teamTitle: areasTeamTitle(),
+  teamAbout: areasTeamAbout(),
+  // What the page script writes itself: the aria-label template of the distribution and the profile / team words.
+  distAria: t().areas.ariaDist,
+  txt: { perfil: t().areas.perfil, equipo: t().areas.equipo },
 })
 
 // Everything the portal needs in one call: styles, the data as JSON and the script (before PORTAL_JS).
 export const areasAssets = () => {
   const json = JSON.stringify(areasMeta()).replace(/</g, '\\u003c')
-  return { css: AREAS_CSS + AREAS_TABLE_CSS, head: `<script type="application/json" id="areas-meta">${json}</script>\n<script>\n${AREAS_JS}\n</script>` }
+  return { css: AREAS_CSS + AREAS_TABLE_CSS, head: `<script type="application/json" id="areas-meta">${json}</script>\n<script>\n${AREAS_JS.replace(/^[ \t]*\/\/.*\r?\n/gm, '')}\n</script>` }
 }

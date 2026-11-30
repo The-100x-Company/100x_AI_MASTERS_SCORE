@@ -1,6 +1,7 @@
 // Animated line icons and colors for the 11 talent archetypes («Tu AI Score by The 100x Co»).
 // Pure strings: 24x24 viewBox, stroke-based, SMIL animation looping every 5 s. No ids, gradients or scripts,
 // so an icon can repeat many times on one page. Usable standalone (HTML) or nested inside another <svg> (x, y).
+import { t } from './i18n'
 import type { ArchetypeId } from './talent'
 
 // Matte family of the 100x design system (dark theme): soft, low-chroma hues, readable on #0D0E11.
@@ -122,7 +123,7 @@ export const variasCuentasIcon = (size: number, color = '#A9ADB1'): string => {
   const s = Number(size)
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" class="multi" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${color}" ` +
-    `stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Varias cuentas">` +
+    `stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${t().perfil.variasCuentas}">` +
     `<path d="M7 7.5l3.9 2.25v4.5L7 16.5l-3.9-2.25v-4.5z"/><path d="M17 7.5l3.9 2.25v4.5L17 16.5l-3.9-2.25v-4.5z"/><path d="M10.9 12h2.2"/></svg>`
   )
 }

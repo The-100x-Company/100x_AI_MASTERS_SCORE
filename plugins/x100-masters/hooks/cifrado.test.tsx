@@ -1,8 +1,8 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-import { b64u, parseLlave } from './cripto'
+import { b64u, parseLlave, personaK, pruebaDe } from './cripto'
 import { personaOf } from './hash'
-import { dayKey } from './score'
+import { SCALE_VERSION, dayKey } from './score'
 import { portalFiles } from './visuals'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 
@@ -12,6 +12,9 @@ const KEY_TEXT = `k1.${b64u(KEY_BYTES)}`
 const EMPRESA = '00000000-0000-4000-8000-0000000000cc'
 const EMAIL = 'ana.ruiz@acme.com'
 const PERSONA = personaOf(EMAIL)
+// 0.8 (S5): what the server knows of Ana: HMAC of the company key over her sha256.
+const PK = personaK(parseLlave(KEY_TEXT)!, PERSONA)
+const SLOT = `${EMPRESA}|${PK}|k1`
 const DAY = 86_400_000
 
 type Sealed = { esquema: string; dia: string; herramienta: string; cifrado: string; cifrado_admin?: string; copia_100x: string; aporte_100x?: string; llave_id: string }
@@ -23,7 +26,7 @@ const wait = async (until: () => boolean) => {
   for (let i = 0; i < 400 && !until(); i++) await new Promise(resolve => setTimeout(resolve, 5))
 }
 
-const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: { key: boolean; store?: [string, unknown][] }) => {
+const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: { key: boolean; store?: [string, unknown][]; refuse?: string; combinado?: () => string | null }) => {
   const mem = new Map<string, unknown>([['barrido', 'v3'], ['areasFallo', Date.now()], ...(options.store ?? [])])
   const calls: Call[] = []
   const sobres: Sealed[] = []
@@ -44,6 +47,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
     calls.push({ url: e.url, body })
     if (/registro2/.test(e.url)) {
       registered = body
+      if (options.refuse !== undefined) return { value: { ok: false, status: 400, text: JSON.stringify({ message: options.refuse }), headers: {} } } as never
 
       return reply({ llave: 'tok-123', empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false })
     }
@@ -56,9 +60,9 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
     if (/equipo2/.test(e.url)) {
       const last = new Map<string, Sealed>()
       for (const sobre of sobres) if ((last.get(sobre.herramienta)?.dia ?? '') <= sobre.dia) last.set(sobre.herramienta, sobre)
-      const filas = [...last.values()].map(sobre => ({ persona: PERSONA, yo: true, herramienta: sobre.herramienta, dia: sobre.dia, enviado: '2026-11-29T10:00:00Z', cifrado: sobre.cifrado, cifrado_admin: sobre.cifrado_admin }))
+      const filas = [...last.values()].map(sobre => ({ persona: PK, yo: true, herramienta: sobre.herramienta, dia: sobre.dia, enviado: '2026-11-29T10:00:00Z', cifrado: sobre.cifrado, cifrado_admin: sobre.cifrado_admin }))
 
-      return reply({ empresa: 'Acme SA', empresa_id: EMPRESA, admin: true, corte: '2026-11-29T10:00:00Z', filas, combinado: null })
+      return reply({ empresa: 'Acme SA', empresa_id: EMPRESA, admin: true, corte: '2026-11-29T10:00:00Z', filas, combinado: options.combinado?.() ?? null })
     }
 
     return { deny: 'unexpected' }
@@ -74,29 +78,34 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
 
 test('round trip: the mod registers with its public key, sends sealed envelopes and rebuilds the ranking from them', async ($, on) => {
   const past = [1, 2, 3].map(n => dayKey(Date.now() - n * DAY))
-  const h = harness($, on, { key: true, store: [['scoreLog', Object.fromEntries(past.map((day, i) => [day, { real: 50 + i, actual: 40 + i }]))]] })
+  const h = harness($, on, { key: true, store: [['scoreLog', Object.fromEntries(past.map((day, i) => [day, { real: 50 + i, actual: 40 + i, escala: SCALE_VERSION }]))]] })
   await h.tenPrompts()
   await wait(() => h.sobres.length >= 4)
   // Registration: the install's public key, never a private one, and the company is resolved by the server.
   const reg = JSON.parse(h.registered()) as Record<string, string>
-  expect(reg.p_persona).toBe(PERSONA)
+  // 0.8: the person goes as persona_k; the plain sha256 only as p_abierta (read by the function, not stored); the proof of the key.
+  expect(reg.p_persona).toBe(PK)
+  expect(reg.p_abierta).toBe(PERSONA)
   expect(reg.p_dominio).toBe('acme.com')
   expect(reg.p_clave_publica).toMatch(/^[A-Za-z0-9_-]{43}$/)
-  expect(h.mem.get('alta')).toMatchObject({ empresa: 'Acme SA', empresa_id: EMPRESA, perfil: false, interna: false, kid: 'k1', persona: PERSONA })
-  // Sending: today's full envelope plus the three past days, once per install and key.
+  expect(reg.p_prueba).toBe(pruebaDe(parseLlave(KEY_TEXT)!, PK, reg.p_clave_publica ?? ''))
+  expect(h.mem.get('alta')).toMatchObject({ empresa: 'Acme SA', empresa_id: EMPRESA, perfil: false, interna: false, kid: 'k1', persona: PERSONA, personaK: PK })
+  // Sending: today's full envelope plus the three past days, once per registration.
   const today = dayKey(Date.now())
   expect(h.sobres.map(sobre => sobre.dia).sort()).toEqual([...past, today].sort())
-  expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/5' && sobre.herramienta === 'claude-code' && sobre.llave_id === 'k1')).toBe(true)
+  expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/6' && sobre.herramienta === 'claude-code' && sobre.llave_id === 'k1')).toBe(true)
   expect(h.sobres.find(sobre => sobre.dia === today)?.cifrado_admin).toMatch(/^s1\./)
   expect(h.sobres.find(sobre => sobre.dia === past[0])?.cifrado_admin).toBeUndefined()
-  expect(h.mem.get('reenvio')).toEqual(['k1'])
-  expect(h.mem.get('outbox')).toEqual([])
-  // What the server was given: no name, no score, no email, no key, nothing in plain besides the envelope frame.
+  expect(h.mem.get('reenvio')).toEqual([`${SLOT}@${SCALE_VERSION}`])
+  expect(h.mem.get('outbox')).toEqual({})
+  // What the server was given: no name, no score, no email, no key, no plain sha256, nothing in plain besides the envelope frame.
   const envia = h.calls.filter(call => /x100_masters_envia/.test(call.url))
   expect(envia.length).toBeGreaterThan(0)
   for (const call of envia) {
     expect(JSON.parse(call.body).p_llave).toBe('tok-123')
-    for (const secret of ['Ana Ruiz', 'Ana', 'ana.ruiz', EMAIL, 'puntaje', 'nombre', 'resumen', 'recomendaciones', 'consumo', b64u(KEY_BYTES)]) expect(call.body.includes(secret)).toBe(false)
+    for (const secret of ['Ana Ruiz', 'Ana', 'ana.ruiz', EMAIL, PERSONA, 'puntaje', 'nombre', 'resumen', 'recomendaciones', 'consumo', b64u(KEY_BYTES)]) expect(call.body.includes(secret)).toBe(false)
+    // Only the day of the send in plain.
+    for (const sobre of JSON.parse(call.body).p_sobres as { enviado: string }[]) expect(sobre.enviado).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   }
   expect(h.calls.some(call => /x100_masters_ingest|x100_masters_registro\b|x100_masters_equipo\b/.test(call.url))).toBe(false)
   // The key itself is never written to the store.
@@ -149,7 +158,60 @@ test('plain 0.6.x packages left in the queue are dropped, never sent', async ($,
   await h.tenPrompts()
   await wait(() => h.sobres.length >= 1)
   expect(h.calls.every(call => !call.body.includes('Ana Ruiz') && !call.body.includes('x100-masters/4'))).toBe(true)
-  expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/5')).toBe(true)
+  expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/6')).toBe(true)
+})
+
+test('0.8: a 0.7.x registration (persona in plain, no persona_k) registers again with the proof and the queue of 0.7.x is dropped', async ($, on) => {
+  const old07 = { llave: 'tok-07', empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false, kid: 'k1', persona: PERSONA, at: Date.now() }
+  const queued07 = { esquema: 'x100-masters/5', dia: dayKey(Date.now()), herramienta: 'claude-code', cifrado: 's1.k1.x.y', copia_100x: 'p1.x.y', llave_id: 'k1' }
+  const h = harness($, on, { key: true, store: [['alta', old07], ['altas', { [PERSONA]: old07 }], ['outbox', [queued07]], ['reenvio', ['k1']]] })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length >= 1)
+  expect(JSON.parse(h.registered()).p_persona).toBe(PK)
+  expect(h.mem.get('alta')).toMatchObject({ llave: 'tok-123', personaK: PK })
+  // The old token is never used again and nothing of 0.7.x is resent.
+  expect(h.calls.some(call => call.body.includes('tok-07'))).toBe(false)
+  expect(h.sobres.every(sobre => sobre.esquema === 'x100-masters/6')).toBe(true)
+  expect(h.mem.get('reenvio')).toEqual(['k1', `${SLOT}@${SCALE_VERSION}`])
+})
+
+test('0.8: a key that is not the company\'s is refused at registration: clear message, nothing saved, ranking says it does not match', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { key: false, refuse: 'llave de empresa no coincide' })
+  const writes: string[] = []
+  on('fs.write', (_$, e) => {
+    writes.push(e.path)
+    return { value: undefined }
+  })
+  const answer = await $.command.run({ command: 'masters-llave', args: KEY_TEXT } as Parameters<typeof $.command.run>[0])
+  expect((answer as { text?: string }).text).toContain('no es la de tu empresa')
+  expect(writes.some(path => /x100-score-keys\.json$/.test(path))).toBe(false)
+  expect(h.mem.get('alta')).toMatchObject({ rechazo: 'llave', personaK: PK })
+  expect((h.mem.get('errores') as Record<string, number>).registro).toBe(1)
+  expect(h.calls.some(call => /x100_masters_envia/.test(call.url))).toBe(false)
+})
+
+test('0.8: the store lock keeps a second session from registering while another one does', async ($, on) => {
+  const h = harness($, on, { key: true, store: [['altaEnCurso', { id: `${PERSONA}|k1`, at: Date.now(), mine: 1 }]] })
+  await h.openPanel()
+  await new Promise(resolve => setTimeout(resolve, 150))
+  expect(h.registered()).toBe('')
+  expect(h.calls.length).toBe(0)
+})
+
+test('0.8: the own combined profile is kept per registration and forgotten when the server says null', async ($, on) => {
+  let combinado: string | null = null
+  const h = harness($, on, { key: true, store: [['combinadoPropio', { puntaje: 99, nivel: 'x', categorias: {}, cuentas: 2 }]], combinado: () => combinado })
+  await h.openPanel()
+  await wait(() => h.mem.get('team') !== undefined)
+  // The 0.7.x shape (no slot) never rides in an envelope; the server said null: forgotten.
+  expect(h.mem.get('combinadoPropio')).toBeNull()
+  // A p1 box (anyone can seal to the install's public key) is not accepted as a combined profile.
+  combinado = 'p1.AAAA.BBBB'
+  h.mem.delete('team')
+  await h.openPanel()
+  await wait(() => h.mem.get('team') !== undefined)
+  expect(h.mem.get('combinadoPropio')).toBeNull()
 })
 
 test('the ranking says why it is empty: key missing or key that does not match; a combined profile shows the icon', () => {

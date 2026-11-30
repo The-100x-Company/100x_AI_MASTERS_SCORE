@@ -1,4 +1,4 @@
-# Revisión de criterios de «Tu Claude Score» · asesor Fable · 2026-11-28
+# Revisión de criterios de «Tu AI Score» · asesor Fable · 2026-11-28
 
 Revisión de solo lectura sobre 0.6.1 (`72c917b`). Las cifras salen de las fórmulas reales con los cortes b2. Las anclas propuestas todavía no se probaron contra Haiku.
 

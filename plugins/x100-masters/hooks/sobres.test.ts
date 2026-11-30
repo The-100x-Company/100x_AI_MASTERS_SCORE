@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { abre, abreCon, b64u, parDeInstalacion, parseLlave, publicaDe, seudonimo, sellaPara } from './cripto'
+import { abre, abreCon, b64u, parDeInstalacion, parseLlave, publicaDe, seudonimo, sellaC1, sellaPara } from './cripto'
 import type { Llave } from './cripto'
 import { llavesDe } from './llaves'
 import { aadCombinado, aadCopia, aadDe, abreCombinado, armaSobre, armaSobrePasado, clavePublica } from './sobres'
@@ -10,6 +10,7 @@ import { buildProfile, emptyDay, isAutomationCall, isUnmeasured, toPercent } fro
 import { PORTAL_NAME, portalFiles } from './visuals'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 import type { Usage } from './score'
+import type { AreasPayload } from '../types'
 
 // Keys made for the test: the company key, 100x's pair and a spare. No real key is in the repo.
 const K: Llave = parseLlave(`k1.${b64u(new Uint8Array(32).fill(41))}`)!
@@ -47,7 +48,7 @@ const entrada = (aporte: Entrada['aporte'] = null, combinado: Entrada['combinado
 
 test('today\'s envelope: every field opens only with its own AAD, and the server sees no name and no score', () => {
   const sobre = armaSobre(ctx(false), DIA, '2026-11-29T18:00:00Z', entrada())
-  expect(sobre).toMatchObject({ esquema: 'x100-masters/5', herramienta: 'claude-code', dia: DIA, llave_id: 'k1', version: '0.7.0' })
+  expect(sobre).toMatchObject({ esquema: 'x100-masters/6', herramienta: 'claude-code', dia: DIA, llave_id: 'k1', version: '0.7.0' })
   expect(sobre.cifrado).toMatch(/^s1\.k1\./)
   expect(sobre.cifrado_admin).toMatch(/^s1\.k1\./)
   expect(sobre.copia_100x).toMatch(/^p1\./)
@@ -73,7 +74,10 @@ test('100x\'s copy opens with 100x\'s private key and carries no name, summary, 
   const aad = aadCopia(EMPRESA, 'claude-code', DIA)
   const text = abreCon(X100_PRIVATE, aad, sobre.copia_100x) ?? ''
   const copia = JSON.parse(text)
-  expect(Object.keys(copia).sort()).toEqual(['categorias', 'dia', 'niveles', 'nivel', 'org', 'puntaje', 'seudo'].sort())
+  expect(Object.keys(copia).sort()).toEqual(['areas', 'categorias', 'dia', 'niveles', 'nivel', 'org', 'potencial', 'puntaje', 'seudo', 'talento'].sort())
+  // Not ready (no talent X-ray, no areas): nothing travels of them, and the real level is what the profile has.
+  expect(copia.talento).toBeNull()
+  expect(copia.areas).toBeNull()
   expect(copia).toMatchObject({ org: 'Acme SA', seudo: seudonimo(K, PERSONA), puntaje: built().score, dia: DIA })
   expect(copia.seudo).toMatch(/^[0-9a-f]{32}$/)
   for (const secret of [NOMBRE, 'Ximena', 'RESUMEN-SECRETO', 'RECOMENDACION-SECRETA', 'resumen', 'recomendaciones', 'cache_leida', 'llamadas', 'nombre', PERSONA, '654321']) expect(text.includes(secret)).toBe(false)
@@ -83,6 +87,35 @@ test('100x\'s copy opens with 100x\'s private key and carries no name, summary, 
   // Only 100x opens it: not the company key's own side, nor another AAD.
   expect(abreCon(new Uint8Array(32).fill(78), aad, sobre.copia_100x)).toBeNull()
   expect(abreCon(X100_PRIVATE, aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'aporte'), sobre.copia_100x)).toBeNull()
+})
+
+test('copy /6 carries the real level, the DNA column and Expertise levels per area, and nothing free-form', () => {
+  const areas: AreasPayload = {
+    v: 'r3.b3',
+    listo: true,
+    perfil: 'especialista',
+    fuertes: ['finanzas'],
+    a: { finanzas: [70, 96], ventas: [10, 60], rd: [0, 0] },
+    s: { fpa: [60, 90], contabilidad: [10, 30], prospeccion: [0, 0] },
+    frases: 321,
+  }
+  const talento = { listo: true, par: 'El constructor estratega', top: ['builder', 'strategist', 'data'], puntajes: { builder: 100, strategist: 80 } }
+  const sobre = armaSobre(ctx(false), DIA, '', { ...entrada(), talento, areas })
+  const text = abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), sobre.copia_100x) ?? ''
+  const copia = JSON.parse(text)
+  expect(copia.talento).toEqual({ listo: true, par: 'El constructor estratega', top: ['builder', 'strategist'] })
+  expect(Object.keys(copia.areas).sort()).toEqual(['a', 's', 'v'])
+  expect(copia.areas.v).toBe('r3.b3')
+  expect(copia.areas.a.finanzas).toBe(5)
+  expect(copia.areas.a.rd).toBeUndefined()
+  expect(copia.areas.s.fpa).toBeGreaterThan(2)
+  expect(Object.values({ ...copia.areas.a, ...copia.areas.s }).every(level => Number.isInteger(level) && (level as number) >= 1 && (level as number) <= 5)).toBe(true)
+  // No Ocupación, no phrase counts, no scores of the DNA, no summary.
+  for (const leak of ['frases', '321', 'fuertes', 'puntajes', 'especialista', 'RESUMEN-SECRETO']) expect(text.includes(leak)).toBe(false)
+  if (built().potential !== null) expect(Object.keys(copia.potencial).sort()).toEqual(['confianza', 'nivel', 'puntaje'])
+  // Areas still calculating do not travel.
+  const calculando = armaSobre(ctx(false), DIA, '', { ...entrada(), areas: { ...areas, listo: false } })
+  expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), calculando.copia_100x) ?? 'null').areas).toBeNull()
 })
 
 test('the contribution envelope exists only for a person with a profile, and 100x opens it', () => {
@@ -107,7 +140,7 @@ test('a past day carries the name and the score, and the copy the score, nothing
   const sobre = armaSobrePasado(ctx(false), '2026-11-20', 'x', NOMBRE, 55)
   expect(sobre.cifrado_admin).toBeUndefined()
   expect(sobre.aporte_100x).toBeUndefined()
-  expect(JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', '2026-11-20', 'cifrado'), sobre.cifrado) ?? 'null')).toEqual({ nombre: NOMBRE, puntaje: 55 })
+  expect(JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', '2026-11-20', 'cifrado'), sobre.cifrado) ?? 'null')).toEqual({ nombre: NOMBRE, puntaje: 55, enviado: 'x' })
   expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', '2026-11-20'), sobre.copia_100x) ?? 'null')).toEqual({ org: 'Acme SA', seudo: seudonimo(K, PERSONA), puntaje: 55, dia: '2026-11-20' })
 })
 
@@ -115,29 +148,38 @@ test('the combined profile sealed by 100x to the install opens there and nowhere
   const pair = parDeInstalacion(K, PERSONA)
   expect(clavePublica(K, PERSONA)).toBe(b64u(pair.publica))
   const claro = { puntaje: 88, nivel: 'Transformador', categorias: { herramienta: 90, estructura: 80, sistema: null, valor: 70 }, cuentas: 2, calculado: '2026-11-29T00:00:00Z' }
-  const sobre = sellaPara(pair.publica, X100_PRIVATE, aadCombinado(EMPRESA, PERSONA), JSON.stringify(claro))
-  expect(abreCombinado(K, EMPRESA, PERSONA, sobre)).toEqual(claro)
-  expect(abreCombinado(K, EMPRESA, 'b'.repeat(64), sobre)).toBeNull()
-  expect(abreCombinado(parseLlave(`k1.${b64u(new Uint8Array(32).fill(42))}`)!, EMPRESA, PERSONA, sobre)).toBeNull()
-  expect(abreCombinado(K, EMPRESA, PERSONA, null)).toBeNull()
-  const combinado = abreCombinado(K, EMPRESA, PERSONA, sobre)!
+  // 0.8 (S3): an authenticated c1 box; a p1 box (anyone can seal one to the install's public key) is ignored.
+  const X100 = publicaDe(X100_PRIVATE)
+  const sobre = sellaC1(X100_PRIVATE, pair.publica, aadCombinado(EMPRESA, PERSONA), JSON.stringify(claro))
+  expect(sobre).toMatch(/^c1\./)
+  expect(abreCombinado(K, EMPRESA, PERSONA, sobre, X100)).toEqual(claro)
+  expect(abreCombinado(K, EMPRESA, PERSONA, sobre)).toBeNull() // sealed by a 100x key that is not the real one
+  expect(abreCombinado(K, EMPRESA, PERSONA, sobre, publicaDe(new Uint8Array(32).fill(78)))).toBeNull()
+  expect(abreCombinado(K, EMPRESA, PERSONA, sellaPara(pair.publica, X100_PRIVATE, aadCombinado(EMPRESA, PERSONA), JSON.stringify(claro)), X100)).toBeNull()
+  expect(abreCombinado(K, EMPRESA, 'b'.repeat(64), sobre, X100)).toBeNull()
+  expect(abreCombinado(parseLlave(`k1.${b64u(new Uint8Array(32).fill(42))}`)!, EMPRESA, PERSONA, sobre, X100)).toBeNull()
+  expect(abreCombinado(K, EMPRESA, PERSONA, null, X100)).toBeNull()
+  const combinado = abreCombinado(K, EMPRESA, PERSONA, sobre, X100)!
   const envelope = armaSobre(ctx(false), DIA, '', entrada(null, combinado))
   const row = JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'cifrado'), envelope.cifrado) ?? 'null')
   expect(row.combinado).toEqual({ puntaje: 88, nivel: 'Transformador', categorias: claro.categorias, cuentas: 2 })
 })
 
-test('the keys are read from remote-settings first and from settings.json when a variable is missing', () => {
+test('the keys of an account: managed settings first, then the file of this computer, then settings.json as the fallback of the first organization', () => {
   const k1 = `k1.${b64u(new Uint8Array(32).fill(1))}`
   const k2 = `k2.${b64u(new Uint8Array(32).fill(2))}`
   const priv = b64u(X100_PRIVATE)
-  const both = llavesDe(JSON.stringify({ env: { X100_SCORE_KEY: k1, X100_SCORE_KEY_PREV: k2 } }), JSON.stringify({ env: { X100_SCORE_KEY: k2, X100_SCORE_PRIVATE: priv } }))
+  const org = { org: 'org-a', interna: true }
+  const both = llavesDe(JSON.stringify({ env: { X100_SCORE_KEY: k1, X100_SCORE_KEY_PREV: k2 } }), JSON.stringify({ env: { X100_SCORE_KEY: k2, X100_SCORE_PRIVATE: priv } }), {}, org)
   expect(both.actual?.id).toBe('k1')
   expect(both.anterior?.id).toBe('k2')
+  expect(both.origen).toBe('managed')
   expect(both.privada100x).toEqual(X100_PRIVATE)
-  const local = llavesDe('', JSON.stringify({ env: { X100_SCORE_KEY: k2 } }))
-  expect(local).toEqual({ actual: parseLlave(k2), anterior: null, privada100x: null })
+  const local = llavesDe('', JSON.stringify({ env: { X100_SCORE_KEY: k2 } }), {}, { org: 'org-a', interna: false })
+  expect(local).toEqual({ actual: parseLlave(k2), anterior: null, privada100x: null, origen: 'settings', org: 'org-a', reclama: 'org-a' })
+  const none = { actual: null, anterior: null, privada100x: null, origen: 'ninguna', org: 'org-a' }
   for (const bad of ['', '{', 'null', JSON.stringify({ env: { X100_SCORE_KEY: 'k1.corta', X100_SCORE_PRIVATE: 'xx' } }), JSON.stringify({ env: [] })])
-    expect(llavesDe(bad, bad)).toEqual({ actual: null, anterior: null, privada100x: null })
+    expect(llavesDe(bad, bad, '', { org: 'org-a', interna: true })).toEqual(none)
 })
 
 // ---- Phone and cloud (design section 7)

@@ -1,10 +1,10 @@
-// The first-run sweep: reads the person's local Claude transcripts of the last 45 days and rebuilds the
+// The first-run sweep: reads the person's local Claude transcripts of the last 60 days and rebuilds the
 // daily counters the live hooks would have kept. Pure: the caller feeds it lines, file by file.
 import { dayKey, emptyDay, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, isAutomationCall } from './score'
 import type { Usage } from './score'
 import { cleanPromptText, clipPrompt } from './prompt-text'
 
-export const SWEEP_DAYS = 45
+export const SWEEP_DAYS = 60
 const SAMPLE = 40
 
 // One prompt and its moment: the talent X-ray weighs prompts outside working hours more.
@@ -13,12 +13,18 @@ export type Sample = { at: number; text: string }
 // An artifact published or pinned as an app.
 export const isArtifactPublish = (name: string, input: Record<string, unknown>) =>
   name === 'Artifact' && (input.action === undefined || input.action === 'publish' || input.action === 'pin') && (input.asset !== true)
-// Work sent to run in the cloud: cloud sessions, routines and remote triggers (listing or reading a trigger launches nothing).
+// Work sent to run in the cloud or on a schedule, launched or managed from this computer: cloud sessions, routines, remote
+// triggers and scheduled tasks (create, update, run). Listing or reading launches nothing. CronCreate and ScheduleWakeup are
+// timers inside the session, not cloud work: they count under Automatización, not here.
+const SCHEDULED_WRITES = new Set(['create_scheduled_task', 'update_scheduled_task', 'run_scheduled_task'])
 export const isCloudLaunch = (name: string, input: Record<string, unknown>) =>
   (name === 'RemoteTrigger' && input.action !== 'list' && input.action !== 'get') ||
   name === 'mcp__ccd_session__move_to_cloud' ||
   (name === 'mcp__ccd_session__start_session' && input.target === 'cloud') ||
+  (name.startsWith('mcp__scheduled-tasks__') && SCHEDULED_WRITES.has(name.slice('mcp__scheduled-tasks__'.length))) ||
   (name === 'Skill' && input.skill === 'schedule')
+// A session born from a scheduled task opens with a «<scheduled-task name=… file=…>» block in its first prompt.
+export const isScheduledRun = (text: string) => /^\s*<scheduled-task[\s>]/.test(text)
 
 export type Sweep = {
   since: number
@@ -27,9 +33,13 @@ export type Sweep = {
   sessions: Set<string>
   messages: Set<string>
   samples: Record<string, Sample[]>
+  // Remote Control: sessions with a «bridge-session» record (the highest sequence number seen) and the prompts each
+  // session had per day. A session the phone or the web really drove has a sequence above 0.
+  bridge: Record<string, number>
+  prompted: Record<string, Record<string, number>>
 }
 
-export const newSweep = (now: number): Sweep => ({ since: now - SWEEP_DAYS * 86_400_000, usage: {}, times: {}, sessions: new Set(), messages: new Set(), samples: {} })
+export const newSweep = (now: number): Sweep => ({ since: now - SWEEP_DAYS * 86_400_000, usage: {}, times: {}, sessions: new Set(), messages: new Set(), samples: {}, bridge: {}, prompted: {} })
 
 const day = (sweep: Sweep, ms: number) => {
   const key = dayKey(ms)
@@ -50,6 +60,18 @@ const textOf = (content: unknown): string | undefined => {
 // One transcript line. Cheap string checks first: most lines are tool output or request blobs.
 export const scanLine = (sweep: Sweep, line: string) => {
   if (line.length > 3_000_000) return
+  if (line.includes('"type":"bridge-session"')) {
+    try {
+      const record = JSON.parse(line) as { type?: string; sessionId?: unknown; lastSequenceNum?: unknown }
+      if (record.type === 'bridge-session' && typeof record.sessionId === 'string') {
+        const seq = typeof record.lastSequenceNum === 'number' ? record.lastSequenceNum : 0
+        sweep.bridge[record.sessionId] = Math.max(sweep.bridge[record.sessionId] ?? 0, seq)
+      }
+    } catch {
+      // A damaged line says nothing.
+    }
+    return
+  }
   const isUser = line.includes('"type":"user"')
   const isAssistant = line.includes('"type":"assistant"')
   if (!isUser && !isAssistant) return
@@ -72,12 +94,22 @@ export const scanLine = (sweep: Sweep, line: string) => {
       return
     }
     const clean = cleanPromptText(text) // the person's words, without the app's system notices
+    if (isScheduledRun(text)) {
+      // A scheduled task started this session: once per session and day.
+      const born = `${dayKey(ms)}|${String(entry.sessionId ?? '')}|scheduled`
+      if (!sweep.sessions.has(born)) {
+        sweep.sessions.add(born)
+        day(sweep, ms).cloud = (day(sweep, ms).cloud ?? 0) + 1
+      }
+    }
     const origin = entry.origin as { kind?: string } | null | undefined
     if (origin?.kind !== 'human' || entry.isMeta === true) return
     const counters = day(sweep, ms)
     const key = dayKey(ms)
     counters.prompts += 1
     ;(sweep.times[key] ??= []).push(ms)
+    const days = (sweep.prompted[String(entry.sessionId ?? '')] ??= {})
+    days[key] = (days[key] ?? 0) + 1
     const session = `${key}|${String(entry.sessionId ?? '')}`
     if (!sweep.sessions.has(session)) {
       sweep.sessions.add(session)
@@ -117,6 +149,14 @@ export const scanLine = (sweep: Sweep, line: string) => {
 
 // Turns the prompt times into first, last, gaps and quick replies, the way the live hook counts them.
 export const finishSweep = (sweep: Sweep): Usage => {
+  // Days with prompts in a session that Remote Control drove count as phone/web days.
+  for (const [id, seq] of Object.entries(sweep.bridge)) {
+    if (seq <= 0) continue
+    for (const [key, prompts] of Object.entries(sweep.prompted[id] ?? {})) {
+      const counters = sweep.usage[key]
+      if (counters !== undefined) counters.mobile = (counters.mobile ?? 0) + prompts
+    }
+  }
   for (const [key, list] of Object.entries(sweep.times)) {
     const counters = sweep.usage[key]
     if (counters === undefined) continue
