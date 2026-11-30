@@ -47,7 +47,9 @@ export type AreasPayload = { v: string; listo: boolean; perfil: AreaPerfil; fuer
 // 0.7.0: the profile 100x combined from all the accounts of one person (uso sumado + mejor nivel de texto). When present,
 // the ranking orders by `puntaje` and marks the name with the «Varias cuentas» icon. `cuentas` = how many accounts it joins.
 export type TeamCombinado = { puntaje: number; nivel?: string; categorias?: Record<Category, number | null>; cuentas: number }
-export type TeamPerson = { nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null; areas?: AreasPayload | null; combinado?: TeamCombinado | null }
+// 0.8.0: the shape of a person's Expertise (hooks/perfil.ts): I, T, Pi, Peine, Generalista or none, and the area ids behind it.
+export type TeamPerfil = { forma: 'I' | 'T' | 'Pi' | 'Peine' | 'Generalista' | null; areas: string[] }
+export type TeamPerson = { nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null; areas?: AreasPayload | null; combinado?: TeamCombinado | null; perfil?: TeamPerfil | null }
 export type Team = {
   // The company's name and its ranking's name, both from the server: «ISMO Motors», «Ranking ISMO Motors».
   empresa?: string
