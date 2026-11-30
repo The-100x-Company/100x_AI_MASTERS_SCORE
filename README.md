@@ -1,70 +1,104 @@
-# ISM_APP_CLAUDEMODS
+# AI Score by The 100x Company
 
-Mods de Claude Code para ISMO Motors. Los mantiene The 100x Company.
+**English** · [Español](README.es.md) · [Português](README.pt.md) · [Français](README.fr.md)
 
-Un mod es un plugin con un modulo de hooks (`hooks/hooks.json` → `modules`) que corre dentro de
-Claude Code: terminal y pestaña **Code** del app de escritorio. **No toca la pestaña Chat, Cowork
-ni claude.ai.**
+AI Score is a Claude Code mod that measures how well each person uses Claude and shows it as a score, a level and a map of strengths. Everything is calculated on the person's computer and sent encrypted with a key that belongs to their company; the prompts never leave.
 
-| Mod | Que hace |
+It runs inside Claude Code (terminal and the **Code** tab of the desktop app). It does not touch the Chat tab, Cowork or claude.ai.
+
+![My level: score, real level versus current level, talent DNA and Spiderweb charts](docs/img/ai-score-my-level.png)
+
+![Team ranking with level filter, real level, current level, DNA and profile columns](docs/img/ai-score-ranking.png)
+
+![The 100x view: organizations compared with anonymous data](docs/img/ai-score-100x-organizations.png)
+
+## What it measures
+
+- **41 metrics in 4 categories**, each graded on a seniority scale from "no evidence" to "reference" and turned into a 0 to 100 score. Weights: tool use 30 %, structure and elaboration 30 %, systems and recursion 20 %, business value 20 %.
+  - *Tool use:* how much and how deeply you use Claude (frequency, working day, depth, variety, skills, connectors, desktop, mobile, artifacts, cloud).
+  - *Structure:* how you frame and steer the work (goal, context, acceptance criteria, edge cases, questions, verification).
+  - *Systems:* whether you turn what you do into a system (memory, SOPs, commands, loops, automations, agents).
+  - *Value:* whether you work on what moves the business (KPIs, targets, baseline, return, priority, closing the loop).
+- **Who grades what.** Code counts what can be counted (20 metrics). Haiku reads each window of 10 prompts and Sonnet does a full pass once a day and writes the recommendations (the other 21 metrics). Both run through the person's own Claude session.
+- **Ten named levels** for the 0 to 100 score.
+- **Real level versus current level.** The *real level* is the highest level you reached on at least 10 days in the last 60, with 3 of them inside 15 consecutive days; it stays for 180 days, so a vacation does not lower it. The *current level* follows your recent activity.
+- **Business areas.** 8 areas with over 40 subareas (growth and marketing, sales and revenue, product and design, engineering and data, operations, talent, finance and legal, R&D). Each subarea gets two readings from your whole history: *Occupation* (do you do this kind of work) and *Expertise* (do you think like someone in this area). They show whether you are a specialist or a generalist.
+- **Talent DNA.** 11 archetypes (10 plus Learner); your DNA is the pair that fits you best, with an ideal partner and an ideal teacher from your team.
+- **Daily nudges** written by Sonnet about yesterday's work, aimed at the habits that move the score most.
+
+## Privacy and encryption
+
+- **Prompts never leave the computer.** Not their text, not single phrases. A Claude model through your own session reads excerpts to grade them, the same as any message you send to Claude. Nothing else receives them.
+- **Everything that is sent is encrypted on the computer** with your company's key (XChaCha20-Poly1305). The server stores only ciphertext. Anyone with access to the database, 100x included, cannot read names, scores or texts. Only someone who holds the company key can open them.
+- **Emails never leave.** The database holds a hash of the email and the domain.
+- **What stays in the clear:** company id, hash of the person, tool (`claude-code`), dates, mod version and key id.
+- **One key per organization.** A computer with accounts from two companies encrypts each account with the key of its own organization, never the other one.
+- **Anonymous copy for 100x, always on, declared at install time.** It is encrypted with 100x's public key, so only 100x opens it. It contains: organization name, a stable pseudonym per person, score, level, real level, talent DNA, expertise per area, and the date. It does not contain name, email, summary, recommendations or consumption. It exists to compare organizations, not people. It cannot be turned off.
+- **The summary, the recommendations and the mod's own token consumption** travel in a separate envelope that the server hands only to people who declare an owner or admin role.
+
+The full contract: [docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md](docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md) (Spanish).
+
+## Install
+
+One prompt, the same for everyone. Paste it into Claude Code; the agent reads the account and asks what it needs.
+
+```text
+Install the mod "AI Score by The 100x Co". Follow the instructions at:
+https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md
+```
+
+**Organization** (an Owner of the Claude organization, once). Paste the prompt in Claude, answer a few questions (company domains, people outside those domains who should join). The agent creates the company key on that computer and prepares a JSON. The admin saves the key in a password manager, pastes the JSON in claude.ai under **Organization settings > Claude Code > Managed settings**, and sends 100x a registration message with no key and no emails. After that every person in the company receives the mod by itself.
+
+**Individual** (a personal account, a member without owner role). One line: paste the same prompt. The agent installs the plugin and you paste, yourself, the `/masters-llave …` line your admin gave you, in a new session, then type `/clear`. The agent never asks for the key in the chat and never writes it to a file.
+
+Requirements: Claude Code 2.1.286 or later, and `git` (the agent installs it if missing).
+
+Guides: [docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md](docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md) (what each person does, key rotation, key recovery) and [docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md](docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md) (the agent's steps).
+
+## Languages
+
+The mod speaks Spanish, English, Portuguese and French. It picks the language from the system and Claude, with Spanish as fallback. The panel, the portal, the band above the prompt, the nudges and the recommendations follow it.
+
+## Known limits
+
+- It measures Claude Code only: terminal and the Code tab of the desktop app.
+- Mobile and cloud are seen only through local traces: days with sessions driven by Remote Control, and cloud sessions, routines and scheduled tasks launched or managed from this computer. What happens entirely outside the computer is not seen. When there is no trace the metric shows "not measured" and stays out of the average.
+- The domain and the owner or admin role are declared by the mod; the database cannot check them against Anthropic. Someone who registers without the company key receives envelopes they cannot open.
+- Whoever holds the company key reads everything of that company. Share it only through a private channel.
+- Whoever knows an email can compute its hash. The hash keeps anyone from extracting the list of emails; it does not hide whether a specific person takes part.
+- `claude --safe-mode` turns off every mod.
+
+## FAQ
+
+**Can my boss see my prompts?** No. Prompts never leave your computer. Your boss sees what everyone in the company ranking sees: score, levels, DNA and profile. Owners and admins also see the team charts and the detail of each person (including summary and recommendations).
+
+**What if we lose the key?** The data already sent becomes unreadable for good, for the company and for 100x: there is no copy and no recovery at 100x. An Owner can read the key again in Managed settings. If it is gone everywhere, the admin creates a new key (`k2`), it is distributed as usual and each computer re-sends its local history. The history held on the server is lost. Details in the 0C guide, section "Recover the key".
+
+**Does 100x see my company?** 100x sees the anonymous copy: organization name, a pseudonym per person, scores and levels. It cannot read names, emails, summaries, recommendations or consumption, and it cannot tell who is behind a pseudonym.
+
+**Does it work with several accounts or organizations on one computer?** Yes. Each account uses the key of its own organization; they are never mixed. If one person has accounts in several companies, 100x can link them into a combined profile (more below). The ranking of each company then shows the combined result with a small icon.
+
+**What does linking accounts involve?** Usage counters of those accounts are summed and the best text level is kept. For linked people, 100x also sees their activity counters, never prompts.
+
+**How do I uninstall it?** Individual: `claude plugin uninstall x100-masters@ism-mods`, and delete `~/.claude/x100-score-keys.json` if you want to remove the saved key. Organization: an Owner removes the `x100-masters@ism-mods` entry (and `X100_SCORE_KEY`) from Managed settings; a plugin enabled by Managed settings cannot be disabled from the computer.
+
+## Development
+
+Use the CLI that ships with the desktop app (the terminal `claude` must be 2.1.286 or later):
+
+```powershell
+claude plugin validate .
+claude plugin test plugins/x100-masters
+python -I scripts/build.py --check
+```
+
+Publish a version: raise `version` in `plugins/<mod>/.claude-plugin/plugin.json`, commit on `main`, then run `.\scripts\0A_PUBLICAR.ps1 -Mod <mod>`. It checks, pushes `main`, moves `release` and tags `<mod>-v<version>`. Computers receive it in their next session or with `/reload-plugins`. Without a new version nobody updates. `release` is production: protect it in GitHub.
+
+The Managed settings JSON ([deploy/managed-settings.ism-mods.json](deploy/managed-settings.ism-mods.json)) carries no version and never changes.
+
+<sub>Other mods in this repository</sub>
+
+| <sub>Mod</sub> | <sub>What it does</sub> |
 |---|---|
-| `x100-org-badge` | Muestra `ISMO` en la banda sobre el prompt (`AbovePrompt`) y entre las etiquetas de modo (`SessionMode`) |
-| `x100-masters` | Tu AI Score by The 100x Co: 40 métricas en 4 categorías, Spiderweb Charts, nivel real por máximo recurrente, radiografía de talento local y empujones diarios; envía todo cifrado en la computadora (llave de la empresa en `env.X100_SCORE_KEY`) a Supabase (`x100_masters`), nunca prompts ni correos, y deja a 100x una copia anónima declarada en el INFO de instalación. Diseño: `docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md`. Multiempresa: ver `docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md`. `/masters` abre el panel |
-| `x100-solo-resultado` | Respuestas en cuatro partes (PASOS EJECUTADOS, RESULTADOS, ALERTAS, TUS PRÓXIMAS ACCIONES) y el hilo sin pasos. No toca `claude -p` ni el SDK. `/solo-resultado` lo apaga por sesión |
-
-## Limite conocido
-
-La barra superior del app (toggle Chat/Code, menu, ventana) es del app de escritorio, no de Claude
-Code. Ningun mod puede dibujar ahi: los sitios de render son `AbovePrompt`, `SessionMode`,
-`PromptHint`, `Pane` y las filas del transcript.
-
-## Desarrollo
-
-Usar el CLI que trae el app (el `claude` de terminal debe ser 2.1.286 o mas):
-
-```powershell
-& "$env:APPDATA\Claude\claude-code\<version>\<hash>\claude.exe" plugin validate .
-& "$env:APPDATA\Claude\claude-code\<version>\<hash>\claude.exe" plugin test plugins/x100-org-badge
-```
-
-## Instalacion para una persona (sus equipos)
-
-```powershell
-$cli = Get-ChildItem "$env:APPDATA\Claude\claude-code" -Recurse -Filter claude.exe | Sort-Object LastWriteTime | Select-Object -Last 1
-& $cli.FullName plugin marketplace add C:\100x\01_APPS\ISM_APP_CLAUDEMODS
-& $cli.FullName plugin install x100-solo-resultado@ism-mods
-```
-
-Carga en las sesiones nuevas, o con `/reload-plugins` en una abierta.
-
-## Despliegue a toda la organizacion (JSON que se pega una sola vez)
-
-`deploy/managed-settings.ism-mods.json` declara este repo como marketplace (`github`, rama `release`,
-`autoUpdate: true`) y activa `x100-masters@ism-mods`. **No lleva version ni hash y no cambia nunca.**
-
-`x100-masters` (AI Score) se instala con un solo prompt que el agente resuelve preguntando si es instalacion de **Organizacion** o de **Individuo**
-(`docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md`); el JSON de abajo es lo que el agente arma para la organizacion, con la llave de la empresa.
-
-Una sola vez: un Owner de la organizacion de claude.ai pega el JSON en
-**Organization settings > Claude Code > Managed settings**, **fusionado** con lo que ya haya ahi.
-Por defecto gana una sola fuente administrada: una clave servida desde claude.ai anula las del
-archivo o MDM del equipo. `enabledPlugins: true` administrado no se puede desactivar desde el equipo.
-
-Publicar una version (3 pasos):
-
-1. Subir `version` en `plugins/<mod>/.claude-plugin/plugin.json` y commitear en `main`.
-2. `.\scripts\0A_PUBLICAR.ps1 -Mod <mod>`: revisa (`scripts/build.py --check`), empuja `main`, mueve `release` (sin `--force`) y etiqueta `<mod>-v<version>`.
-3. Cada computadora la recibe en su siguiente sesion (hasta ~10 min despues del primer mensaje) o con `/reload-plugins`.
-
-Sin version nueva en `plugin.json` nadie se actualiza (con `version` fijada, un commit solo no cuenta).
-`release` es produccion para toda la organizacion: protegerla en GitHub (solo owners, sin force-push).
-La computadora necesita `git` (clona por HTTPS; repo publico, sin cuenta). Ya no se generan zips.
-
-## Huecos
-
-- `claude --safe-mode` apaga todos los mods.
-- Un mod descargado (archive, GitHub) cuenta como "de usuario": no corre en `prependPlugins` y
-  `allowManagedModsOnly` lo bloquea. Para que cuente como mod de la organizacion, el marketplace
-  tiene que ser un directorio local copiado por Intune/MDM (`"source": "directory"`).
-
-Docs: https://code.claude.com/docs/en/plugins/mods/admin · https://code.claude.com/docs/en/plugins/org
+| <sub>`x100-org-badge`</sub> | <sub>Shows the ISMO label above the prompt and among the mode labels.</sub> |
+| <sub>`x100-solo-resultado`</sub> | <sub>Four-part replies (steps, results, alerts, next actions) and the thread without steps. `/solo-resultado` turns it off per session.</sub> |
