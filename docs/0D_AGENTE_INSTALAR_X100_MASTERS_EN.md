@@ -136,17 +136,50 @@ printf '%s' "x100-masters:$(printf '%s' "$correo" | tr '[:upper:]' '[:lower:]' |
 
 If there are no accepted individuals, skip this step and leave the list empty.
 
+### Step 4b · Key verifier (0.8)
+
+The database hands a token only to whoever proves they hold the company key. For that, 100x keeps a **verifier**, computed on
+this computer and sent in the registration message. **It is not the key** and opens nothing: it is
+`hex(HKDF-SHA256(key, empty salt, info "x100-score/reg", 32 bytes))`. On a rotation, compute the one of the new key (100x keeps
+both during the rotation).
+
+Windows PowerShell 5.1:
+
+```powershell
+$llave = '<KEY>'   # k1.…
+$b64 = $llave.Substring($llave.IndexOf('.') + 1).Replace('-', '+').Replace('_', '/')
+while ($b64.Length % 4) { $b64 += '=' }
+$k = [Convert]::FromBase64String($b64)
+$prk = (New-Object System.Security.Cryptography.HMACSHA256 (,[byte[]]::new(32))).ComputeHash($k)
+$info = [byte[]]([Text.Encoding]::ASCII.GetBytes('x100-score/reg') + [byte]1)
+$ver = (New-Object System.Security.Cryptography.HMACSHA256 (,$prk)).ComputeHash($info)
+($ver | ForEach-Object { $_.ToString('x2') }) -join ''
+```
+
+macOS and Linux:
+
+```bash
+llave='<KEY>'   # k1.…
+b64=$(printf '%s' "${llave#*.}" | tr '_-' '/+'); while [ $(( ${#b64} % 4 )) -ne 0 ]; do b64="$b64="; done
+prk=$(printf '%s' "$b64" | openssl base64 -d -A | openssl dgst -sha256 -mac HMAC -macopt hexkey:$(printf '0%.0s' $(seq 64)) | awk '{print $NF}')
+printf 'x100-score/reg\001' | openssl dgst -sha256 -mac HMAC -macopt hexkey:"$prk" | awk '{print $NF}'
+```
+
+It is 64 hexadecimal characters. Avoid leaving the key in the shell history when you can (paste it into the variable and remove
+the variable when done).
+
 ### Step 5 · Leave three texts ready in a local file
 
 Write `~/.claude/ai-score-alta-<YYYY-MM-DD>.txt` with these three sections. It is the only file that holds the key: it is not in any synced folder or repo.
 
 **Section 1 · JSON to paste into claude.ai.** The one from step 3, with the real key.
 
-**Section 2 · Registration message for 100x.** It never carries the key or emails:
+**Section 2 · Registration message for 100x.** It never carries the key or emails; it does carry the verifier of step 4b (not the key):
 
 ```text
 Alta AI Score · Company: <organizationName> · Organization: <organizationUuid> ·
-Domains: <Domains> · Accepted individuals (hash): <hash1, hash2 | none>
+Domains: <Domains> · Accepted individuals (hash): <hash1, hash2 | none> ·
+Verifier <key id, k1>: <64 hex from step 4b>
 ```
 
 **Section 3 · The line for the team**, for whoever did not receive the key through Managed settings (personal account, another computer, a ranking that says the key is missing). A single line, with the real key:

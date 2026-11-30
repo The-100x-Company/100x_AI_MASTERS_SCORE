@@ -28,7 +28,7 @@ One mod serves every company (the plugin is called `x100-masters`; what people s
 
 **Each person (nothing).** If the company uses Claude accounts of the organization, the mod reaches them by itself, with its key, through Managed settings. Delivery **can take a while**: it is checked when Claude Code starts and every hour. If the ranking says the key is missing, paste in the message box the `/masters-llave …` line their admin gave them. Once.
 
-**100x (registers).** Receives the registration message and registers the company (domains, organization id, hashes of the accepted individuals). Never receives the key or emails.
+**100x (registers).** Receives the registration message and registers the company (domains, organization id, hashes of the accepted individuals and the key verifier, which is not the key: 0.8). Never receives the key or emails.
 
 ## One prompt
 
@@ -59,7 +59,7 @@ The key is a company secret: whoever holds it reads the data of all its computer
 
 ## What 100x does (once per company)
 
-- Receives from the admin the **registration message** that the agent leaves ready: company name, domains, Claude organization id and hashes of the accepted individuals. Never receives the key or emails.
+- Receives from the admin the **registration message** that the agent leaves ready: company name, domains, Claude organization id, hashes of the accepted individuals and the key **verifier** (64 hex the prompt computes on the admin's computer; it is not the key and opens nothing: with it the database checks that whoever registers holds the key). Never receives the key or emails.
 - Registers the company in `x100_masters.empresas` (an agent with the Supabase MCP does it in 1 minute) and loads the accepted hashes in `x100_masters.aceptados`:
 
 ```sql

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-import { b64u, parseLlave, publicaDe, sella, sellaPara } from './cripto'
+import { b64u, parseLlave, personaK, publicaDe, secretoInterno, sella, sellaPara } from './cripto'
 import type { Llave } from './cripto'
 import { personaOf } from './hash'
 import { buildProfile, dayKey, emptyDay } from './score'
@@ -24,7 +24,9 @@ const E2 = '00000000-0000-4000-8000-0000000000e2'
 const EA = '00000000-0000-4000-8000-0000000000a1'
 const EB = '00000000-0000-4000-8000-0000000000b2'
 const EMAIL = 'ana.ruiz@the100xco.com'
-const PERSONA = personaOf(EMAIL)
+const SHA = personaOf(EMAIL)
+// 0.8 (S5): what the server knows of Ana (and what binds her envelopes) is persona_k.
+const PERSONA = personaK(K100, SHA)
 const OTRA = '2'.repeat(64)
 const BEA = '3'.repeat(64)
 const DAY = 86_400_000
@@ -39,9 +41,10 @@ const wait = async (until: () => boolean) => {
 
 const copia = (empresa: string, org: string, seudo: string, dia: string, puntaje: number) => ({
   empresa,
+  nombre: org,
   herramienta: 'claude-code',
   dia,
-  copia_100x: sellaPara(publicaDe(PRIVATE), SEED, aadCopia(empresa, 'claude-code', dia), JSON.stringify({ org, seudo, puntaje, nivel: '', categorias: { herramienta: puntaje, estructura: null, sistema: null, valor: null }, niveles: { criterios: 3 }, dia })),
+  copia_100x: sellaPara(publicaDe(PRIVATE), SEED, aadCopia(empresa, 'claude-code', dia), JSON.stringify({ org: 'Sellada SA', seudo, puntaje, nivel: '', categorias: { herramienta: puntaje, estructura: null, sistema: null, valor: null }, niveles: { criterios: 3 }, dia })),
 })
 const hoy = dayKey(Date.now())
 const ago = (days: number) => dayKey(Date.now() - days * DAY)
@@ -171,13 +174,22 @@ test('the tab opens the sealed rows, orders the table, opens an organization and
   // The pane's state: tab, column, direction and open organization.
   expect(await pane.find({ key: 'org-close' })).toBeDefined()
   await pane.unmount()
-  // The store holds the sealed rows only: no key, no organization name, no pseudonym, no score.
+  // The store holds the sealed rows only: no key, no pseudonym, no score, nothing opened. (0.8: the organization's name in the rows is
+  // the server's own, plain metadata like the uuid; the one sealed in the copy is never shown nor stored.)
   const stored = everyText(h.mem)
   expect(h.mem.get('global')).toBeDefined()
-  for (const secret of [b64u(PRIVATE), 'Acme Global', 'Beta Global', 's1'.padEnd(32, '0'), 's2'.padEnd(32, '0'), 'Usuario', '"puntaje":60']) expect(stored.includes(secret)).toBe(false)
+  for (const secret of [b64u(PRIVATE), 'Sellada SA', 's1'.padEnd(32, '0'), 's2'.padEnd(32, '0'), 'Usuario', '"puntaje":60']) expect(stored.includes(secret)).toBe(false)
   expect(stored.includes(b64u(K100.bytes))).toBe(false)
   // No call carries a key either.
   for (const call of h.calls) expect(call.body.includes(b64u(PRIVATE))).toBe(false)
+  // 0.8 (S2): the internal calls carry the secret derived from the private key (the server keeps its hash), never the key.
+  const internal = h.calls.filter(call => /x100_masters_(global|aportes|combina)/.test(call.url))
+  expect(internal.length).toBeGreaterThan(0)
+  for (const call of internal) expect(JSON.parse(call.body).p_interna).toBe(secretoInterno(PRIVATE))
+  // 0.8 (S5): the registration sent persona_k, the proof, and the plain sha256 only as p_abierta.
+  const reg = JSON.parse(h.calls.find(call => /registro2/.test(call.url))?.body ?? '{}')
+  expect(reg).toMatchObject({ p_persona: PERSONA, p_abierta: SHA })
+  expect(reg.p_prueba).toMatch(/^[0-9a-f]{64}$/)
 })
 
 test('round trip: contributions → combined profile → ranking row; the next envelope carries it and the ranking orders by it with the icon', async ($, on) => {
@@ -193,8 +205,8 @@ test('round trip: contributions → combined profile → ranking row; the next e
   // 2. The install's own ranking call hands its sealed result back; the mod opens it with its pair and keeps it.
   h.mem.delete('team')
   await h.openPanel()
-  await wait(() => h.mem.get('combinadoPropio') !== undefined)
-  const own = h.mem.get('combinadoPropio') as { puntaje: number; cuentas: number }
+  await wait(() => (h.mem.get('combinadoPropio') as { combinado?: unknown } | null | undefined)?.combinado !== undefined)
+  const own = (h.mem.get('combinadoPropio') as { combinado: { puntaje: number; cuentas: number } }).combinado
   expect(own.cuentas).toBe(2)
   expect(h.calls.filter(call => /x100_masters_aportes/.test(call.url)).length).toBe(1) // once an hour
   // 3. The next envelope's ranking row carries the combined profile.

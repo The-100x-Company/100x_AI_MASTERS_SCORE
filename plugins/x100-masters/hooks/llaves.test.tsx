@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-import { b64u, parseLlave } from './cripto'
+import { b64u, parseLlave, personaK } from './cripto'
 import { personaOf } from './hash'
 import { almacenDe, conLlave, llavesDe } from './llaves'
 import { cleanPromptText } from './prompt-text'
@@ -216,7 +216,7 @@ test('the install registers once: concurrent callers share one registration', as
 })
 
 test('a restart with a valid registration for this person and key id asks for none', async ($, on) => {
-  const alta = { llave: 'tok-previo', empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false, kid: 'k1', persona: personaOf('mia.sol@acme.com'), at: Date.now() - 3 * DAY }
+  const alta = { llave: 'tok-previo', empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false, kid: 'k1', persona: personaOf('mia.sol@acme.com'), personaK: personaK(parseLlave(K1)!, personaOf('mia.sol@acme.com')), at: Date.now() - 3 * DAY }
   const h = harness($, on, { email: 'mia.sol@acme.com', org: 'org-acme', remote: env({ X100_SCORE_KEY: K1 }), store: [['alta', alta]] })
   await Promise.all([h.openPanel(), h.openPanel()])
   for (let i = 0; i < 10; i++) await $.prompt.submit({ text: `revisa el error ${i} del formulario de registro y dime cómo quedó`, wait: false, origin: { kind: 'composer' } } as never)

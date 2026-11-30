@@ -7,7 +7,8 @@ import { CATEGORIES, LEVELS, levelName } from './rubric'
 import { aadCopia, HERRAMIENTA } from './sobres'
 
 // A row of `x100_masters_global`: `empresa` is the company's uuid, the person never comes.
-export type FilaGlobal = { empresa: string; herramienta?: string; dia: string; copia_100x: string }
+// 0.8 (S3): `nombre` is the company's name as the server registered it (`empresas.nombre`); the name inside the copy is not trusted.
+export type FilaGlobal = { empresa: string; nombre?: string | null; herramienta?: string; dia: string; copia_100x: string }
 export type RespuestaGlobal = { filas?: FilaGlobal[] }
 
 // What a copy carries once opened (sobres.ts `Copia`), plus the company's uuid it came under.
@@ -50,6 +51,8 @@ export const abreFilas = (privada: Uint8Array, filas: readonly FilaGlobal[], mem
       copia = text === null ? null : parseCopia(text, String(fila.empresa), dia)
       memo.set(key, copia)
     }
+    // 0.8: the organization's name is the server's, never the one sealed by whoever holds that company's key.
+    if (copia !== null) copia = { ...copia, org: typeof fila.nombre === 'string' ? fila.nombre.slice(0, 120) : '' }
     if (copia === null) omitidas += 1
     else copias.push(copia)
   }

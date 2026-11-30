@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { abre, abreCon, b64u, parDeInstalacion, parseLlave, publicaDe, seudonimo, sellaPara } from './cripto'
+import { abre, abreCon, b64u, parDeInstalacion, parseLlave, publicaDe, seudonimo, sellaC1, sellaPara } from './cripto'
 import type { Llave } from './cripto'
 import { llavesDe } from './llaves'
 import { aadCombinado, aadCopia, aadDe, abreCombinado, armaSobre, armaSobrePasado, clavePublica } from './sobres'
@@ -47,7 +47,7 @@ const entrada = (aporte: Entrada['aporte'] = null, combinado: Entrada['combinado
 
 test('today\'s envelope: every field opens only with its own AAD, and the server sees no name and no score', () => {
   const sobre = armaSobre(ctx(false), DIA, '2026-11-29T18:00:00Z', entrada())
-  expect(sobre).toMatchObject({ esquema: 'x100-masters/5', herramienta: 'claude-code', dia: DIA, llave_id: 'k1', version: '0.7.0' })
+  expect(sobre).toMatchObject({ esquema: 'x100-masters/6', herramienta: 'claude-code', dia: DIA, llave_id: 'k1', version: '0.7.0' })
   expect(sobre.cifrado).toMatch(/^s1\.k1\./)
   expect(sobre.cifrado_admin).toMatch(/^s1\.k1\./)
   expect(sobre.copia_100x).toMatch(/^p1\./)
@@ -107,7 +107,7 @@ test('a past day carries the name and the score, and the copy the score, nothing
   const sobre = armaSobrePasado(ctx(false), '2026-11-20', 'x', NOMBRE, 55)
   expect(sobre.cifrado_admin).toBeUndefined()
   expect(sobre.aporte_100x).toBeUndefined()
-  expect(JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', '2026-11-20', 'cifrado'), sobre.cifrado) ?? 'null')).toEqual({ nombre: NOMBRE, puntaje: 55 })
+  expect(JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', '2026-11-20', 'cifrado'), sobre.cifrado) ?? 'null')).toEqual({ nombre: NOMBRE, puntaje: 55, enviado: 'x' })
   expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', '2026-11-20'), sobre.copia_100x) ?? 'null')).toEqual({ org: 'Acme SA', seudo: seudonimo(K, PERSONA), puntaje: 55, dia: '2026-11-20' })
 })
 
@@ -115,12 +115,18 @@ test('the combined profile sealed by 100x to the install opens there and nowhere
   const pair = parDeInstalacion(K, PERSONA)
   expect(clavePublica(K, PERSONA)).toBe(b64u(pair.publica))
   const claro = { puntaje: 88, nivel: 'Transformador', categorias: { herramienta: 90, estructura: 80, sistema: null, valor: 70 }, cuentas: 2, calculado: '2026-11-29T00:00:00Z' }
-  const sobre = sellaPara(pair.publica, X100_PRIVATE, aadCombinado(EMPRESA, PERSONA), JSON.stringify(claro))
-  expect(abreCombinado(K, EMPRESA, PERSONA, sobre)).toEqual(claro)
-  expect(abreCombinado(K, EMPRESA, 'b'.repeat(64), sobre)).toBeNull()
-  expect(abreCombinado(parseLlave(`k1.${b64u(new Uint8Array(32).fill(42))}`)!, EMPRESA, PERSONA, sobre)).toBeNull()
-  expect(abreCombinado(K, EMPRESA, PERSONA, null)).toBeNull()
-  const combinado = abreCombinado(K, EMPRESA, PERSONA, sobre)!
+  // 0.8 (S3): an authenticated c1 box; a p1 box (anyone can seal one to the install's public key) is ignored.
+  const X100 = publicaDe(X100_PRIVATE)
+  const sobre = sellaC1(X100_PRIVATE, pair.publica, aadCombinado(EMPRESA, PERSONA), JSON.stringify(claro))
+  expect(sobre).toMatch(/^c1\./)
+  expect(abreCombinado(K, EMPRESA, PERSONA, sobre, X100)).toEqual(claro)
+  expect(abreCombinado(K, EMPRESA, PERSONA, sobre)).toBeNull() // sealed by a 100x key that is not the real one
+  expect(abreCombinado(K, EMPRESA, PERSONA, sobre, publicaDe(new Uint8Array(32).fill(78)))).toBeNull()
+  expect(abreCombinado(K, EMPRESA, PERSONA, sellaPara(pair.publica, X100_PRIVATE, aadCombinado(EMPRESA, PERSONA), JSON.stringify(claro)), X100)).toBeNull()
+  expect(abreCombinado(K, EMPRESA, 'b'.repeat(64), sobre, X100)).toBeNull()
+  expect(abreCombinado(parseLlave(`k1.${b64u(new Uint8Array(32).fill(42))}`)!, EMPRESA, PERSONA, sobre, X100)).toBeNull()
+  expect(abreCombinado(K, EMPRESA, PERSONA, null, X100)).toBeNull()
+  const combinado = abreCombinado(K, EMPRESA, PERSONA, sobre, X100)!
   const envelope = armaSobre(ctx(false), DIA, '', entrada(null, combinado))
   const row = JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'cifrado'), envelope.cifrado) ?? 'null')
   expect(row.combinado).toEqual({ puntaje: 88, nivel: 'Transformador', categorias: claro.categorias, cuentas: 2 })

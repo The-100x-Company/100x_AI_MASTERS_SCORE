@@ -28,6 +28,39 @@ const parse = (text: string | null): Record<string, unknown> | null => {
   }
 }
 
+// 0.8 (M1): everything opened is checked field by field before the portal draws it. A colleague with the company key could seal
+// a row with HTML where a number goes; only numbers, booleans and plain strings of the expected shape survive.
+const str = (value: unknown, max = 200): string | null => (typeof value === 'string' ? value.slice(0, max) : null)
+const strings = (value: unknown, max = 16): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, max).map(item => item.slice(0, 80)) : [])
+const numbers = (value: unknown): Record<string, number> => {
+  const out: Record<string, number> = {}
+  if (isObject(value)) for (const [id, n] of Object.entries(value)) if (num(n) !== null) out[id.slice(0, 80)] = n as number
+  return out
+}
+const pairs = (value: unknown): Record<string, [number, number]> => {
+  const out: Record<string, [number, number]> = {}
+  if (isObject(value)) for (const [id, pair] of Object.entries(value)) if (Array.isArray(pair) && num(pair[0]) !== null && num(pair[1]) !== null) out[id.slice(0, 80)] = [pair[0] as number, pair[1] as number]
+  return out
+}
+const potencialOf = (value: unknown): TeamPerson['potencial'] => {
+  if (!isObject(value)) return null
+  const out: NonNullable<TeamPerson['potencial']> = { categorias: categoriesOf(value.categorias) }
+  if (num(value.puntaje) !== null) out.puntaje = value.puntaje as number
+  if (str(value.nivel) !== null) out.nivel = str(value.nivel) as string
+  if (num(value.confianza) !== null) out.confianza = value.confianza as number
+  if (typeof value.crack === 'boolean') out.crack = value.crack
+  return out
+}
+const talentoOf = (value: unknown): TeamTalent | null => (isObject(value) ? { listo: value.listo === true, par: str(value.par, 120), top: strings(value.top, 11), puntajes: numbers(value.puntajes) } : null)
+const consumoOf = (value: unknown): Consumo | null =>
+  isObject(value) ? { entrada: num(value.entrada) ?? 0, salida: num(value.salida) ?? 0, cache_leida: num(value.cache_leida) ?? 0, cache_escrita: num(value.cache_escrita) ?? 0, llamadas: num(value.llamadas) ?? 0, dias: num(value.dias) ?? 0 } : null
+const PERFILES = ['especialista', 'generalista', 'en formación'] as const
+const areasOf = (value: unknown): AreasPayload | null => {
+  if (!isObject(value)) return null
+  const perfil = PERFILES.find(item => item === value.perfil) ?? 'en formación'
+  return { v: str(value.v, 32) ?? '', listo: value.listo === true, perfil, fuertes: strings(value.fuertes, 64), a: pairs(value.a), s: pairs(value.s), frases: num(value.frases) ?? 0 }
+}
+
 // One opened row → the person the portal draws. Null when the content is not a ranking row.
 const personOf = (fila: FilaEquipo, cifrado: Record<string, unknown>, admin: Record<string, unknown> | null): TeamPerson | null => {
   const puntaje = num(cifrado.puntaje)
@@ -37,31 +70,31 @@ const personOf = (fila: FilaEquipo, cifrado: Record<string, unknown>, admin: Rec
     if (!isObject(metric) || typeof metric.id !== 'string') continue
     const nivel = num(metric.nivel)
     // As in the SQL: a metric with no level is left out, and its real level falls back to the current one.
-    if (nivel !== null) metricas[metric.id] = [nivel, num(metric.potencial) ?? nivel]
+    if (nivel !== null) metricas[metric.id.slice(0, 80)] = [nivel, num(metric.potencial) ?? nivel]
   }
-  const potencial = isObject(cifrado.potencial) ? (cifrado.potencial as NonNullable<TeamPerson['potencial']>) : null
+  const potencial = potencialOf(cifrado.potencial)
   const merged = isObject(cifrado.combinado) && num(cifrado.combinado.puntaje) !== null
   const person: TeamPerson = {
     nombre: cifrado.nombre.slice(0, 60),
     puntaje,
-    nivel: typeof cifrado.nivel === 'string' ? cifrado.nivel : levelName(puntaje),
+    nivel: str(cifrado.nivel, 80) ?? levelName(puntaje),
     categorias: categoriesOf(cifrado.categorias),
     potencial,
     dias: num(cifrado.dias) ?? 0,
     yo: fila.yo === true,
     metricas,
-    licencia: typeof cifrado.licencia === 'string' ? cifrado.licencia : null,
-    talento: isObject(cifrado.talento) ? (cifrado.talento as unknown as TeamTalent) : null,
-    areas: isObject(cifrado.areas) ? (cifrado.areas as unknown as AreasPayload) : null,
+    licencia: str(cifrado.licencia, 40),
+    talento: talentoOf(cifrado.talento),
+    areas: areasOf(cifrado.areas),
   }
   if (merged) {
     const found = cifrado.combinado as Record<string, unknown>
-    person.combinado = { puntaje: found.puntaje as number, nivel: typeof found.nivel === 'string' ? found.nivel : undefined, categorias: categoriesOf(found.categorias), cuentas: num(found.cuentas) ?? 2 }
+    person.combinado = { puntaje: found.puntaje as number, nivel: str(found.nivel, 80) ?? undefined, categorias: categoriesOf(found.categorias), cuentas: num(found.cuentas) ?? 2 }
   }
   if (admin !== null) {
     const given = admin as Partial<CifradoAdmin>
     person.resumen = typeof given.resumen === 'string' ? given.resumen : null
-    person.consumo = isObject(given.consumo) ? (given.consumo as unknown as Consumo) : null
+    person.consumo = consumoOf(given.consumo)
     person.recomendaciones = (Array.isArray(given.recomendaciones) ? given.recomendaciones : []).flatMap(rec => (isObject(rec) && typeof rec.texto === 'string' ? [{ categoria: String(rec.categoria) as Category, texto: rec.texto }] : []))
   }
 
@@ -125,8 +158,10 @@ export const construyeEquipo = (respuesta: RespuestaEquipo, llaves: readonly Lla
     // The caller's own row carries the combined profile the server just handed over, fresher than the one sealed in it.
     if (propio !== null && person.yo) person.combinado = { puntaje: propio.puntaje, nivel: propio.nivel, categorias: propio.categorias, cuentas: propio.cuentas }
     // One row per person: the most recent day, then the most recent send (a person with two tools keeps the newer).
+    // 0.8: the server keeps only the day of the send; the real instant comes sealed inside the row when the sender is 0.8+.
+    const enviado = typeof cifrado?.enviado === 'string' ? cifrado.enviado : (fila.enviado ?? '')
     const known = latest.get(fila.persona)
-    if (known === undefined || `${dia}|${fila.enviado ?? ''}` > `${known.fila.dia.slice(0, 10)}|${known.fila.enviado ?? ''}`) latest.set(fila.persona, { fila: { ...fila, dia }, persona: person })
+    if (known === undefined || `${dia}|${enviado}` > `${known.fila.dia.slice(0, 10)}|${known.fila.enviado ?? ''}`) latest.set(fila.persona, { fila: { ...fila, dia, enviado }, persona: person })
   }
   const personas = [...latest.values()].map(item => item.persona).sort((a, b) => orderKey(b) - orderKey(a) || b.puntaje - a.puntaje)
   const empresa = respuesta.empresa ?? undefined

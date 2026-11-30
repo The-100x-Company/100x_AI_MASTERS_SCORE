@@ -1,5 +1,5 @@
 -- 0010 · x100-masters 0.7.0: cifrado de extremo a extremo, copia anónima para 100x y perfil combinado.
--- NO APLICADA: es producción. La aplica Tomás tras revisar. Probar antes con 0010_PRUEBA.sql (begin … rollback).
+-- APLICADA en producción (0.7.0). Prueba: 0010_PRUEBA.sql (begin … rollback). La endurece 0012_x100_masters_seguridad.sql (0.8).
 -- Contrato: docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md (secciones 4 y 5).
 --
 -- Qué hace:

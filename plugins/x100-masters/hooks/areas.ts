@@ -7,6 +7,7 @@ import type { EngineInterface } from 'claude-code'
 import type { AreaPerfil, AreasPayload } from '../types'
 import { AREAS_RUBRIC_VERSION, EXPERTISE_VALUES, areasPrompt } from './areas-rubric'
 import { dayKey } from './score'
+import { cleanPromptText } from './prompt-text'
 
 export type AreaId = 'growth' | 'ventas' | 'producto' | 'ingenieria' | 'operaciones' | 'talento' | 'finanzas' | 'rd'
 export type Area = { id: AreaId; name: string; short: string; color: string }
@@ -225,7 +226,11 @@ export const PHRASE_MAX = 600
 
 export const phraseOf = (text: string, max = PHRASE_MAX): string | null => {
   if (text.includes('<command-name>') || text.includes('<system-reminder>') || text.includes('<local-command')) return null
-  let s = text
+  // 0.8: the same cleaning as every evaluator (no key, no /masters-llave line), and any key- or token-shaped run masked before
+  // the phrase reaches Haiku or the store: a company key (k1.…), a base64url run of 43+ characters (keys, tokens, secrets).
+  let s = cleanPromptText(text)
+    .replace(/\bk\d{1,3}\.[A-Za-z0-9_-]+/g, ' [llave] ')
+    .replace(/[A-Za-z0-9_-]{43,}/g, ' [llave] ')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`[^`\n]{0,200}`/g, ' [código] ')
     .replace(/<[^>\n]{1,80}>/g, ' ')

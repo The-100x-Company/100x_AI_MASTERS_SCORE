@@ -136,17 +136,50 @@ printf '%s' "x100-masters:$(printf '%s' "$correo" | tr '[:upper:]' '[:lower:]' |
 
 Si no hay individuos aceptados, salta este paso y deja la lista vacía.
 
+### Paso 4b · Verificador de la llave (0.8)
+
+La base solo entrega un token a quien demuestra tener la llave de la empresa. Para eso 100x guarda un **verificador**, que se
+calcula en esta computadora y va en el mensaje de alta. **No es la llave** y con él no se abre nada: es
+`hex(HKDF-SHA256(llave, sal vacía, info "x100-score/reg", 32 bytes))`. Si es una rotación, calcula el de la llave nueva (100x
+deja los dos durante la rotación).
+
+Windows PowerShell 5.1:
+
+```powershell
+$llave = '<LLAVE>'   # k1.…
+$b64 = $llave.Substring($llave.IndexOf('.') + 1).Replace('-', '+').Replace('_', '/')
+while ($b64.Length % 4) { $b64 += '=' }
+$k = [Convert]::FromBase64String($b64)
+$prk = (New-Object System.Security.Cryptography.HMACSHA256 (,[byte[]]::new(32))).ComputeHash($k)
+$info = [byte[]]([Text.Encoding]::ASCII.GetBytes('x100-score/reg') + [byte]1)
+$ver = (New-Object System.Security.Cryptography.HMACSHA256 (,$prk)).ComputeHash($info)
+($ver | ForEach-Object { $_.ToString('x2') }) -join ''
+```
+
+macOS y Linux:
+
+```bash
+llave='<LLAVE>'   # k1.…
+b64=$(printf '%s' "${llave#*.}" | tr '_-' '/+'); while [ $(( ${#b64} % 4 )) -ne 0 ]; do b64="$b64="; done
+prk=$(printf '%s' "$b64" | openssl base64 -d -A | openssl dgst -sha256 -mac HMAC -macopt hexkey:$(printf '0%.0s' $(seq 64)) | awk '{print $NF}')
+printf 'x100-score/reg\001' | openssl dgst -sha256 -mac HMAC -macopt hexkey:"$prk" | awk '{print $NF}'
+```
+
+Son 64 caracteres hexadecimales. No escribas la llave en el historial de la consola si puedes evitarlo (pégala en la variable y
+borra la variable al terminar).
+
 ### Paso 5 · Dejar tres textos listos en un archivo local
 
 Escribe `~/.claude/ai-score-alta-<AAAA-MM-DD>.txt` con estas tres secciones. Es el único archivo que contiene la llave: no está en ninguna carpeta sincronizada ni en un repo.
 
 **Sección 1 · JSON para pegar en claude.ai.** El del paso 3, con la llave real.
 
-**Sección 2 · Mensaje de alta para 100x.** Nunca lleva la llave ni correos:
+**Sección 2 · Mensaje de alta para 100x.** Nunca lleva la llave ni correos; sí el verificador del paso 4b (no es la llave):
 
 ```text
 Alta AI Score · Empresa: <organizationName> · Organización: <organizationUuid> ·
-Dominios: <Dominios> · Individuos aceptados (hash): <hash1, hash2 | ninguno>
+Dominios: <Dominios> · Individuos aceptados (hash): <hash1, hash2 | ninguno> ·
+Verificador <id de la llave, k1>: <64 hex del paso 4b>
 ```
 
 **Sección 3 · La línea para el equipo**, para quien no recibió la llave por Managed settings (cuenta personal, otro equipo, ranking que dice que falta la llave). Una sola línea, con la llave real:

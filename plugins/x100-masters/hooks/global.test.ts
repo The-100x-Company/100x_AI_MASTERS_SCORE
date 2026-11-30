@@ -16,11 +16,13 @@ const EB = '00000000-0000-4000-8000-0000000000b2'
 const SEUDO = { a: 'a'.repeat(32), b: 'b'.repeat(32), c: 'c'.repeat(32), d: 'd'.repeat(32), e: 'e'.repeat(32), f: 'f'.repeat(32) }
 
 type Seed = { empresa: string; org: string; seudo: string; dia: string; puntaje: number; niveles?: Record<string, number> }
+// 0.8: the organization's name comes from the server (`nombre`); the copy says another one, which must be ignored.
 const fila = (item: Seed, para: Uint8Array = publicaDe(PRIVATE), aadEmpresa = item.empresa): FilaGlobal => ({
   empresa: item.empresa,
+  nombre: item.org,
   herramienta: 'claude-code',
   dia: item.dia,
-  copia_100x: sellaPara(para, SEED, aadCopia(aadEmpresa, 'claude-code', item.dia), JSON.stringify({ org: item.org, seudo: item.seudo, puntaje: item.puntaje, nivel: levelName(item.puntaje), categorias: { herramienta: item.puntaje, estructura: null, sistema: null, valor: null }, niveles: item.niveles ?? {}, dia: item.dia })),
+  copia_100x: sellaPara(para, SEED, aadCopia(aadEmpresa, 'claude-code', item.dia), JSON.stringify({ org: `<b>Falsa ${item.org}</b>`, seudo: item.seudo, puntaje: item.puntaje, nivel: levelName(item.puntaje), categorias: { herramienta: item.puntaje, estructura: null, sistema: null, valor: null }, niveles: item.niveles ?? {}, dia: item.dia })),
 })
 
 // Acme: three people, two of them with a score from before 30 days ago. Beta: two active and one gone quiet.
@@ -134,4 +136,13 @@ test('the mini line needs two days; the average profile carries the mean level o
   expect(profile?.metrics.find(metric => metric.id === 'criterios')?.level).toBe(4)
   expect(profile?.metrics.find(metric => metric.id === 'skills')?.level).toBeNull()
   expect(profile?.categories.herramienta).toBe(57)
+})
+
+test('0.8: the organization is named by the server, never by the copy (whoever holds a company key could seal any name)', () => {
+  const global = construyeGlobal({ filas: rows() }, PRIVATE, HOY)
+  expect(global.organizaciones.map(org => org.org).sort()).toEqual(['Acme', 'Beta'])
+  expect(JSON.stringify(global).includes('Falsa')).toBe(false)
+  // No name from the server: the uuid stands in, never the sealed one.
+  const nameless = construyeGlobal({ filas: rows().map(row => ({ ...row, nombre: null })) }, PRIVATE, HOY)
+  expect(nameless.organizaciones.map(org => org.org).sort()).toEqual([EA, EB])
 })

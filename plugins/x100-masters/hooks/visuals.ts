@@ -720,7 +720,7 @@ const PORTAL_JS = String.raw`(() => {
   cols.push({ key: 'dias', label: 'Días', num: true, def: true, group: 'Base', info: 'Días de trabajo detrás de su nivel momentáneo\nMás días: dato más firme', get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
   if (orgRows()) cols.push({ key: 'activos', label: 'Personas', num: true, def: true, group: 'Base', info: 'Personas con puntaje en los últimos 30 días' + NL + 'Los valores de la fila son la media de ellas', get: p => p.activos, cell: p => '<td class="n">' + nf.format(p.activos) + '</td>' })
   if (hasCons) cols.push({ key: 'consumo', label: 'Consumo', num: true, group: 'Base', info: 'Tokens que el mod gastó al evaluarla, últimos 30 días\nEntrada + salida, para vigilar costo\nSolo lo ven owners y admins', get: p => tok(p),
-    cell: p => { const c = p.consumo; return c ? '<td class="n" data-tip="' + esc('Entrada ' + nf.format(c.entrada || 0) + NL + 'Salida ' + nf.format(c.salida || 0) + NL + 'Caché leída ' + nf.format(c.cache_leida || 0) + NL + 'Caché escrita ' + nf.format(c.cache_escrita || 0) + NL + 'Llamadas ' + nf.format(c.llamadas || 0) + NL + 'Últimos ' + (c.dias || 30) + ' días') + '">' + fmtTok(tok(p)) + '</td>' : '<td class="n">–</td>' } })
+    cell: p => { const c = p.consumo; return c ? '<td class="n" data-tip="' + esc('Entrada ' + nf.format(c.entrada || 0) + NL + 'Salida ' + nf.format(c.salida || 0) + NL + 'Caché leída ' + nf.format(c.cache_leida || 0) + NL + 'Caché escrita ' + nf.format(c.cache_escrita || 0) + NL + 'Llamadas ' + nf.format(c.llamadas || 0) + NL + 'Últimos ' + (c.dias || 30) + ' días') + '">' + esc(fmtTok(tok(p))) + '</td>' : '<td class="n">–</td>' } })
   DIMS.forEach(id => cols.push({ key: 'dim:' + id, label: NAMES[id][0], num: true, group: 'Dimensiones · ' + (CATS[NAMES[id][1]] || [NAMES[id][1]])[0], infoHtml: guideInfo(id), get: p => metricVal(p, id), cell: p => numCell(metricVal(p, id)) }))
   // Every top-level option of a measurable filter is also a hidden column (Áreas de negocio, arquetipos).
   FX().filter(F => F.measure).forEach(F => F.options.forEach(o => {
@@ -1237,7 +1237,7 @@ const PORTAL_JS = String.raw`(() => {
       const a = ARCH[id], top = t.top.slice(0, 2).indexOf(id) >= 0, [px, py] = at(i, shares[i]), [x, y] = at(i, 1.14)
       const anchor = x < cx - 12 ? 'end' : x > cx + 12 ? 'start' : 'middle'
       g += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (top ? 5 : 3) + '" fill="' + (top ? '#E9D25B' : a[2]) + '"/>'
-      g += '<g class="ax" data-tip="' + esc(a[0] + ' · ' + a[1] + ': ' + (t.puntajes[id] || 0) + NL + (a[9] || '')) + '"><text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="15" font-weight="' + (top ? 600 : 450) + '" fill="' + a[2] + '" fill-opacity="' + (top ? 1 : .82) + '" font-family="' + SANS + '">' + esc(a[0]) + '<tspan fill="#84888E" font-family="' + MONO + '" font-size="12"> ' + (t.puntajes[id] || 0) + '</tspan></text>' +
+      g += '<g class="ax" data-tip="' + esc(a[0] + ' · ' + a[1] + ': ' + (t.puntajes[id] || 0) + NL + (a[9] || '')) + '"><text x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + anchor + '" font-size="15" font-weight="' + (top ? 600 : 450) + '" fill="' + a[2] + '" fill-opacity="' + (top ? 1 : .82) + '" font-family="' + SANS + '">' + esc(a[0]) + '<tspan fill="#84888E" font-family="' + MONO + '" font-size="12"> ' + esc(t.puntajes[id] || 0) + '</tspan></text>' +
         '<text x="' + x.toFixed(1) + '" y="' + (y + 17).toFixed(1) + '" text-anchor="' + anchor + '" font-size="11.5" fill="#84888E" font-family="' + SANS + '">' + esc(a[1]) + '</text></g>'
     })
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' 720" role="img" aria-label="Spiderweb del ADN de talento"><rect width="' + w + '" height="720" fill="#0D0E11"/><rect x=".5" y=".5" width="' + (w - 1) + '" height="719" fill="none" stroke="#24272A"/>' + g + '</svg>'
@@ -1321,7 +1321,7 @@ const PORTAL_JS = String.raw`(() => {
       '<text x="20" y="32" font-size="12" fill="#84888E" font-family="' + SANS + '" letter-spacing=".08em">' + esc(TITLES[c] || '') + '</text>' +
       '<text x="20" y="60" font-size="20" fill="#E6E8EA" font-family="' + SANS + '" letter-spacing="-.01em">' + esc(headline(c, realValue == null ? value : realValue)) + '</text>' + legend +
       '<g class="msc" data-tip="' + esc(tip) + '"><rect x="490" y="10" width="154" height="74" fill="transparent"/><text x="640" y="46" text-anchor="end" font-size="34" fill="#E6E8EA" font-family="' + MONO + '">' + (value == null ? '—' : value) + '<tspan font-size="13" fill="#84888E">/100 ⓘ</tspan></text>' +
-      (realValue == null ? '' : '<text x="640" y="70" text-anchor="end" font-size="12" fill="#E9D25B" font-family="' + MONO + '">real ' + realValue + '</text>') + '</g>' + g + '</svg>'
+      (realValue == null ? '' : '<text x="640" y="70" text-anchor="end" font-size="12" fill="#E9D25B" font-family="' + MONO + '">real ' + esc(realValue) + '</text>') + '</g>' + g + '</svg>'
   }
   // Up to five ways to improve in a category: the evaluator's advice first, then the first step of the weakest dimensions.
   const climb = (p, c) => {

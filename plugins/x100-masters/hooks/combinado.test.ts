@@ -103,17 +103,22 @@ test('each account gets the result sealed to its own install: it opens there and
   expect(done).toMatchObject({ perfiles: 1, cuentas: 2, omitidas: 0 })
   expect(done.filas.map(fila => [fila.empresa, fila.persona])).toEqual([[E1, P1], [E2, P2]])
   const [first, second] = done.filas
-  const mine = abreCombinado(K1, E1, P1, first?.cifrado)
-  const yours = abreCombinado(K2, E2, P2, second?.cifrado)
+  // 0.8 (S3): authenticated boxes; the install opens them with 100x's public key.
+  expect(done.filas.every(fila => fila.cifrado.startsWith('c1.'))).toBe(true)
+  const X100 = publicaDe(PRIVATE)
+  const mine = abreCombinado(K1, E1, P1, first?.cifrado, X100)
+  const yours = abreCombinado(K2, E2, P2, second?.cifrado, X100)
   expect(mine).not.toBeNull()
   expect(mine).toMatchObject({ cuentas: 2 })
   expect(mine?.puntaje).toBe(yours?.puntaje)
   expect(mine?.puntaje).toBe(combina([{ persona: P1, uso: uso1(), texto: texto1(), dayText: dayText1() }, { persona: P2, uso: uso2(), texto: texto2(), dayText: dayText2() }], NOW)?.puntaje)
   // Only its own install opens it: not the other account, not the other key, not the other row.
-  expect(abreCombinado(K2, E2, P2, first?.cifrado)).toBeNull()
-  expect(abreCombinado(K1, E1, P1, second?.cifrado)).toBeNull()
-  expect(abreCombinado(K2, E1, P1, first?.cifrado)).toBeNull()
-  expect(abreCombinado(K1, E2, P2, second?.cifrado)).toBeNull()
+  expect(abreCombinado(K2, E2, P2, first?.cifrado, X100)).toBeNull()
+  expect(abreCombinado(K1, E1, P1, second?.cifrado, X100)).toBeNull()
+  expect(abreCombinado(K2, E1, P1, first?.cifrado, X100)).toBeNull()
+  expect(abreCombinado(K1, E2, P2, second?.cifrado, X100)).toBeNull()
+  // Nor with another «100x» public key.
+  expect(abreCombinado(K1, E1, P1, first?.cifrado, publicaDe(new Uint8Array(32).fill(100)))).toBeNull()
   // The server sees sealed text only.
   const plain = JSON.stringify(done.filas)
   for (const secret of ['puntaje', 'nivel', 'categorias', 'cuentas', b64u(PRIVATE)]) expect(plain.includes(secret)).toBe(false)

@@ -46,7 +46,7 @@ Orden de lectura para la cuenta activa (la primera fuente con llave válida gana
    segura para no cifrar con la llave de otra empresa (una llave escrita una vez en `settings.json` jamás se usa en silencio para
    una empresa a la que no estaba destinada). Una cuenta sin organización ni dominio no reclama nada.
 
-`X100_SCORE_PRIVATE` se considera solo si el alta de la cuenta activa (`alta.interna`, de la persona actual) es de la empresa
+(0.8, S4: `X100_SCORE_PRIVATE` se lee primero de `x100-score-keys.json`, sección 9.) `X100_SCORE_PRIVATE` se considera solo si el alta de la cuenta activa (`alta.interna`, de la persona actual) es de la empresa
 interna (100x); en una cuenta de cliente se trata como ausente y el tab 100x no aparece. Se lee de Managed settings o, si no, de
 `settings.json`.
 
@@ -196,7 +196,7 @@ preguntas (`AskUserQuestion`; si la superficie no lo tiene, en texto con las mis
 
 Organización: genera `X100_SCORE_KEY` con el aleatorio del sistema (id siguiente si ya había una o es reposición), respalda los
 settings anteriores, arma el JSON de Managed settings (`env` + marketplace + plugin) y deja tres textos en un archivo local: el
-JSON para pegar en claude.ai, el mensaje de alta para 100x (nombre, dominios, id de organización, hashes; nunca llave ni correos)
+JSON para pegar en claude.ai, el mensaje de alta para 100x (nombre, dominios, id de organización, hashes y, desde 0.8, el verificador de la llave calculado en ese equipo; nunca llave ni correos)
 y la línea `/masters-llave <llave>` para el equipo. Pide guardar la llave en el gestor de contraseñas. INFO declara la copia
 anónima para 100x. La bajada de `env` a cada equipo puede tardar (se consulta al arrancar y cada hora); si el ranking dice que
 falta la llave, se pega la línea.
@@ -205,3 +205,58 @@ Individuo: instala el plugin si falta y le pide a la persona pegar ella misma `/
 agente no la pide en el chat ni la escribe en archivos ni en `settings.json`.
 
 Guía de recuperación de la llave: 0C, sección «Recuperar la llave».
+
+## 9. 0.8: seguridad (revisión del 2026-11-30)
+
+Migración `deploy/sql/0012_x100_masters_seguridad.sql` (aditiva sobre 0010; prueba en `0012_PRUEBA.sql`). Esquema de los sobres:
+`x100-masters/6`. Todas las derivaciones son HKDF-SHA256 con sal vacía, como en la sección 2.
+
+**S1 · Prueba de llave en el alta.** `empresas.verificadores text[]` (hex de 64, uno por llave vigente; dos durante una rotación).
+Verificador = `hex(HKDF(K, "x100-score/reg"))`; lo calcula el prompt de instalación en el equipo del admin y viaja en el mensaje de
+alta (no es la llave y no abre nada). El mod manda `p_prueba = hex(HMAC-SHA256(key = verificador, msg = persona_k || "|" ||
+clave_publica))`; `registro2` la compara contra cada verificador (`extensions.hmac`). Empresa sin verificadores → `empresa sin
+verificador`; prueba mala → `llave de empresa no coincide` (el mod lo dice en `/masters-llave` y el ranking muestra «la llave no
+coincide»; reintenta a la hora). La firma de 4 argumentos se borra. Además (decisión del agente) `llaves.verificada`: solo un token
+salido de `registro2` con prueba sirve en `envia`, `equipo2`, `global`, `aportes` y `combina`; los tokens de 0.6.x (registro sin
+prueba) y de 0.7.x responden `llave no válida` y el mod 0.8 se registra de nuevo solo.
+
+**S2 · Acceso interno.** `empresas.interna_hash = sha256(sec)` con `sec = hex(HKDF(privada 100x, "x100-score/interna"))`.
+`global`, `aportes` y `combina` reciben `p_interna = sec`; `llave_interna` exige `interna` y el hash. Firmas viejas borradas.
+
+**S3 · Combinado autenticado.** Sobre `c1.<nonce>.<ct>`: `k = HKDF(X25519(privada 100x, clave pública de la instalación),
+"x100-score/comb")`, nonce = `HMAC(k, aad + "\n" + claro)[0..24]`, XChaCha20-Poly1305 con `aadCombinado`. La instalación abre con
+`X25519(su privada, X100_PUBLIC)`; un `p1.` se ignora. `combina` valida `^c1\.`. `global` devuelve `nombre` (de `empresas.nombre`)
+por fila y el tab 100x usa ese nombre, nunca `copia.org`.
+
+**S4 · Llave privada de 100x fuera de `env`.** `llaves.ts` lee `X100_SCORE_PRIVATE` primero de `~/.claude/x100-score-keys.json`
+(entrada de la organización de 100x, junto a sus llaves), luego de Managed settings y de `settings.json`. Si solo está en
+`settings.json` y el alta es interna, la copia al archivo; después se quita de `env` a mano. Nunca al store, logs ni portal.
+
+**S5 · Persona con llave.** `persona_k = hex(HMAC-SHA256(HKDF(K, "x100-score/persona"), sha256 del correo en hex))`. Es lo único
+que se guarda en `llaves.persona`, `instalaciones`, `sobres` y `combinados`. `registro2(p_persona = persona_k, p_dominio,
+p_organizacion, p_clave_publica, p_prueba, p_abierta)`: `p_abierta` (el sha256 en claro) se usa solo dentro de la función para
+buscar en `aceptados`, `admins` y `perfiles`, y no se guarda. En el alta quedan fijos `llaves.admin`, `llaves.perfil` e
+`instalaciones.perfil` (un admin o perfil agregado después cuenta desde la siguiente alta). AAD, par de instalación y seudónimo usan
+persona_k; el `Aporte` sellado para 100x lleva dentro el sha256 en claro (solo 100x lo abre, para unir cuentas). Consecuencia: al
+rotar K cambia persona_k, y cada persona reaparece como fila nueva tras su siguiente envío. `enviado` y `recibido` se guardan al
+día; el instante real viaja dentro de `cifrado.enviado`. `equipo2`, `global` y `aportes` solo devuelven filas
+`x100-masters/6` de 60 días; `global` da, por (empresa, persona, herramienta), la más reciente y la más reciente de hace 30 días o
+más. La revocación del sexto token es por persona y empresa.
+
+**S6 · `envia`.** `herramienta` solo `claude-code`; `p_sobres` ≤ 2 MB; cada campo cifrado ≤ 120 kB, prefijo `s1|p1`.
+
+**Cliente.** Bandeja de salida, caché del ranking, marca de reenvío y combinado propio van por registro (`empresa_id|persona_k|kid`);
+el combinado propio se borra cuando `equipo2` devuelve null. El candado del alta vive en el store (`altaEnCurso`), así dos sesiones
+no se revocan el token. `equipo.ts` valida cada número descifrado; el portal escapa consumo, nivel real y puntajes de arquetipo. Las
+frases de áreas pasan por `cleanPromptText` y enmascaran llaves y tokens base64url de 43+ caracteres. Contador `errores` en el
+store (sobres rechazados, combina, registros rechazados). Un alta 0.7.x (sin `personaK`) se registra de nuevo sola.
+
+**Qué queda en claro en la base** (por fila de `sobres`): empresa (uuid), persona_k, herramienta, día, esquema, versión, `llave_id`,
+y `enviado`/`recibido` truncados al día. En `instalaciones`: empresa, persona_k, clave pública, perfil (uuid) y la última vista. En
+`llaves`: hash del token, persona_k, empresa, origen, admin, perfil, verificada y contadores. El sha256 del correo solo existe en
+`aceptados`, `admins` y `perfiles` (los carga 100x) y llega en `p_abierta` en cada alta.
+
+**Carga (Tomás).** `node scripts/x100_verificadores.mjs` con `K` y/o `PRIV` en variables de entorno imprime solo
+`verificador_<id>=<hex>` e `interna_hash=<hex>`; con eso:
+`update x100_masters.empresas set verificadores = array['<hex>'] where id = '<uuid>'` y
+`update x100_masters.empresas set interna_hash = '<hex>' where interna`. Limpieza de lo viejo: comentada al final de 0012.

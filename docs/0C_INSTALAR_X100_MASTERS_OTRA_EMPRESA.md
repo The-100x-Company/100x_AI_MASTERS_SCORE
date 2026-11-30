@@ -28,7 +28,7 @@ Un solo mod sirve a todas las empresas (el plugin se llama `x100-masters`; lo qu
 
 **Cada persona (nada).** Si la empresa usa cuenta de Claude de la organización, el mod le llega solo, con su llave, por Managed settings. La entrega **puede tardar**: se consulta al arrancar Claude Code y cada hora. Si el ranking dice que falta la llave, pega en el cuadro de mensaje la línea `/masters-llave …` que le dio su admin. Una vez.
 
-**100x (da de alta).** Recibe el mensaje de alta y registra la empresa (dominios, id de organización, hashes de los individuos aceptados). Nunca recibe la llave ni correos.
+**100x (da de alta).** Recibe el mensaje de alta y registra la empresa (dominios, id de organización, hashes de los individuos aceptados y el verificador de la llave, que no es la llave: 0.8). Nunca recibe la llave ni correos.
 
 ## Un solo prompt
 
@@ -59,7 +59,7 @@ La llave es un secreto de la empresa: quien la tiene lee los datos de todos sus 
 
 ## Qué hace 100x (una vez por empresa)
 
-- Recibe del admin el **mensaje de alta** que deja listo el agente: nombre de la empresa, dominios, id de organización de Claude y hashes de los individuos aceptados. Nunca recibe la llave ni correos.
+- Recibe del admin el **mensaje de alta** que deja listo el agente: nombre de la empresa, dominios, id de organización de Claude, hashes de los individuos aceptados y el **verificador** de la llave (64 hex que el prompt calcula en el equipo del admin; no es la llave y no abre nada: con él la base comprueba que quien se registra tiene la llave). Nunca recibe la llave ni correos.
 - Da de alta la empresa en `x100_masters.empresas` (un agente con el MCP de Supabase lo hace en 1 minuto) y carga los hashes aceptados en `x100_masters.aceptados`:
 
 ```sql
