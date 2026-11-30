@@ -117,3 +117,7 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
 
 - [x] «Tus áreas de negocio» (Mi nivel): una sola barra de color sólida hasta la Ocupación y la línea vertical con ◆ en el Expertise. Sin barra translúcida adicional, ni en el área ni en las subáreas. Prueba nueva en `areas.test.ts`.
 - [x] Los pendientes M1–M12 pasan de 0.6.3 a 0.6.4.
+
+## 0.7.1 (2026-11-29, rama `fix/x100-masters-071-tab-portal`)
+
+- [x] Comentario de Tomás (2026-11-29): «El tab 100x (todas las organizaciones) debe ser el tercer tab del portal HTML que abre /masters, junto a "Mi nivel" y "Ranking <empresa>"; no solo en el panel lateral». El portal gana `#100x` solo con `X100_SCORE_PRIVATE` (`portalFiles`, 7.º parámetro); URL como estado (`#100x?org=<id>&orden=media&dir=desc`). El panel lateral conserva su tab.

@@ -40,7 +40,7 @@ applyAreaBaseline(AREA_BASELINE_E)
 // and tool, Haiku reads each 10-prompt window and Sonnet does the full evaluation once a day.
 
 const PANE = 'x100-masters'
-const VERSION = '0.7.0'
+const VERSION = '0.7.1'
 // The band speaks in first person; the portal keeps «Tu AI Score».
 const BAND_TITLE = 'Mi AI Score'
 const SWEEP = 'v3'
@@ -630,12 +630,13 @@ const openReport = async ($: EngineInterface) => {
     const areas = await readAreas($) // areas: the person's own evidence shows only in their own portal
     const areasView = { view: areasPayload(areas), evidence: areas.evidence }
     const team = await fetchTeam($).catch(() => null)
+    const global100x = await globalParaPortal($).catch(() => null) // 0.7.1: the «100x» tab of the portal (only with 100x's private key)
     const stamp = Date.now()
     const places: [string, string][] = [[`${home}${sep}.claude`, PORTAL_NAME], [$.plugin.root, PORTAL_NAME], [home, 'mi-ai-score']]
     let path: string | null = null
     for (const [folder, base] of places) {
       // The data first and the page last: a page is never left pointing at files that were not written.
-      const files = portalFiles(built, team, talent, base, stamp, areasView)
+      const files = portalFiles(built, team, talent, base, stamp, areasView, global100x)
       const page = files[0]
       try {
         for (const file of [...files.slice(1), ...(page === undefined ? [] : [page])]) await $.fs.write(`${folder}${sep}${file.name}`, file.content)
@@ -751,6 +752,26 @@ const actualiza100x = async ($: EngineInterface): Promise<void> => {
   if (Date.now() - globalTry < 60_000) return
   globalTry = Date.now()
   if (await fetchGlobal($)) await update($, datos100x, n => n + 1)
+}
+
+// The portal's «100x» tab (0.7.1): the same route as the panel (sealed rows cached ten minutes, opened in memory with
+// 100x's private key, figures from global.ts), awaited here so the page is written with data. Null without the key;
+// with the key but no rows it is an empty `Global` (the tab shows its totals as «–»). Also starts the combined profiles.
+const globalParaPortal = async ($: EngineInterface): Promise<Global | null> => {
+  const keys = await llaves($)
+  if (keys.privada100x === null) return null
+  void combinaPerfiles($).catch(() => undefined)
+  let cached = globalRows ?? (await load<GlobalCache | null>($, 'global', null))
+  if (cached !== null && globalRows === null) globalRows = cached
+  if ((cached === null || Date.now() - cached.at >= 10 * 60_000) && (await fetchGlobal($).catch(() => false))) {
+    cached = globalRows
+    await update($, datos100x, n => n + 1)
+  }
+  const day = today()
+  if (cached === null) return construyeGlobal({ filas: [] }, keys.privada100x, day, abiertas)
+  if (globalNow === null || globalNow.at !== cached.at || globalNow.day !== day) globalNow = { at: cached.at, day, data: construyeGlobal({ filas: cached.filas }, keys.privada100x, day, abiertas) }
+
+  return globalNow.data
 }
 
 const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], keys: Llaves) => {

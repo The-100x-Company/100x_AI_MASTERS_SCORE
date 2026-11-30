@@ -11,6 +11,8 @@ import { ARCHETYPES } from './talent'
 import { ARCHETYPE_COLOR, archetypeIcon, candadoIcon, variasCuentasIcon } from './icons'
 import type { TalentProfile } from './talent-score'
 // areas: business-area bars and the team's consolidated view (hooks/areas-view.ts); the filter registers from register.tsx.
+import { CSS_100X, JS_100X, TAB_100X, filasOrg, metaGlobal } from './global-portal'
+import type { Global } from './global'
 import { areasAssets, areasPortalFilter, areasSection, areasTeamSection, clip, tipList } from './areas-view'
 import type { AreasPayload } from './areas'
 import { AREAS_RUBRIC_VERSION } from './areas-rubric'
@@ -1304,14 +1306,18 @@ const PORTAL_JS = String.raw`(() => {
   const memberAreas = p => window.X100_AREAS ? window.X100_AREAS.person(p.areas || null, 'Áreas de negocio de ' + (p.nombre || ''), 'Dónde trabaja con Claude, con todo su historial\nSolo viajan puntajes, nunca sus frases') : ''
   const show = () => {
     hideTip()
-    const paneRank = document.getElementById('pane-rank')
-    if (!paneRank) return
-    const isRank = location.hash.indexOf('#ranking') === 0
+    const paneRank = document.getElementById('pane-rank'), paneX = document.getElementById('pane-x')
+    if (!paneRank && !paneX) return
+    const tabId = location.hash.replace(/^#/, '').split(/[?/]/)[0]
+    const isX = !!paneX && tabId === paneX.dataset.id
+    const isRank = !!paneRank && location.hash.indexOf('#ranking') === 0
     const m = (location.hash.match(/^#ranking[/]m-([0-9]+)$/) || [])[1]
     const member = m !== undefined && hasMember(+m) ? +m : null
-    document.getElementById('pane-me').hidden = isRank
-    paneRank.hidden = !isRank
-    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', (a.dataset.tab === 'rank') === isRank))
+    document.getElementById('pane-me').hidden = isRank || isX
+    if (paneRank) paneRank.hidden = !isRank
+    if (paneX) paneX.hidden = !isX
+    document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (isRank ? 'rank' : isX ? 'x' : 'me')))
+    if (!paneRank) return
     document.getElementById('rank-main').hidden = member !== null
     document.getElementById('members').innerHTML = member === null ? '' : memberHtml(member)
     if (isRank) { scrollTo(0, 0); if (member === null && people.length) redraw() }
@@ -1353,7 +1359,7 @@ const PORTAL_JS = String.raw`(() => {
 export type PortalFile = { name: string; content: string }
 export const PORTAL_NAME = 'tu-ai-score'
 
-export const portalFiles = (profile: MastersProfile, team: Team | null = null, talent: TalentProfile | null = null, base = PORTAL_NAME, stamp = Date.now(), areas: { view: AreasPayload | null; evidence: Record<string, string[]> } | null = null): PortalFile[] => {
+export const portalFiles = (profile: MastersProfile, team: Team | null = null, talent: TalentProfile | null = null, base = PORTAL_NAME, stamp = Date.now(), areas: { view: AreasPayload | null; evidence: Record<string, string[]> } | null = null, global100x: Global | null = null): PortalFile[] => {
   // 0.6.2: business areas sent before rubric r3 meant something else (Ocupación and Expertise were one formula);
   // they do not travel, so the team views only mix r3 readings. Each person reappears with their next send.
   team = team === null ? null : { ...team, personas: team.personas.map(person => (person.areas !== null && person.areas !== undefined && !String(person.areas.v ?? '').startsWith(`${AREAS_RUBRIC_VERSION}.`) ? { ...person, areas: null } : person)) }
@@ -1364,8 +1370,12 @@ export const portalFiles = (profile: MastersProfile, team: Team | null = null, t
   const omitted = Math.max(0, Math.floor(Number(team?.omitidas ?? 0)))
   const omitMark = omitted > 0 ? `<span class="omit" role="img" data-tip="Filas que no abren con la llave de este equipo" aria-label="Filas que no abren con la llave de este equipo">${candadoIcon(14)}<b>${omitted}</b></span>` : ''
   const people = team?.personas ?? []
+  // 0.7.1: the «100x» tab exists only when the caller computed the global figures (a computer with 100x's private key).
+  const x100 = global100x !== null
   const room = FILE_BUDGET - 200
   const peopleFiles = pack(people.map(person => JSON.stringify(slim(person, team?.admin === true))), room).map((group, i) => ({ name: `${base}.e${i}.js`, content: `window.__x100e=(window.__x100e||[]).concat([${group.join(',')}])\n` }))
+  const orgFiles = global100x === null ? [] : pack(filasOrg(global100x, { spider }).map(row => JSON.stringify(row)), room).map((group, i) => ({ name: `${base}.g${i}.js`, content: `window.__x100g=(window.__x100g||[]).concat([${group.join(',')}])
+` }))
   const filters = team === null ? [] : PORTAL_FILTERS.map(filter => ({ id: filter.id, label: filter.label, all: filter.all, info: filter.info ?? '', measure: filter.measure === true, unit: filter.unit ?? '', options: filter.options(team) }))
   const teamMeta = team === null ? null : { ...team, personas: [], n: people.length }
   const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c')
@@ -1568,8 +1578,9 @@ td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.g-draw{stroke-dashoffset:0}h1 span,.by,.big,.ring,.cat,.cue,tbody tr{opacity:1;transform:none}.lane i{opacity:.45;left:calc(var(--k)*20%)}.g-draw{stroke-dashoffset:0}}
 .solo .hero{min-height:100vh;padding-top:clamp(28px,5vw,64px)}
 ${areasKit.css /* areas: */}
-</style></head><body${company ? '' : ' class="solo"'}><canvas id="field"></canvas><div id="gtip" role="tooltip" hidden></div>
-${company ? `<nav class="tabs"><a href="#mi-nivel" data-tab="me" class="on">Mi nivel</a><a href="#ranking" data-tab="rank">${esc(rankName)}</a></nav>` : ''}
+${x100 ? CSS_100X : ''}
+</style></head><body${company || x100 ? '' : ' class="solo"'}><canvas id="field"></canvas><div id="gtip" role="tooltip" hidden></div>
+${company || x100 ? `<nav class="tabs"><a href="#mi-nivel" data-tab="me" class="on">Mi nivel</a>${company ? `<a href="#ranking" data-tab="rank">${esc(rankName)}</a>` : ''}${x100 ? `<a href="#${TAB_100X}" data-tab="x">100x</a>` : ''}</nav>` : ''}
 <div class="wrap">
 <div id="pane-me">
 <header class="hero" id="mi-nivel">
@@ -1606,8 +1617,10 @@ ${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-
 </div>
 <div id="members"></div>
 </section>` : ''}
+${x100 ? `<section id="pane-x" class="gx" data-id="${TAB_100X}" hidden></section>` : ''}
 </div>
-<script type="application/json" id="team">${teamJson}</script>
+${global100x === null ? '' : `<script type="application/json" id="g100x">${json(metaGlobal(global100x))}</script>
+`}<script type="application/json" id="team">${teamJson}</script>
 <script type="application/json" id="names">${metricNames}</script>
 <script type="application/json" id="cats">${catNames}</script>
 <script type="application/json" id="guide">${guideJson}</script>
@@ -1620,12 +1633,14 @@ ${team?.admin === true ? `<section id="team-web" class="teamweb"><div class="tw-
 ${areasKit.head /* areas: the page renderer (X100_AREAS), before PORTAL_JS */}
 <script type="application/json" id="levels">${json(LEVELS)}</script>
 <script type="application/json" id="base">${json(baselineForPage())}</script>
-${peopleFiles.map(file => `<script src="${file.name}?v=${stamp}" onerror="window.__x100x=1"></script>`).join('')}
+${peopleFiles.map(file => `<script src="${file.name}?v=${stamp}" onerror="window.__x100x=1"></script>`).join('')}${orgFiles.map(file => `<script src="${file.name}?v=${stamp}"></script>`).join('')}
 <script>
 ${PORTAL_JS.replace('__ACCENT__', ACCENT)}
-</script></body></html>`
+</script>${x100 ? `<script>
+${JS_100X}
+</script>` : ''}</body></html>`
 
-  return [{ name: `${base}.html`, content: page }, ...peopleFiles]
+  return [{ name: `${base}.html`, content: page }, ...peopleFiles, ...orgFiles]
 }
 
 // ── Radiografía de talento ────────────────────────────────────────────────────────────────────────────
