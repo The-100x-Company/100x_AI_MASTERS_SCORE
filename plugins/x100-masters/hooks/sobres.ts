@@ -62,7 +62,7 @@ export type Sobre = {
 // 0.8: `persona` is persona_k (cripto.ts `personaK`): it binds every AAD and the pseudonym. `abierta` is the plain sha256 of the email,
 // which travels only inside the contribution sealed for 100x (100x needs it to join the accounts of one person).
 // `para`: 100x's public key; only tests pass another one (the real private half is not in the repo).
-export type Contexto = { llave: Llave; empresaId: string; empresa: string; persona: string; abierta?: string; perfil: boolean; version: string; para?: Uint8Array }
+export type Contexto = { llave: Llave; empresaId: string; empresa: string; persona: string; abierta?: string; perfil: boolean; version: string; para?: Uint8Array; solo?: boolean }
 
 // The envelope is bound to its row: a sealed field moved to another row, person, day or field does not open.
 export const aadDe = (empresaId: string, persona: string, herramienta: string, dia: string, campo: string) => `${empresaId}|${persona}|${herramienta}|${dia}|${campo}`
@@ -84,9 +84,47 @@ export type Entrada = {
 
 const rounded = (level: number | null) => (level === null ? null : Math.round(level))
 
-// Today's envelope, complete.
+// What 100x's copy carries (esquema /6): no name, no email, no text.
+const copiaDe = (ctx: Contexto, dia: string, entrada: Entrada): Copia => {
+  const { built } = entrada
+  const niveles: Record<string, number> = {}
+  for (const metric of built.metrics) {
+    const level = rounded(metric.level)
+    if (level !== null) niveles[metric.id] = level
+  }
+
+  return {
+    org: ctx.empresa,
+    seudo: seudonimo(ctx.llave, ctx.persona),
+    puntaje: built.score,
+    nivel: built.tier,
+    categorias: built.categories,
+    niveles,
+    dia,
+    potencial: built.potential === null ? null : { puntaje: built.potential.score, nivel: built.potential.tier, confianza: built.potential.confidence },
+    talento: entrada.talento.listo ? { listo: true, par: entrada.talento.par, top: entrada.talento.top.slice(0, 2) } : null,
+    areas: copiaAreas(entrada.areas),
+  }
+}
+
+// Today's envelope, complete. 0.9.0 `ctx.solo` (a person with no company): the sealed fields are minimal (nobody else reads them)
+// and there is no `cifrado_admin`; the copy for 100x is the same.
 export const armaSobre = (ctx: Contexto, dia: string, enviado: string, entrada: Entrada): Sobre => {
   const { built } = entrada
+  if (ctx.solo === true) {
+    const aadSolo = (campo: string) => aadDe(ctx.empresaId, ctx.persona, HERRAMIENTA, dia, campo)
+
+    return {
+      esquema: ESQUEMA,
+      version: ctx.version,
+      herramienta: HERRAMIENTA,
+      dia,
+      llave_id: ctx.llave.id,
+      enviado: enviado.slice(0, 10),
+      cifrado: sella(ctx.llave, aadSolo('cifrado'), JSON.stringify({ nombre: '', puntaje: built.score, enviado })),
+      copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aadCopia(ctx.empresaId, HERRAMIENTA, dia), JSON.stringify(copiaDe(ctx, dia, entrada))),
+    }
+  }
   const cifrado: Cifrado = {
     nombre: entrada.nombre,
     puntaje: built.score,
@@ -108,23 +146,7 @@ export const armaSobre = (ctx: Contexto, dia: string, enviado: string, entrada: 
     consumo: entrada.consumo,
     rol: entrada.rol,
   }
-  const niveles: Record<string, number> = {}
-  for (const metric of built.metrics) {
-    const level = rounded(metric.level)
-    if (level !== null) niveles[metric.id] = level
-  }
-  const copia: Copia = {
-    org: ctx.empresa,
-    seudo: seudonimo(ctx.llave, ctx.persona),
-    puntaje: built.score,
-    nivel: built.tier,
-    categorias: built.categories,
-    niveles,
-    dia,
-    potencial: built.potential === null ? null : { puntaje: built.potential.score, nivel: built.potential.tier, confianza: built.potential.confidence },
-    talento: entrada.talento.listo ? { listo: true, par: entrada.talento.par, top: entrada.talento.top.slice(0, 2) } : null,
-    areas: copiaAreas(entrada.areas),
-  }
+  const copia = copiaDe(ctx, dia, entrada)
   const aad = (campo: string) => aadDe(ctx.empresaId, ctx.persona, HERRAMIENTA, dia, campo)
   const sobre: Sobre = {
     esquema: ESQUEMA,

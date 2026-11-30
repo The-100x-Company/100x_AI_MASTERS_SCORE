@@ -70,7 +70,10 @@ export const panel = {
     origenManaged: 'Llave {id} leída de Managed settings (la entrega la organización de Claude).',
     origenEquipo: 'Llave {id} guardada en este equipo con /masters-llave.',
     origenSettings: 'Llave {id} leída de ~/.claude/settings.json (respaldo de la primera organización que la usó).',
-    origenNinguna: 'Sin llave para esta cuenta. Pega la línea /masters-llave que te dio tu admin.',
+    origenNinguna: 'Sin llave de empresa para esta cuenta: usas AI Score en modo personal (tu score es solo tuyo y 100x recibe la copia anónima). Para el ranking de tu equipo, pega la línea /masters-llave que te dio tu admin.',
+    solicitada: 'Llave {id} guardada. Se pidió el alta de {dominio} en 100x: queda por confirmar. Mientras tanto usas AI Score en modo personal; el ranking se activa solo cuando 100x la apruebe.',
+    yaExiste: 'El dominio {dominio} ya está dado de alta con otra llave: no se guardó. Pide a tu admin la línea /masters-llave vigente.',
+    sinServidor: 'No se pudo pedir el alta de {dominio} (sin conexión): no se guardó. Vuelve a pegar la línea en un rato.',
   },
   // Avisos al abrir el portal (openReport): el motivo de cada fallo va en {motivo}, el texto del sistema.
   portal: {

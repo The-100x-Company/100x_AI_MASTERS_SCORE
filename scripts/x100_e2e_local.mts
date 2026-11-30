@@ -41,7 +41,7 @@ const SQL = `${root}/deploy/sql/`
 const db = new PGlite({ extensions: { pgcrypto } })
 await db.exec(`create schema extensions; create extension pgcrypto with schema extensions;
   create role anon nologin; create role authenticated nologin; create role service_role nologin;`)
-const files = [...readdirSync(SQL).filter(f => /^00(0[1-9]|10|11)_x100/.test(f)).sort(), '0012_x100_masters_seguridad.sql']
+const files = [...readdirSync(SQL).filter(f => /^00(0[1-9]|10|11)_x100/.test(f)).sort(), '0012_x100_masters_seguridad.sql', '0013_x100_masters_abierta.sql']
 for (const f of files) {
   try {
     await db.exec(readFileSync(SQL + f, 'utf8'))
@@ -446,6 +446,84 @@ await step('8', async () => {
     const x = await rpc(fn, args)
     ok(`8 token 0.7 (sin verificada) en ${fn} -> «llave no válida»`, rechazo(x, /llave no válida/), errTxt(x))
   }
+})
+
+// ═════ 9. 0.9.0: alta abierta (persona sola y organización por autoservicio) ═══════════════════════════════════════════
+await step('9', async () => {
+  const KS1 = key(91)
+  const KS2 = key(92)
+  const solo = async (llave: any, correo: string) => {
+    const pk = pkOf(llave, correo)
+    return { pk, r: await rpc('x100_masters_registro_solo', { p_persona: pk, p_clave_publica: S.clavePublica(llave, pk) }) }
+  }
+  const s1 = await solo(KS1, 'solo.uno@gmail.test')
+  const t1 = must(s1.r, 'registro_solo 1')
+  ok('9 registro_solo entrega un token de la Comunidad sin llave de empresa', t1.empresa === 'Comunidad' && typeof t1.llave === 'string' && t1.solo === true && t1.interna === false)
+  let r: R = await rpc('x100_masters_registro_solo', { p_persona: 'no-es-hex', p_clave_publica: 'x' })
+  ok('9 registro_solo con persona mal formada -> rechazado', rechazo(r, /persona no válida/), errTxt(r))
+  const ctxSolo = (llave: any, pk: string, correo: string, empresa: string) => ({ llave, empresaId: empresa, empresa: 'Comunidad', persona: pk, abierta: sha(correo), perfil: false, version: '0.9.0', solo: true, para: PARA })
+  const sobre1 = S.armaSobre(ctxSolo(KS1, s1.pk, 'solo.uno@gmail.test', t1.empresa_id), hoy, AHORA, entradaDe(0, 'Solo Uno'))
+  ok('9 el sobre solo no lleva cifrado_admin ni aporte', sobre1.cifrado_admin === undefined && sobre1.aporte_100x === undefined)
+  r = await envia(t1.llave, [sobre1])
+  ok('9 el token de la Comunidad envía su sobre', r.ok && r.v.guardados === 1, errTxt(r))
+  const fila = await sql(`select persona, cifrado, cifrado_admin, copia_100x from x100_masters.sobres where empresa = $1`, [t1.empresa_id])
+  ok('9 la base guarda persona_k (no el sha256 ni el correo) y nada en cifrado_admin', fila.length === 1 && fila[0].persona === s1.pk && fila[0].persona !== sha('solo.uno@gmail.test') && fila[0].cifrado_admin === null)
+  ok('9 nada legible: ni el nombre ni el correo aparecen en la fila', !JSON.stringify(fila).includes('Solo Uno') && !JSON.stringify(fila).includes('solo.uno'))
+  const s2 = await solo(KS2, 'solo.dos@gmail.test')
+  const t2 = must(s2.r, 'registro_solo 2')
+  r = await envia(t2.llave, [S.armaSobre(ctxSolo(KS2, s2.pk, 'solo.dos@gmail.test', t2.empresa_id), hoy, AHORA, entradaDe(1, 'Solo Dos'))])
+  ok('9 una segunda persona sola envía', r.ok && r.v.guardados === 1, errTxt(r))
+  const eq = must(await rpc('x100_masters_equipo2', { p_llave: t1.llave, p_rol: 'owner' }), 'equipo2 solo')
+  ok('9 equipo2 a una persona sola: solo su fila, y nunca admin aunque declare owner', eq.filas.length === 1 && eq.filas[0].yo === true && eq.admin === false && eq.filas[0].cifrado_admin === undefined, JSON.stringify(eq).slice(0, 160))
+  r = await rpc('x100_masters_global', { p_llave: t1.llave, p_interna: SECRETO })
+  ok('9 la persona sola no abre global', rechazo(r, /no autorizado/), errTxt(r))
+  const gl = must(await rpc('x100_masters_global', { p_llave: tokens.i1 as string, p_interna: SECRETO }), 'global interna')
+  const deComunidad = (gl.filas as any[]).filter(f => f.empresa === t1.empresa_id)
+  ok('9 100x ve a la Comunidad como una empresa más, con su nombre del servidor', deComunidad.length === 2 && deComunidad.every(f => f.nombre === 'Comunidad' && !('persona' in f)), JSON.stringify(deComunidad).slice(0, 120))
+  const copiaAbre = deComunidad.map(f => C.abreCon(PRIV, S.aadCopia(f.empresa, f.herramienta, f.dia), f.copia_100x))
+  ok('9 100x abre la copia anónima de la Comunidad con su llave privada', copiaAbre.every(c => c !== null && JSON.parse(c).puntaje !== undefined && !('nombre' in JSON.parse(c)) && !('correo' in JSON.parse(c))))
+  // Five tokens per person: the sixth retires the oldest.
+  for (let i = 0; i < 5; i++) await solo(KS1, 'solo.uno@gmail.test')
+  const vivos = await sql(`select count(*)::int n from x100_masters.llaves where persona = $1 and not revocada`, [s1.pk])
+  ok('9 hasta cinco tokens vivos por persona sola', vivos[0].n === 5, JSON.stringify(vivos))
+
+  // Organization by self-service.
+  const KN = key(33)
+  const org = (dom: string, o: string, ver: string) => rpc('x100_masters_alta_organizacion', { p_dominio: dom, p_organizacion: o, p_verificador: ver })
+  const VN = C.verificadorHex(KN)
+  r = await org('nueva.test', 'org-nueva-0001', VN)
+  const pend = must(r, 'alta_organizacion')
+  ok('9 alta_organizacion deja la empresa pendiente', pend.estado === 'pendiente' && typeof pend.empresa_id === 'string')
+  const fe = await sql(`select nombre, estado, dominios, verificadores from x100_masters.empresas where id = $1`, [pend.empresa_id])
+  ok('9 la fila pendiente lleva dominio, nombre y verificador (no la llave)', fe[0].estado === 'pendiente' && fe[0].dominios[0] === 'nueva.test' && fe[0].nombre === 'Nueva' && fe[0].verificadores[0] === VN)
+  const antes = await registra(KN, 'jefa@nueva.test', 'nueva.test', 'org-nueva-0001')
+  ok('9 una empresa pendiente no resuelve por dominio: registro2 responde empresa null y no da token', antes.ok && antes.v.empresa === null && antes.v.llave === undefined, errTxt(antes))
+  r = await org('nueva.test', 'org-nueva-0001', VN)
+  ok('9 repetir la solicitud de la misma organización no crea otra fila', r.ok && r.v.empresa_id === pend.empresa_id, errTxt(r))
+  r = await org('a.test', 'org-otra-xxxx1', VN)
+  ok('9 un dominio que ya es de una empresa activa responde «existe»', r.ok && r.v.estado === 'existe', errTxt(r))
+  r = await org('gmail.com', 'org-gratis-01', VN)
+  ok('9 un correo gratuito no se registra como empresa', rechazo(r, /gratuito/), errTxt(r))
+  r = await org('nueva.test', 'corta', VN)
+  ok('9 organización demasiado corta -> rechazada', rechazo(r, /organización no válida/), errTxt(r))
+  r = await org('nueva.test', 'org-nueva-0002', 'xyz')
+  ok('9 verificador mal formado -> rechazado', rechazo(r, /verificador no válido/), errTxt(r))
+  r = await org('no es dominio', 'org-nueva-0003', VN)
+  ok('9 dominio mal formado -> rechazado', rechazo(r, /dominio no válido/), errTxt(r))
+  r = await org('nueva.test', 'x100-comunidad', VN)
+  ok('9 no se puede pedir la organización de la Comunidad', rechazo(r, /organización no válida/) || (r.ok && r.v.estado === 'existe'), errTxt(r))
+  // Approval by 100x (by hand), then the company works like any other.
+  await sql(`update x100_masters.empresas set estado = 'activa' where id = $1`, [pend.empresa_id])
+  const despues = await registra(KN, 'jefa@nueva.test', 'nueva.test', 'org-nueva-0001')
+  ok('9 aprobada, el dominio resuelve y la llave de empresa abre el alta', despues.ok && despues.v.empresa === 'Nueva' && typeof despues.v.llave === 'string', errTxt(despues))
+  const falsa = await registra(key(34), 'otra@nueva.test', 'nueva.test', 'org-nueva-0001')
+  ok('9 aprobada, otra llave sigue sin entrar', rechazo(falsa, /llave de empresa no coincide/), errTxt(falsa))
+  // Squatting: asking for a domain with a made-up organization leaves it pending and takes nothing from anyone.
+  for (let i = 0; i < 9; i++) await org(`ajena${i}.test`, `org-ajena-000${i}`, VN)
+  r = await org('ajena-extra.test', 'org-ajena-9999', VN)
+  ok('9 más de 10 solicitudes por hora -> «demasiadas solicitudes»', rechazo(r, /demasiadas solicitudes/), errTxt(r))
+  const ajenaReg = await registra(KN, 'gente@ajena3.test', 'ajena3.test', 'org-ajena-0003')
+  ok('9 un dominio pedido por un tercero queda sin efecto hasta que 100x lo apruebe', ajenaReg.ok && ajenaReg.v.empresa === null, errTxt(ajenaReg))
 })
 
 console.log(fails === 0 ? '\nTODO OK' : `\n${fails} FALLA(S)`)

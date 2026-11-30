@@ -185,6 +185,11 @@ export const pruebaDe = (llave: Llave, personaK: string, clavePublica: string): 
 // 0.8.1: a local fingerprint of a company key (never the key): the key file remembers with it which keys the server refused for an organization.
 export const huellaDe = (llave: Llave): string => hex(derive(llave.bytes, 'x100-score/huella')).slice(0, 32)
 
+// 0.9.0: a personal key for a person with no company. The engine has no secure random source, so it is derived from every
+// source it does have (the parts are mixed with SHA-256 and HKDF). It protects only a pseudonym: everything a solo person sends is
+// the anonymous copy sealed for 100x, plus an envelope nobody else needs to open.
+export const generaSolo = (partes: readonly string[]): string => `k1.${b64u(derive(sha256(utf8(partes.join('\u0000'))), 'x100-score/solo'))}`
+
 // S5. The person as the database sees it: HMAC(HKDF(K, "x100-score/persona"), sha256 of the email) in hex, 64 characters.
 // Without K nobody can tell which email a row belongs to, not even with the list of the company's emails.
 export const personaK = (llave: Llave, personaSha: string): string => hex(hmac(sha256, derive(llave.bytes, 'x100-score/persona'), utf8(personaSha)))

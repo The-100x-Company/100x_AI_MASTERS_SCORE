@@ -10,6 +10,8 @@ import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixtu
 const KEY_BYTES = new Uint8Array(32).fill(5)
 const KEY_TEXT = `k1.${b64u(KEY_BYTES)}`
 const EMPRESA = '00000000-0000-4000-8000-0000000000cc'
+const baseName = (path: string) => /[^\\/]+$/.exec(path)?.[0] ?? path
+const COMUNIDAD = '00000000-0000-4000-8000-0000000000dd'
 const EMAIL = 'ana.ruiz@acme.com'
 const PERSONA = personaOf(EMAIL)
 // 0.8 (S5): what the server knows of Ana: HMAC of the company key over her sha256.
@@ -26,11 +28,12 @@ const wait = async (until: () => boolean) => {
   for (let i = 0; i < 400 && !until(); i++) await new Promise(resolve => setTimeout(resolve, 5))
 }
 
-const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: { key: boolean; store?: [string, unknown][]; refuse?: string; combinado?: () => string | null }) => {
+const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: { key: boolean; store?: [string, unknown][]; refuse?: string; combinado?: () => string | null; empresaNula?: boolean }) => {
   const mem = new Map<string, unknown>([['barrido', 'v3'], ['areasFallo', Date.now()], ...(options.store ?? [])])
   const calls: Call[] = []
   const sobres: Sealed[] = []
   let registered = ''
+  const files = new Map<string, string>()
   on('store.get', (_$, e) => ({ value: mem.get(e.key) }))
   on('store.set', (_$, e) => {
     mem.set(e.key, e.value)
@@ -38,15 +41,22 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
     return { value: undefined }
   })
   on('session.identity', () => ({ value: { kind: 'claude.ai', email: EMAIL, organizationId: 'org-acme', isVerified: true } }))
-  on('fs.read', (_$, e) => (options.key && /remote-settings\.json$/.test(e.path) ? { value: JSON.stringify({ env: { X100_SCORE_KEY: KEY_TEXT } }) } : { deny: 'no file' }))
+  on('fs.read', (_$, e) => (options.key && /remote-settings\.json$/.test(e.path) ? { value: JSON.stringify({ env: { X100_SCORE_KEY: KEY_TEXT } }) } : files.has(baseName(e.path)) ? { value: files.get(baseName(e.path)) as string } : { deny: 'no file' }))
+  on('fs.write', (_$, e) => {
+    files.set(baseName(e.path), e.text)
+
+    return { value: undefined }
+  })
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('prompt.submit', (_$, e) => ({ text: e.text }) as never)
   on('model.complete', () => ({ value: { isAnswered: true, text: '{"niveles":{"criterios":4}}', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } }) as never)
   on('http.fetch', (_$, e) => {
     const body = String(e.init?.body ?? '')
     calls.push({ url: e.url, body })
+    if (/registro_solo/.test(e.url)) return reply({ llave: 'tok-solo', empresa: 'Comunidad', empresa_id: COMUNIDAD, ranking: null, perfil: false, interna: false, solo: true })
     if (/registro2/.test(e.url)) {
       registered = body
+      if (options.empresaNula === true) return reply({ empresa: null })
       if (options.refuse !== undefined) return { value: { ok: false, status: 400, text: JSON.stringify({ message: options.refuse }), headers: {} } } as never
 
       return reply({ llave: 'tok-123', empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false })
@@ -73,7 +83,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
   }
   const openPanel = () => $.command.run({ command: 'masters', args: '' } as Parameters<typeof $.command.run>[0])
 
-  return { mem, calls, sobres, registered: () => registered, tenPrompts, openPanel }
+  return { mem, calls, sobres, files, registered: () => registered, tenPrompts, openPanel }
 }
 
 test('round trip: the mod registers with its public key, sends sealed envelopes and rebuilds the ranking from them', async ($, on) => {
@@ -123,14 +133,58 @@ test('round trip: the mod registers with its public key, sends sealed envelopes 
   expect(parseLlave(KEY_TEXT)?.id).toBe('k1')
 })
 
-test('without the company key nothing is registered and no call leaves the computer', async ($, on) => {
+test('without the company key nothing is registered with a company: the person is on their own (0.9.0)', async ($, on) => {
   const h = harness($, on, { key: false })
   await h.tenPrompts()
   await h.openPanel()
-  await new Promise(resolve => setTimeout(resolve, 150))
-  expect(h.calls).toEqual([])
+  await wait(() => h.sobres.length >= 1)
+  // No company registration, no company token, no ranking request: only the «Comunidad» one, which carries no key and no email.
+  expect(h.calls.some(call => /registro2|equipo2/.test(call.url))).toBe(false)
   expect(h.mem.get('alta')).toBeUndefined()
-  expect(h.mem.get('outbox')).toBeUndefined()
+  const solo = h.calls.filter(call => /registro_solo/.test(call.url))
+  expect(solo.length).toBe(1)
+  expect(Object.keys(JSON.parse(solo[0]?.body ?? '{}')).sort()).toEqual(['p_clave_publica', 'p_persona'])
+  const alta = h.mem.get('altaSolo') as { personaK?: string; empresa_id?: string; llave?: string }
+  expect(alta).toMatchObject({ llave: 'tok-solo', empresa_id: COMUNIDAD })
+  expect(alta.personaK).not.toBe(PK)
+  // What was sent: the sealed envelope with nothing for admins, and the copy for 100x; never the name, the email or a key.
+  expect(h.sobres.length).toBeGreaterThan(0)
+  expect(h.sobres.every(sobre => sobre.cifrado_admin === undefined && sobre.aporte_100x === undefined && /^s1\./.test(sobre.cifrado) && /^p1\./.test(sobre.copia_100x))).toBe(true)
+  const wire = h.calls.map(call => call.body).join('')
+  for (const secret of [EMAIL, PERSONA, 'Ana Ruiz', KEY_TEXT, b64u(KEY_BYTES)]) expect(wire.includes(secret)).toBe(false)
+  // The personal key lives in the key file (and nowhere else), and the same one is used every time.
+  const file = JSON.parse(h.files.get('x100-score-keys.json') ?? '{}') as { _solo?: string }
+  expect(parseLlave(file._solo)).not.toBeNull()
+  expect(JSON.stringify([...h.mem.entries()]).includes(file._solo ?? 'x')).toBe(false)
+  await h.tenPrompts()
+  await new Promise(resolve => setTimeout(resolve, 150))
+  expect(h.calls.filter(call => /registro_solo/.test(call.url)).length).toBe(1)
+  // A person on their own has no ranking: nothing asked for.
+  expect(h.calls.some(call => /equipo2/.test(call.url))).toBe(false)
+})
+
+test('a company key the server does not know (not registered, or waiting for 100x) leaves the person on their own', async ($, on) => {
+  const h = harness($, on, { key: true, empresaNula: true })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length >= 1)
+  expect(h.calls.some(call => /registro2/.test(call.url))).toBe(true)
+  expect(h.calls.filter(call => /registro_solo/.test(call.url)).length).toBe(1)
+  expect(h.mem.get('altaSolo')).toMatchObject({ llave: 'tok-solo' })
+  // The company answer stays in its own slot: it is not asked again at every send.
+  expect(h.mem.get('alta')).toMatchObject({ empresa: null })
+  const before = h.calls.filter(call => /registro2/.test(call.url)).length
+  await h.tenPrompts()
+  await new Promise(resolve => setTimeout(resolve, 150))
+  expect(h.calls.filter(call => /registro2/.test(call.url)).length).toBe(before)
+})
+
+test('a company member whose own key the server refuses is not moved to the community', async ($, on) => {
+  const h = harness($, on, { key: false, refuse: 'llave de empresa no coincide' })
+  h.files.set('x100-score-keys.json', JSON.stringify({ 'org-acme': { X100_SCORE_KEY: KEY_TEXT } }))
+  await h.tenPrompts()
+  await new Promise(resolve => setTimeout(resolve, 200))
+  expect(h.calls.some(call => /registro_solo/.test(call.url))).toBe(false)
+  expect(h.sobres).toEqual([])
 })
 
 test('a registration made by 0.6.x (no company id) is dropped and registered again under the key', async ($, on) => {
@@ -178,14 +232,9 @@ test('0.8: a 0.7.x registration (persona in plain, no persona_k) registers again
 test('0.8: a key that is not the company\'s is refused at registration: clear message, nothing saved, ranking says it does not match', async ($, on) => {
   mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const h = harness($, on, { key: false, refuse: 'llave de empresa no coincide' })
-  const writes: string[] = []
-  on('fs.write', (_$, e) => {
-    writes.push(e.path)
-    return { value: undefined }
-  })
   const answer = await $.command.run({ command: 'masters-llave', args: KEY_TEXT } as Parameters<typeof $.command.run>[0])
   expect((answer as { text?: string }).text).toContain('no es la de tu empresa')
-  expect(writes.some(path => /x100-score-keys\.json$/.test(path))).toBe(false)
+  expect(h.files.get('x100-score-keys.json') ?? '').not.toContain('X100_SCORE_KEY')
   expect(h.mem.get('alta')).toMatchObject({ rechazo: 'llave', personaK: PK })
   expect((h.mem.get('errores') as Record<string, number>).registro).toBe(1)
   expect(h.calls.some(call => /x100_masters_envia/.test(call.url))).toBe(false)

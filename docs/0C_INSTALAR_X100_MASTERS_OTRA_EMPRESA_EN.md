@@ -121,3 +121,12 @@ Without a new version in `plugin.json` nobody updates. Managed settings and the 
 - Whoever holds the company key reads everything of that company. That is why it is handed out only over a private channel and kept in the password manager.
 - 100x receives the anonymous copy described above; it is 100x's only read of a company's data. For the people 100x links in a combined profile (several accounts of one person), 100x also sees their activity counters, never prompts.
 - The 0.6.x functions stay alive while any computer has not moved to 0.7.0. Until the plain-text history is deleted, data from before 0.7.0 stays readable in the database.
+
+## Open registration (since 0.9.0)
+
+Anyone can join the score without going through 100x:
+
+- **A person on their own.** Install the plugin and it works, with no key. Their score is only theirs (there is no team ranking). 100x receives only the usual anonymous copy (no name, email, summary or recommendations) and an envelope nobody else can open, sealed with a personal key made on their computer. At 100x they show up as «Comunidad».
+- **A company, by self-service.** The Owner or Admin of the Claude organization makes the key as usual (the prompt above) and pastes `/masters-llave <key>` in their account. If their email domain (not a free-mail one) is not registered, the mod asks 100x to register it with the domain, the organization id and the verifier (never the key), and it stays **pending**. Until 100x approves it everyone uses the personal score; once approved, the ranking turns on by itself with the key already handed out.
+- **Someone with the email of a registered company but without its key** uses the personal score until they paste their admin's `/masters-llave …` line.
+- 100x approves or rejects each request by hand (query and commands at the end of `deploy/sql/0013_x100_masters_abierta.sql`) after checking that the requester belongs to that company. Nothing hangs from a pending company: rejecting it is deleting the row.

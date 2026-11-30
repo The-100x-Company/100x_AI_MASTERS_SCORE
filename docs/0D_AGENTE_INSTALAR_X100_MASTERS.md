@@ -236,3 +236,8 @@ Si el CLI instaló el plugin o se usó el respaldo por settings, git, archivo ca
 ## Privacidad (dísela a la persona en una línea)
 
 El mod nunca envía prompts. Todo lo que envía sale cifrado con la llave de la empresa: ni la base ni 100x pueden leer nombres, puntajes ni textos. Aparte, 100x recibe una copia anónima (organización, seudónimo, puntaje, categorías, niveles por métrica, nivel real, ADN y nivel de expertise por área de negocio); sin nombre, correo, resumen, recomendaciones ni consumo.
+
+## Desde 0.9.0: la llave ya no es obligatoria para usar AI Score
+
+- **Individuo sin empresa o sin llave:** instala el plugin y listo. No le pidas ninguna llave ni le pegues `/masters-llave`. Dile que su score es solo suyo, que 100x recibe la copia anónima y que, si su empresa usa ranking, puede pegar después la línea `/masters-llave …` de su admin.
+- **Organización:** el flujo no cambia (generas la llave, armas el JSON y el mensaje de alta). Además, si el admin pega `/masters-llave <llave>` en su cuenta y su dominio aún no está dado de alta, el propio mod pide el alta a 100x (queda por confirmar hasta que 100x la apruebe). Dile que mientras tanto todos usan el score personal.

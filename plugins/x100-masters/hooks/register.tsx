@@ -14,13 +14,13 @@ import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pick
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
-import { conAjena, conLlave, cuentaActiva, escribeAlmacen, homeOf, leeAlmacen, leeClaudeJson, llaves, origenTexto, separatorOf } from './llaves'
+import { conAjena, conLlave, cuentaActiva, escribeAlmacen, homeOf, leeAlmacen, leeClaudeJson, llaves, llaveSolo, origenTexto, separatorOf } from './llaves'
 import type { Llaves } from './llaves'
 import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMA } from './sobres'
 import type { Combinado, Contexto, Sobre } from './sobres'
 import { construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
-import { huellaDe, parseLlave, personaK, pruebaDe, publicaDe, secretoInterno } from './cripto'
+import { huellaDe, parseLlave, personaK, pruebaDe, publicaDe, secretoInterno, verificadorHex } from './cripto'
 import type { Llave } from './cripto'
 import { construyeGlobal } from './global'
 import type { FilaGlobal, Global, Memo, Organizacion, RespuestaGlobal } from './global'
@@ -44,7 +44,7 @@ applyAreaBaseline(AREA_BASELINE_E)
 // and tool, Haiku reads each 10-prompt window and Sonnet does the full evaluation once a day.
 
 const PANE = 'x100-masters'
-const VERSION = '0.8.1'
+const VERSION = '0.9.0'
 // The band speaks in first person (panel.banda.titulo); the portal keeps «Tu AI Score».
 // 0.8.0: the sweep reruns once per scale, so every day is read again on it (score.ts SCALE_VERSION).
 const SWEEP = `v4-${SCALE_VERSION}`
@@ -56,6 +56,8 @@ const DAY = 86_400_000
 const BASE = 'https://oqhqazffrdeegqesukia.supabase.co/rest/v1/rpc'
 const SEND_ENDPOINT = `${BASE}/x100_masters_envia`
 const REGISTER_ENDPOINT = `${BASE}/x100_masters_registro2`
+const REGISTER_SOLO_ENDPOINT = `${BASE}/x100_masters_registro_solo`
+const ORG_ENDPOINT = `${BASE}/x100_masters_alta_organizacion`
 const TEAM_ENDPOINT = `${BASE}/x100_masters_equipo2`
 const GLOBAL_ENDPOINT = `${BASE}/x100_masters_global`
 const APORTES_ENDPOINT = `${BASE}/x100_masters_aportes`
@@ -325,6 +327,40 @@ const registerInstall = async ($: EngineInterface, who: Who, key: Llave, pk: str
   return next
 }
 
+// 0.9.0: the registration of a person with no company: the «Comunidad» token. It has its own slot (`altaSolo`) so it never
+// replaces the company registration (`alta`), which keeps its own answer («the server does not know this company», asked once a
+// day). Same rules as `enroll`: one registration at a time per person and key, and two minutes between failed attempts.
+const enrollSolo = async ($: EngineInterface, who: Who, key: Llave): Promise<Alta | null> => {
+  if (who.persona === '') return null
+  const pk = personaK(key, who.persona)
+  const kept = await load<Alta | null>($, 'altaSolo', null)
+  if (kept !== null && kept.llave !== undefined && kept.empresa_id !== undefined && kept.personaK === pk) return kept
+  const id = `solo|${slotId(who, key)}`
+  const running = enrolling.get(id)
+  if (running !== undefined) return running
+  if (Date.now() - (lastTry.get(id) ?? 0) < RETRY_AFTER) return null
+  lastTry.set(id, Date.now())
+  const task = (async (): Promise<Alta | null> => {
+    const response = await $.http
+      .fetch(REGISTER_SOLO_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_persona: pk, p_clave_publica: clavePublica(key, pk) }) })
+      .catch(() => undefined)
+    if (response === undefined || !response.ok) return null
+    try {
+      const answer = JSON.parse(response.text) as RespuestaAlta
+      if (typeof answer.llave !== 'string' || typeof answer.empresa_id !== 'string') return null
+      const next: Alta = { empresa: answer.empresa ?? 'Comunidad', persona: who.persona, personaK: pk, kid: key.id, llave: answer.llave, empresa_id: answer.empresa_id, perfil: false, interna: false, at: Date.now() }
+      await $.store.set('altaSolo', next)
+
+      return next
+    } catch {
+      return null
+    }
+  })().finally(() => enrolling.delete(id))
+  enrolling.set(id, task)
+
+  return task
+}
+
 // The keys, with 100x's private one when this account is a registered 100x one: that is known only from the registration,
 // so the first read of a new account registers it (once, single-flight) and reads again.
 // 0.8.1: a key from Managed settings or settings.json that the server refuses for this company is remembered (`anotaAjena`) and
@@ -422,8 +458,18 @@ const post = ($: EngineInterface, token: string, sobres: readonly Sobre[]): Prom
 const send = async ($: EngineInterface, _trigger: Trigger) => {
   const who = await identity($)
   const keys = await llavesListas($)
-  const alta = await enroll($, who, keys.actual)
-  if (keys.actual === null || alta?.llave === undefined || alta.empresa_id === undefined || alta.personaK === undefined) return
+  let alta = await enroll($, who, keys.actual)
+  // 0.9.0: a person with no company key, or whose company the server does not know (not registered, or waiting for 100x's OK),
+  // is on their own: the same envelope under the «Comunidad» token, with a key made on this computer. Nothing of theirs is
+  // readable by anyone else, and 100x gets the anonymous copy. A refused key is a company member with a wrong key: not this.
+  let solo = false
+  let key = keys.actual
+  if (who.persona !== '' && (keys.actual === null || (alta !== null && alta.empresa === null && alta.rechazo === undefined))) {
+    key = await llaveSolo($)
+    alta = key === null ? null : await enrollSolo($, who, key)
+    solo = true
+  }
+  if (key === null || alta?.llave === undefined || alta.empresa_id === undefined || alta.personaK === undefined) return
   const built = await refresh($)
   const now = Date.now()
   const usage = await load<Usage>($, 'usage', {})
@@ -431,7 +477,7 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   const at = new Date(now).toISOString()
   const slot = slotDe(alta)
   // 0.8 (S5): the envelopes are bound to persona_k; the plain sha256 goes only inside the contribution sealed for 100x.
-  const context: Contexto = { llave: keys.actual, empresaId: alta.empresa_id, empresa: alta.empresa ?? '', persona: alta.personaK, abierta: who.persona, perfil: alta.perfil === true, version: VERSION }
+  const context: Contexto = { llave: key, empresaId: alta.empresa_id, empresa: alta.empresa ?? '', persona: alta.personaK, abierta: who.persona, perfil: alta.perfil === true, version: VERSION, ...(solo ? { solo: true } : {}) }
   const propio = await load<{ slot?: string; combinado?: Combinado } | null>($, 'combinadoPropio', null)
   let aporte: { uso: Usage; texto: Record<string, TextLevel>; dayText: DayText } | null = null
   if (context.perfil) {
@@ -470,7 +516,8 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   const outcome = await post($, alta.llave, all)
   if (outcome === 'key') {
     // A revoked token: forget it so the next send registers again. The envelopes do not depend on it and stay queued.
-    await forgetAlta($)
+    if (solo) await $.store.set('altaSolo', null)
+    else await forgetAlta($)
     left.push(...all)
   } else if (outcome === 'retry') left.push(...all)
   else if (outcome === 'refused' && all.length > 1) {
@@ -1068,6 +1115,35 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
   )
 }
 
+// 0.9.0: free-mail domains are nobody's company (the server has the same list: x100_masters.dominio_gratuito).
+const GRATUITOS = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'ymail.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com', 'proton.me', 'protonmail.com', 'pm.me', 'gmx.com', 'gmx.net', 'mail.com', 'zoho.com', 'yandex.com', 'yandex.ru', 'qq.com', '163.com', '126.com', 'outlook.es', 'hotmail.es', 'yahoo.es', 'hotmail.com.mx', 'live.com.mx', 'yahoo.com.mx'])
+const ROLES_ADMIN = new Set(['owner', 'primary_owner', 'admin'])
+
+// 0.9.0: the key was pasted by an account whose company the server does not know. If the person is an owner or admin of their
+// Claude organization and the domain is a company's, the company is asked for: the server keeps it «pendiente» (it resolves no
+// one and gives no token) until 100x approves it. The key is kept on this computer so the ranking turns on by itself afterwards.
+// Anyone else gets the old answer. What goes out: domain, Claude organization id and the key's verifier (not the key).
+const solicitaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, typed: string, org: string): Promise<string> => {
+  if (!ROLES_ADMIN.has(who.rol) || GRATUITOS.has(who.dominio) || who.organizationId === '' || org === '') return t().panel.llave.sinEmpresa
+  const response = await $.http
+    .fetch(ORG_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_dominio: who.dominio, p_organizacion: who.organizationId, p_verificador: verificadorHex(key) }) })
+    .catch(() => undefined)
+  if (response === undefined || !response.ok) return fmt(t().panel.llave.sinServidor, { dominio: who.dominio })
+  let estado = ''
+  try {
+    estado = (JSON.parse(response.text) as { estado?: string }).estado ?? ''
+  } catch {
+    // Not an answer: nothing to save.
+  }
+  if (estado === 'existe') return fmt(t().panel.llave.yaExiste, { dominio: who.dominio })
+  if (estado !== 'pendiente') return fmt(t().panel.llave.sinServidor, { dominio: who.dominio })
+  await escribeAlmacen($, conLlave(await leeAlmacen($), org, typed).almacen)
+  await $.store.set('team', { at: 0, team: null })
+  void send($, 'barrido').catch(() => undefined)
+
+  return fmt(t().panel.llave.solicitada, { id: key.id, dominio: who.dominio })
+}
+
 // The line the person sees after `/masters-llave`. Never the key's value.
 const llaveCommand = async ($: EngineInterface, args: string): Promise<string> => {
   const typed = args.trim().replace(/^[`'"“”‘’]+|[`'"“”‘’]+$/g, '').trim()
@@ -1088,7 +1164,7 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   // 0.8 (S1): the server checks the proof of the key against the company's verifiers; nothing is saved if it does not match.
   if (alta?.rechazo === 'llave') return fmt(t().panel.llave.noCoincide, { id: key.id })
   if (alta?.rechazo === 'verificador') return t().panel.llave.sinVerificador
-  if (alta !== null && alta.empresa === null) return t().panel.llave.sinEmpresa
+  if (alta !== null && alta.empresa === null) return solicitaOrganizacion($, who, key, typed, cuenta.org)
   const { almacen } = conLlave(await leeAlmacen($), cuenta.org, typed)
   await escribeAlmacen($, almacen)
   await $.store.set('team', { at: 0, team: null })

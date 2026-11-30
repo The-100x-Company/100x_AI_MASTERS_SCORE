@@ -1,6 +1,6 @@
 import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-import { b64u, huellaDe, parseLlave, personaK } from './cripto'
+import { b64u, huellaDe, parseLlave, personaK, verificadorHex } from './cripto'
 import { personaOf } from './hash'
 import { almacenDe, conAjena, conLlave, llavesDe } from './llaves'
 import { cleanPromptText } from './prompt-text'
@@ -90,7 +90,7 @@ const wait = async (until: () => boolean) => {
 }
 const reply = (value: unknown) => ({ value: { ok: true, status: 200, text: JSON.stringify(value), headers: {} } }) as never
 
-type Options = { email: string; org: string; registered?: boolean; acepta?: string[]; settings?: string; remote?: string; files?: [string, string][]; store?: [string, unknown][] }
+type Options = { email: string; org: string; registered?: boolean; acepta?: string[]; orgEstado?: string; settings?: string; remote?: string; files?: [string, string][]; store?: [string, unknown][] }
 const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: Options) => {
   const mem = new Map<string, unknown>([['barrido', 'v3'], ['areasFallo', Date.now()], ...(options.store ?? [])])
   const files = new Map<string, string>(options.files ?? [])
@@ -136,6 +136,8 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
 
       return reply({ llave: `tok-${registers}`, empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false })
     }
+    if (/alta_organizacion/.test(e.url)) return reply({ estado: options.orgEstado ?? 'pendiente', empresa_id: EMPRESA })
+    if (/registro_solo/.test(e.url)) return reply({ llave: 'tok-solo', empresa: 'Comunidad', empresa_id: '00000000-0000-4000-8000-0000000000dd', ranking: null, perfil: false, interna: false, solo: true })
     if (/x100_masters_envia/.test(e.url)) return reply({ guardados: 1 })
     if (/equipo2/.test(e.url)) return reply({ empresa: 'Acme SA', empresa_id: EMPRESA, admin: false, corte: '2026-11-29T10:00:00Z', filas: [], combinado: null })
 
@@ -354,4 +356,54 @@ test('a managed key that is right for the company is not set aside: it still win
   const said = await h.command(K1)
   expect(said.text).toMatch(/k2/)
   expect(said.text).toMatch(/Managed settings/i)
+})
+
+// ---- 0.9.0: open registration (a person on their own, a company by self-service)
+
+const ADMIN = JSON.stringify({ oauthAccount: { emailAddress: 'jefa.nueva@empresanueva.test', organizationUuid: 'org-nueva-0001', organizationRole: 'admin' } })
+const nueva = (over: Partial<Options> = {}) => ({ email: 'jefa.nueva@empresanueva.test', org: 'org-nueva-0001', registered: false, files: [['.claude.json', ADMIN]] as [string, string][], ...over })
+
+test('an admin who pastes a key on an account whose company is unknown asks for the company: 100x confirms it, the key is kept', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, nueva())
+  const said = (await h.command(K3)).text as string
+  expect(said).toMatch(/por confirmar/)
+  expect(said).toMatch(/empresanueva\.test/)
+  const ask = h.calls.find(call => /alta_organizacion/.test(call.url))
+  expect(JSON.parse(ask?.body ?? '{}')).toEqual({ p_dominio: 'empresanueva.test', p_organizacion: 'org-nueva-0001', p_verificador: verificadorHex(parseLlave(K3)!) })
+  // What went out is the verifier, never the key; the key stays on this computer for when 100x approves.
+  expect(h.calls.map(call => call.body).join('').includes(b64u(new Uint8Array(32).fill(3)))).toBe(false)
+  expect(keysFile(h)['org-nueva-0001']).toEqual({ X100_SCORE_KEY: K3 })
+})
+
+test('who is not an admin, a free-mail account or a domain that already has its company asks for nothing and saves nothing', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const member = harness($, on, nueva({ files: [['.claude.json', JSON.stringify({ oauthAccount: { organizationRole: 'user' } })]] }))
+  expect((await member.command(K3)).text).toBe('Esta cuenta no pertenece a una empresa registrada')
+  expect(member.calls.some(call => /alta_organizacion/.test(call.url))).toBe(false)
+  expect(member.files.has('x100-score-keys.json')).toBe(false)
+})
+
+test('free-mail accounts and domains that already exist are not asked for', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const free = harness($, on, nueva({ email: 'jefa@gmail.com' }))
+  expect((await free.command(K3)).text).toBe('Esta cuenta no pertenece a una empresa registrada')
+  expect(free.calls.some(call => /alta_organizacion/.test(call.url))).toBe(false)
+})
+
+test('a domain that already has its company: the key is not saved and the person is told to ask their admin', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, nueva({ orgEstado: 'existe' }))
+  expect((await h.command(K3)).text).toMatch(/ya está dado de alta con otra llave/)
+  expect(h.files.has('x100-score-keys.json')).toBe(false)
+})
+
+test('the ISMO account on a computer whose Managed settings hold 100x\'s key, with no key of its own, is on its own until it pastes one', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { email: 'luz.paz@ismo-prueba.test', org: 'org-ismo', remote: env({ X100_SCORE_KEY: K100X }), acepta: [KISMO] })
+  for (let i = 0; i < 10; i++) await $.prompt.submit({ text: `revisa el error ${i} del formulario de registro y dime cómo quedó`, wait: false, origin: { kind: 'composer' } } as never)
+  await wait(() => h.calls.some(call => /registro_solo/.test(call.url)))
+  expect(h.calls.some(call => /registro_solo/.test(call.url))).toBe(true)
+  expect(h.registers()).toBe(1)
+  expect((await h.command('')).text).toMatch(/modo personal/)
 })

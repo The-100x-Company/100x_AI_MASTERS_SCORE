@@ -121,3 +121,12 @@ Sin versión nueva en `plugin.json` nadie se actualiza. Managed settings y el pr
 - Quien tenga la llave de la empresa lee todo lo de esa empresa. Por eso se reparte solo por canal privado y se guarda en el gestor de contraseñas.
 - 100x recibe la copia anónima descrita arriba; es la única lectura de 100x sobre los datos de una empresa. Para las personas que 100x vincula en un perfil combinado (varias cuentas de una misma persona), 100x además ve sus contadores de actividad, nunca prompts.
 - Las funciones de la 0.6.x siguen vivas mientras algún equipo no haya pasado a la 0.7.0. Hasta que se borre el histórico en claro, los datos anteriores a la 0.7.0 siguen legibles en la base.
+
+## Alta abierta (desde 0.9.0)
+
+Cualquiera puede sumarse al score sin pasar por 100x:
+
+- **Persona sola.** Instala el plugin y funciona, sin llave. Su score es solo suyo (no hay ranking de equipo). A 100x llega únicamente la copia anónima de siempre (sin nombre, correo, resumen ni recomendaciones) y un sobre que nadie más puede abrir, sellado con una llave personal que se hace en su computadora. En 100x aparece como «Comunidad».
+- **Organización por autoservicio.** El Owner o Admin de la organización de Claude genera la llave como siempre (prompt de arriba) y pega `/masters-llave <llave>` en su cuenta. Si el dominio de su correo (que no sea de correo gratuito) no está dado de alta, el mod pide el alta a 100x con el dominio, el id de la organización y el verificador (nunca la llave) y queda **por confirmar**. Mientras 100x no la apruebe, todos usan el score personal; al aprobarla, el ranking se enciende solo con la llave que ya se repartió.
+- **Quien tiene correo de una empresa dada de alta pero no la llave** usa el score personal hasta pegar la línea `/masters-llave …` de su admin.
+- 100x aprueba o rechaza cada solicitud a mano (consulta y comandos al final de `deploy/sql/0013_x100_masters_abierta.sql`) después de comprobar que quien la pidió es de esa empresa. Nada cuelga de una empresa pendiente: rechazarla es borrar la fila.

@@ -236,3 +236,8 @@ Whether the CLI installed the plugin or the settings fallback was used, git, fil
 ## Privacy (tell the person in one line)
 
 The mod never sends prompts. Everything it sends leaves encrypted with the company key: neither the database nor 100x can read names, scores or texts. Separately, 100x receives an anonymous copy (organization, pseudonym, score, categories, level per metric, real level, DNA and expertise level per business area); no name, email, summary, recommendations or consumption.
+
+## Since 0.9.0: the key is no longer required to use AI Score
+
+- **An Individual with no company or no key:** install the plugin and that is it. Do not ask for any key or paste `/masters-llave`. Tell them their score is only theirs, that 100x receives the anonymous copy and that, if their company has a ranking, they can paste their admin's `/masters-llave …` line later.
+- **Organization:** the flow does not change (you make the key, build the JSON and the registration message). Also, if the admin pastes `/masters-llave <key>` in their account and their domain is not registered yet, the mod itself asks 100x to register it (pending until 100x approves it). Tell them everyone uses the personal score meanwhile.

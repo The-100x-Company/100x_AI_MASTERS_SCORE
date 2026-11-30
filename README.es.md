@@ -12,6 +12,10 @@ Corre dentro de Claude Code (terminal y pestaña **Code** del app de escritorio)
 
 ![Vista 100x: organizaciones comparadas con datos anónimos](docs/img/ai-score-100x-organizations.png)
 
+## Abierto a cualquiera (desde 0.9.0)
+
+No hace falta llave ni código para empezar: instalas el plugin y tienes tu propio score. Una empresa enciende su ranking pegando una llave (`/masters-llave`); 100x confirma cada empresa nueva antes de abrir su ranking. Una persona sola envía únicamente la copia anónima para 100x. Detalles: [guía de instalación](docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md).
+
 ## Qué mide
 
 - **41 métricas en 4 categorías**, cada una calificada en una escala de seniority de «sin evidencia» a «referente» y convertida en un puntaje de 0 a 100. Pesos: uso de la herramienta 30 %, estructuración y elaboración 30 %, sistematización y recursividad 20 %, valor de negocio 20 %.

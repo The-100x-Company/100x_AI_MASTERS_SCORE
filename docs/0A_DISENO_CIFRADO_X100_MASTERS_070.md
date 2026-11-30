@@ -272,3 +272,36 @@ y `enviado`/`recibido` truncados al día. En `instalaciones`: empresa, persona_k
 `verificador_<id>=<hex>` e `interna_hash=<hex>`; con eso:
 `update x100_masters.empresas set verificadores = array['<hex>'] where id = '<uuid>'` y
 `update x100_masters.empresas set interna_hash = '<hex>' where interna`. Limpieza de lo viejo: comentada al final de 0012.
+
+## 10. 0.9: alta abierta (2026-11-30)
+
+Migración `deploy/sql/0013_x100_masters_abierta.sql` (aditiva sobre 0012). Prueba: `scripts/x100_e2e_local.mts`, sección 9. Objetivo de
+Tomás: que cualquiera se sume sin código y sin pasar por 100x, para medir adopción orgánica. La seguridad de §9 no cambia: lo nuevo es
+una puerta más (persona sola) y una forma de pedir la alta de una empresa; ninguna de las dos abre datos de otra persona.
+
+**Persona sola.** `empresas.comunidad` (una sola fila, «Comunidad», sin dominios ni verificador). `x100_masters_registro_solo(p_persona,
+p_clave_publica)` entrega un token verificado de esa empresa sin prueba de llave (120 altas por hora, 5 tokens vivos por persona). El mod
+(`send` en `register.tsx`) lo usa cuando no hay llave de empresa, o cuando el servidor responde que la empresa de la persona no existe
+o está pendiente (`alta.empresa === null`); no lo usa si el servidor rechazó la llave de empresa de un miembro (`rechazo`). Su registro
+vive aparte (`altaSolo` en el store): no pisa la respuesta de la empresa. La persona solo usa una **llave personal** (`generaSolo`,
+`llaveSolo`: `k1.<…>`, guardada en `x100-score-keys.json` como `_solo`) para persona_k, el seudónimo y un sobre mínimo (`Contexto.solo`:
+`cifrado` = `{ nombre: '', puntaje }`, sin `cifrado_admin` ni aporte). Lo que 100x recibe es la copia anónima `/6` de siempre, sellada para
+100x. `equipo2` solo devuelve a una persona de la comunidad sus propias filas y nunca `admin`; el mod no pide ranking sin empresa.
+**Límite declarado:** el motor no tiene generador aleatorio seguro; la llave personal mezcla el id de instalación de `~/.claude.json`,
+48 `Math.random`, la hora y la carpeta (SHA-256 + HKDF). Solo protege un seudónimo y un sobre que nadie necesita abrir; nada sensible
+se cifra con ella. Spam: cualquiera puede registrar personas solas (tope por hora); lo que sube sale en 100x como «Comunidad», sin
+verificar. Una persona que luego recibe la llave de su empresa deja de enviar a la comunidad; sus filas viejas ahí envejecen en 60 días
+(100x la puede contar dos veces ese tiempo).
+
+**Organización por autoservicio.** `x100_masters_alta_organizacion(p_dominio, p_organizacion, p_verificador)` crea una empresa en estado
+`pendiente` (nombre del dominio, dominio, id de la organización de Claude, verificador; nunca la llave). Una empresa pendiente no entra a
+`empresa_por_dominio` y no entrega tokens: todos sus correos siguen como persona sola hasta que 100x la aprueba (`update … set estado =
+'activa'`). El mod la pide en `/masters-llave <llave>` solo si el rol de la organización de Claude es owner, primary_owner o admin y el dominio
+no es de correo gratuito (el servidor tiene la misma lista); guarda la llave para que el ranking se encienda solo al aprobarla. Responde
+`existe` si el dominio ya es de una empresa activa (la persona pide la llave a su admin) y rechaza dominios de correo gratuito, 10 solicitudes
+por hora y la organización de la comunidad. Registrar el dominio de una empresa ajena la deja pendiente: no le quita nada a esa empresa (los
+dominios activos ganan y la organización real coincide en `empresa_por_dominio`) ni da ranking a quien la pidió. **Límite declarado:** el
+servidor no puede saber si quien pide es admin de esa empresa; lo confirma 100x al aprobar.
+
+**Qué queda en claro, además de §9:** en `empresas`, las empresas pendientes (dominio, id de organización, verificador); en `sobres` de la
+Comunidad, persona_k de la persona sola (derivada de su llave personal, sin el correo).

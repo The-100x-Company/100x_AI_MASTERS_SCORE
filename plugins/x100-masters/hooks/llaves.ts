@@ -14,7 +14,7 @@
 // The keys are never written to the store, to a log, to a toast or to any package. The only file the mod writes them to is the
 // one above: through `/masters-llave`, and the one-time copy of the private key.
 import type { EngineInterface } from 'claude-code'
-import { deB64u, huellaDe, parseLlave } from './cripto'
+import { deB64u, generaSolo, huellaDe, parseLlave } from './cripto'
 import type { Llave } from './cripto'
 import { personaOf } from './hash'
 import { fmt, t } from './i18n'
@@ -32,7 +32,8 @@ export type Cuenta = { org: string; email: string }
 // refusal. Such a key from Managed settings or settings.json is skipped for AJENA_DIAS days, then tried again.
 type Entrada = { X100_SCORE_KEY?: string; X100_SCORE_KEY_PREV?: string; X100_SCORE_PRIVATE?: string; ajenas?: Record<string, number> }
 export const AJENA_DIAS = 3
-export type Almacen = { _settings?: string } & Record<string, Entrada | string | undefined>
+// 0.9.0 `_solo`: the personal key of a person with no company key (made on this computer by `llaveSolo`).
+export type Almacen = { _settings?: string; _solo?: string } & Record<string, Entrada | string | undefined>
 
 // Home folder, taken from where the mod is installed (always under <home>/.claude/).
 export const homeOf = (root: string) => root.split(/[\\/]\.claude[\\/]/)[0] ?? root
@@ -60,6 +61,8 @@ export const almacenDe = (raw: unknown): Almacen => {
   for (const [name, value] of Object.entries(asObject(raw))) {
     if (name === '_settings') {
       if (typeof value === 'string' && value !== '') out._settings = value
+    } else if (name === '_solo') {
+      if (typeof value === 'string' && parseLlave(value) !== null) out._solo = value
     } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
       const entry = value as Record<string, unknown>
       const actual = text(entry.X100_SCORE_KEY)
@@ -243,6 +246,29 @@ export async function llaves($: Reach, reciente = false): Promise<Llaves> {
   const { reclama: _reclama, copiaPrivada: _copia, ...rest } = result
 
   return rest
+}
+
+// 0.9.0: the personal key of a person with no company. Made once and kept in the key file. The engine has no secure random
+// source, so every source it has goes in: the install id Claude Code keeps in ~/.claude.json, 48 draws of Math.random, the clock
+// and the home folder. It protects only a pseudonym (see cripto.ts `generaSolo`). A function declaration on purpose.
+let soloEnMemoria: { home: string; llave: Llave } | null = null
+export async function llaveSolo($: Reach): Promise<Llave | null> {
+  const almacen = await leeAlmacen($)
+  const kept = parseLlave(almacen._solo)
+  if (kept !== null) return kept
+  // The file may refuse the write: what was made stays in memory so every send of this session uses the same key.
+  if (soloEnMemoria !== null && soloEnMemoria.home === homeOf($.plugin.root)) return soloEnMemoria.llave
+  const account = asObject(await leeClaudeJson($))
+  const parts: string[] = [homeOf($.plugin.root), String(Date.now())]
+  for (const field of ['userID', 'anonymousId', 'installId']) if (typeof account[field] === 'string') parts.push(account[field] as string)
+  for (let i = 0; i < 48; i++) parts.push(String(Math.random()))
+  const made = generaSolo(parts)
+  await escribeAlmacen($, { ...almacen, _solo: made }).catch(() => undefined)
+  // Two sessions that start together each make one: the one that stayed in the file is the key.
+  const llave = parseLlave((await leeAlmacen($))._solo) ?? parseLlave(made)
+  soloEnMemoria = llave === null ? null : { home: homeOf($.plugin.root), llave }
+
+  return llave
 }
 
 // What a person is told about where the key comes from (never its value).
