@@ -418,13 +418,20 @@ const ARCHIVO = 'x100-score-keys.json'
 const MEDIAS = `{\n  "org-acme": {\n    "X100_SCORE_KEY": "${K1.slice(0, 20)}`
 const NO_GUARDA = 'No se pudo guardar la llave en este equipo. Vuelve a intentarlo.'
 
-test('0.9.2: /masters-llave leaves a half-written key file as it is and says it could not save', async ($, on) => {
+test('0.9.2: /masters-llave sets a damaged key file aside as .corrupto and saves the pasted key', async ($, on) => {
   mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const h = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme', files: [[ARCHIVO, MEDIAS]] })
-  expect((await h.command(K2)).text).toBe(NO_GUARDA)
-  expect(h.writes).toEqual([])
-  expect(h.files.get(ARCHIVO)).toBe(MEDIAS)
-  expect(h.registers()).toBe(0)
+  expect((await h.command(K2)).text).toBe('Llave k2 guardada para Acme SA')
+  expect(h.files.get(`${ARCHIVO}.corrupto`)).toBe(MEDIAS)
+  expect(keysFile(h)['org-acme']).toEqual({ X100_SCORE_KEY: K2 })
+})
+
+test('0.9.2: a key file with a BOM (PowerShell 5.1) is read as it is, not as damaged', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme', files: [[ARCHIVO, '﻿' + JSON.stringify({ 'org-otra': { X100_SCORE_KEY: K1 } })]] })
+  expect((await h.command(K2)).text).toBe('Llave k2 guardada para Acme SA')
+  expect(h.files.get(`${ARCHIVO}.corrupto`)).toBeUndefined()
+  expect(keysFile(h)).toMatchObject({ 'org-otra': { X100_SCORE_KEY: K1 }, 'org-acme': { X100_SCORE_KEY: K2 } })
 })
 
 test('0.9.2: a key file that exists but whose read fails is not rewritten; a file that is not there is created', async ($, on) => {

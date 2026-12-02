@@ -29,7 +29,8 @@ const wait = async (until: () => boolean) => {
 }
 
 const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: { key: boolean; store?: [string, unknown][]; refuse?: string; combinado?: () => string | null; empresaNula?: boolean; solo?: 'rechaza' | 'sin-red'; envia?: (sent: Sealed[]) => { status: number; text: string } | null }) => {
-  const mem = new Map<string, unknown>([['barrido', 'v3'], ['areasFallo', Date.now()], ...(options.store ?? [])])
+  // An install whose sweep is closed on the current scale (the past days go only then).
+  const mem = new Map<string, unknown>([['barrido', `v4-${SCALE_VERSION}`], ['areasFallo', Date.now()], ...(options.store ?? [])])
   const calls: Call[] = []
   const sobres: Sealed[] = []
   let registered = ''
@@ -362,3 +363,12 @@ for (const text of ['sobre no válido', 'sobres no válidos', 'sobres demasiado 
     expect((h.mem.get('errores') as Record<string, number>).rechazados).toBe(1)
   })
 }
+
+test('0.9.2: while the sweep is still open (another session holds it), a send carries only today and keeps the resend of past days', async ($, on) => {
+  const h = harness($, on, { key: true, store: [['barrido', 'v3'], ['barridoEnCurso', Date.now()], ['scoreLog', pastLog(3)]] })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length >= 1)
+  await new Promise(resolve => setTimeout(resolve, 150))
+  expect(h.sobres.map(sobre => sobre.dia)).toEqual([dayKey(Date.now())])
+  expect(h.mem.get('reenvio') ?? []).toEqual([])
+})

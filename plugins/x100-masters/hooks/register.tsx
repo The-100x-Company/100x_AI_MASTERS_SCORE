@@ -14,7 +14,7 @@ import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pick
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
-import { cambiaAlmacen, conAjena, conLlave, cuentaActiva, homeOf, leeAlmacenSeguro, leeClaudeJson, llaves, llaveSolo, origenTexto, separatorOf, sinAjena } from './llaves'
+import { apartaCorrupto, cambiaAlmacen, conAjena, conLlave, cuentaActiva, homeOf, leeAlmacenSeguro, leeClaudeJson, llaves, llaveSolo, origenTexto, separatorOf, sinAjena } from './llaves'
 import type { Llaves } from './llaves'
 import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMA } from './sobres'
 import type { Combinado, Contexto, Sobre } from './sobres'
@@ -506,7 +506,8 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   // copy have history. 0.8.0: only days read on the current scale go; the mark carries the scale, so a new scale resends the window.
   const resent = await load<string[]>($, 'reenvio', [])
   const mark = `${slot}@${SCALE_VERSION}`
-  const first = !resent.includes(mark)
+  // 0.9.2: the window goes only once the sweep is closed; before that the score log is not rebuilt and the mark would be spent.
+  const first = (await load<string>($, 'barrido', '')) === SWEEP && !resent.includes(mark)
   const log = await load<ScoreLog>($, 'scoreLog', {})
   const past = first ? Object.entries(log).filter(([key, entry]) => key < day && key >= dayKey(now - KEEP_DAYS * DAY) && entry.escala === SCALE_VERSION).map(([key, entry]) => armaSobrePasado(context, key, at, who.nombre, entry.actual)) : []
   // 0.8 (M2): the outbox is per registration; an envelope sealed for one account is never sent with another account's token.
@@ -1188,6 +1189,8 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   if (key === null) return t().panel.llave.invalida
   if (cuenta.org === '' || cuenta.email === '') return t().panel.llave.sinEmpresa
   // 0.9.2 (CR4): before asking the server anything, the key file must be one that can be written.
+  // A file whose text is not JSON (cut off, or edited by hand) is set aside as `.corrupto` once the person pastes a key: they asked.
+  await apartaCorrupto($)
   if (!(await leeAlmacenSeguro($)).legible) return t().panel.llave.noGuarda
   const who = await identity($)
   // The registration is asked under the new key now: the server says whether this account belongs to a registered company.

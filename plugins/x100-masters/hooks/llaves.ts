@@ -253,7 +253,8 @@ export async function leeAlmacenSeguro($: Pick<EngineInterface, 'fs' | 'plugin'>
     failed = true
   }
   if (failed) return { almacen: {}, legible: !(await $.fs.exists(path).catch(() => false)) }
-  const text = typeof raw === 'string' ? raw : ''
+  // A BOM (PowerShell 5.1 `-Encoding utf8`) is not damage.
+  const text = typeof raw === 'string' ? raw.replace(/^﻿/, '') : ''
   if (text.trim() === '') return { almacen: {}, legible: true }
   try {
     const parsed = JSON.parse(text) as unknown
@@ -263,6 +264,30 @@ export async function leeAlmacenSeguro($: Pick<EngineInterface, 'fs' | 'plugin'>
   }
 
   return { almacen: {}, legible: false }
+}
+
+// 0.9.2: the way out of a damaged key file. Only when it was read and its text is not a JSON object (never on a read that failed,
+// which may be passing): the text is copied to `<file>.corrupto` and the file starts empty. true: it was set aside.
+export async function apartaCorrupto($: Pick<EngineInterface, 'fs' | 'plugin'>): Promise<boolean> {
+  const path = almacenPath($.plugin.root)
+  const raw = await $.fs.read(path).catch(() => null)
+  if (typeof raw !== 'string') return false
+  const text = raw.replace(/^﻿/, '')
+  if (text.trim() === '') return false
+  try {
+    const parsed = JSON.parse(text) as unknown
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) return false
+  } catch {
+    // Damaged: set aside below.
+  }
+  try {
+    await $.fs.write(`${path}.corrupto`, raw)
+    await escribeAlmacen($, {})
+  } catch {
+    return false
+  }
+
+  return true
 }
 
 // The only way the mod writes the key file: it reads it again just before, and does nothing when it is unreadable. `cambia`
