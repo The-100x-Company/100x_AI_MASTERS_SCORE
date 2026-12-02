@@ -22,6 +22,8 @@ Documentos que siguen vigentes (no se repiten aquí):
 | Envío de 100x | 1 persona, sobres 0.9.0 | 2026-12-02 (el servidor guarda solo el día) |
 | Ranking legado (`x100_masters.envios`, en claro) | Congelado; último envío 0.6.0 | 2026-11-30 08:36 |
 | TMGRAM | 0.9.0 en caché local; app real sin verificar | 2026-12-02 05:53 |
+| TMGRAM · cuenta ISMO de Tomás | Mostraba «This team is missing the company key». Llave de ISMO cargada desde Bitwarden en `~/.claude/x100-score-keys.json` (respaldo `.respaldo-20261202-055702`). Alta en el servidor: sin verificar | 2026-12-02 05:57 |
+| Perfil combinado de Tomás (cuentas ISMO y 100x) | Ya configurado en `x100_masters.perfiles` (un perfil, 4 correos). Falta que la cuenta ISMO se registre; el perfil queda fijo en ese registro | 2026-11-29 21:53 |
 | Copia de desarrollo 0.5.4 (probable «1 error during load») | Apartada en `~/.claude/dev-mods/z_pausados_175c2dee/x100-masters-0.5.4-dev` | 2026-12-02 05:55 |
 | Pruebas del mod | Ver §5 (re-corridas en el code review) | §5 |
 
@@ -110,6 +112,11 @@ Datos (solo lectura, 2026-12-02):
 - Base: Supabase `oqhqazffrdeegqesukia`, schema `x100_masters`. Es producción. Solo lectura sin GO de Tomás.
 - Secretos en Bitwarden (`100x Integrations`): `ISM_SCORE_KEY`, `X100_SCORE_KEY`, `X100_SCORE_PRIVATE`. Nunca en el chat ni en el repo.
 - Interfaz: nada está listo sin capturas a 375 y 1440 px.
+- Perfil combinado (varias cuentas, una persona):
+  - Fila por correo en `x100_masters.perfiles` con el mismo `perfil` (uuid). `persona` = `sha256("x100-masters:" + correo en minúsculas)`.
+  - `registro2` fija el perfil en el alta. Una cuenta ya registrada no lo toma: revocar sus tokens (`llaves.revocada = true`) fuerza un alta nueva.
+  - El combinado lo calcula cada hora un equipo con `X100_SCORE_PRIVATE` (cuenta de 100x) al abrir sesión: `aportes` → `combina`.
+  - Cada cuenta debe enviar sobres. Sin llave de su empresa, no hay combinado.
 - Aviso para el equipo de ISMO (lo envía Tomás, después de P0.1):
 
   > «Tu Claude Score se actualizó. Escribe /reload-plugins o reinicia Claude. Tu nivel vuelve a aparecer en el ranking del equipo en unos minutos.»
