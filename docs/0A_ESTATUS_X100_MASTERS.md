@@ -14,7 +14,7 @@ Documentos que siguen vigentes (no se repiten aquí):
 
 | Tarea | Estado | Último dato real (MX) |
 |---|---|---|
-| Código 0.9.1 en `main` y `release` (`8250829`), etiqueta y release `x100-masters-v0.9.1` | Publicado: pie «By The 100x Co, V{versión} >> …» (banda y portal) y CR7. 232 pruebas, validate y `build.py --check` en verde; e2e pglite no corrido (sin pglite instalado; el cambio no toca el contrato). Portal capturado a 375 (es) y 1440 (en) en `C:@x\zScratch0-091-pie\`; banda en el app real: sin verificar | 2026-12-02 06:12 |
+| Código 0.9.1 en `main` y `release` (`8250829`), etiqueta y release `x100-masters-v0.9.1` | Publicado: pie «By The 100x Co, V{versión} >> …» (banda y portal) y CR7. 232 pruebas, validate y `build.py --check` en verde; e2e pglite no corrido (sin pglite instalado; el cambio no toca el contrato). Portal capturado a 375 (es) y 1440 (en) en `C:\100x\zScratch\x100-091-pie\`; banda en el app real: sin verificar | 2026-12-02 06:12 |
 | Comunidad (persona sola, desde 0013) | 1 alta `personal`, 1 persona, 18 sobres (incluye días pasados con nombre sellado con su llave personal: CR7, ya cerrado en 0.9.1). Probable miembro de ISMO sin llave: contará doble 60 días cuando llegue P0.1 | 2026-12-02 06:11, consulta de solo lectura |
 | Etiquetas `x100-masters-v0.8.1` y `v0.9.0` | Publicadas | 2026-12-02 05:55 |
 | Remoto del clon local | Apunta a `100x_AI_MASTERS_SCORE` | 2026-12-02 05:57 |
