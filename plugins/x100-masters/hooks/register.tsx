@@ -48,6 +48,8 @@ import { VERSION } from './version'
 // The band speaks in first person (panel.banda.titulo); the portal keeps «Tu AI Score».
 // 0.8.0: the sweep reruns once per scale, so every day is read again on it (score.ts SCALE_VERSION).
 const SWEEP = `v4-${SCALE_VERSION}`
+// 0.9.2 (CR2): starts that try the days whose reading failed before the sweep is closed anyway.
+const SWEEP_TRIES = 3
 const WINDOW = 10
 const DAY = 86_400_000
 // The doors into Supabase (100x-staging): checked RPCs. The publishable key is public by design; the functions,
@@ -796,17 +798,35 @@ const sweep = async ($: EngineInterface) => {
     for (const [key, day] of Object.entries(swept)) usage[key] = { ...day, mobile: Math.max(day.mobile ?? 0, live[key]?.mobile ?? 0) }
     await $.store.set('usage', prune(usage, now))
     const done = await load<string[]>($, 'barridoLeidos', [])
-    for (const key of Object.keys(swept).sort().slice(-KEEP_DAYS)) {
+    const days = Object.keys(swept).sort().slice(-KEEP_DAYS)
+    for (const key of days) {
       // A day already read by this sweep version is not read again (a sweep cut short resumes).
       if (done.includes(key)) continue
       const sample = pickPrompts(state.samples[key] ?? [])
-      const parsed = await readPrompts($, sample)
-      if (parsed !== undefined) {
-        await keepLevels($, key, (parsed.niveles ?? {}) as Record<string, unknown>, 'haiku', new Date(now).toISOString())
-        await keepTalent($, parsed.talento, sample)
+      // A day with no words of the person's own has nothing to read.
+      if (sample.length === 0) {
+        done.push(key)
+        continue
       }
+      const parsed = await readPrompts($, sample)
+      // 0.9.2 (CR2): a reading that failed (Haiku down, a limit) leaves the day pending: it is read again at the next start.
+      if (parsed === undefined) continue
+      await keepLevels($, key, (parsed.niveles ?? {}) as Record<string, unknown>, 'haiku', new Date(now).toISOString())
+      await keepTalent($, parsed.talento, sample)
       done.push(key)
       await $.store.set('barridoLeidos', done)
+    }
+    await $.store.set('barridoLeidos', done)
+    // The sweep is closed (`barrido`) only with no day pending, or after SWEEP_TRIES starts. Until then nothing else is rebuilt or
+    // sent (the resend of the past days is once per scale and must not carry days without their text levels). An install whose
+    // `barrido` is already this version never gets here: no re-sweep, no model call.
+    if (days.some(key => !done.includes(key))) {
+      const tried = await load<{ v?: string; n?: number } | null>($, 'barridoIntentos', null)
+      const attempt = (tried?.v === SWEEP ? (tried.n ?? 0) : 0) + 1
+      if (attempt < SWEEP_TRIES) {
+        await $.store.set('barridoIntentos', { v: SWEEP, n: attempt })
+        return
+      }
     }
     // 0.8.0: the past days of the score log, rebuilt on the current scale; entries of the live log of this scale stay.
     const rebuilt = rebuildScoreLog(usage, await load<DayText>($, 'dayText', {}), now)
@@ -814,6 +834,7 @@ const sweep = async ($: EngineInterface) => {
     await $.store.set('scoreLog', { ...rebuilt, ...current })
     await $.store.set('barrido', SWEEP)
     await $.store.set('barridoLeidos', [])
+    await $.store.set('barridoIntentos', null)
     await send($, 'barrido')
   } finally {
     isSweeping = false
