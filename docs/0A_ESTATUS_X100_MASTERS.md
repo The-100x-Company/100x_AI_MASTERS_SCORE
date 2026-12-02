@@ -17,12 +17,12 @@ Documentos que siguen vigentes (no se repiten aquí):
 | Código 0.9.0 en `main` y `release` (`b7f5cc6`) | Publicado | 2026-11-30 14:10 |
 | Etiquetas `x100-masters-v0.8.1` y `v0.9.0` | Publicadas | 2026-12-02 05:55 |
 | Remoto del clon local | Apunta a `100x_AI_MASTERS_SCORE` | 2026-12-02 05:57 |
-| Migración 0013 (alta abierta) | **No aplicada** en producción | 2026-12-02 05:52, consulta de solo lectura |
+| Migración 0013 (alta abierta) | **Aplicada** con GO de Tomás (`apply_migration` `x100_masters_0013_abierta`, sin `begin`/`commit` ni comentarios internos). Verificado: 2 funciones, «Comunidad · activa», `anon` con `execute` | 2026-12-02 06:03 |
 | Envío de ISMO al ranking | **Roto**: 0 sobres de ISMO después de esta hora | 2026-11-30 10:26 |
 | Envío de 100x | 1 persona, sobres 0.9.0 | 2026-12-02 (el servidor guarda solo el día) |
 | Ranking legado (`x100_masters.envios`, en claro) | Congelado; último envío 0.6.0 | 2026-11-30 08:36 |
 | TMGRAM | 0.9.0 en caché local; app real sin verificar | 2026-12-02 05:53 |
-| TMGRAM · cuenta ISMO de Tomás | Mostraba «This team is missing the company key». Llave de ISMO cargada desde Bitwarden en `~/.claude/x100-score-keys.json` (respaldo `.respaldo-20261202-055702`). Alta en el servidor: sin verificar | 2026-12-02 05:57 |
+| TMGRAM · cuenta ISMO de Tomás | Llave de ISMO en `~/.claude/x100-score-keys.json`. **Alta verificada** en `llaves` (ISMO, `team`, admin, con perfil, 05:57:27). Sobres de ISMO de esa alta: 0 todavía (`usos` = 0) | 2026-12-02 05:58, consulta de solo lectura |
 | Perfil combinado de Tomás (cuentas ISMO y 100x) | Ya configurado en `x100_masters.perfiles` (un perfil, 4 correos). Falta que la cuenta ISMO se registre; el perfil queda fijo en ese registro | 2026-11-29 21:53 |
 | Copia de desarrollo 0.5.4 (probable «1 error during load») | Apartada en `~/.claude/dev-mods/z_pausados_175c2dee/x100-masters-0.5.4-dev` | 2026-12-02 05:55 |
 | Pruebas del mod | Ver §5 (re-corridas en el code review) | §5 |
