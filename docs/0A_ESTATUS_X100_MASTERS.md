@@ -108,7 +108,7 @@ Datos (solo lectura, 2026-12-02):
 ## 7. Cómo retomar
 
 - Repo: `C:\100x\01_APPS\ISM_APP_CLAUDEMODS` (remoto `The-100x-Company/100x_AI_MASTERS_SCORE`, público). Rama `main`.
-- Publicar: `version` en `plugins/x100-masters/.claude-plugin/plugin.json` + `VERSION` en `hooks/register.tsx`, commit en `main`, `scripts\0A_PUBLICAR.ps1 -Mod x100-masters`.
+- Publicar: `version` en `plugins/x100-masters/.claude-plugin/plugin.json` + `VERSION` en `hooks/version.ts` (desde `c460253`; el pie de banda y portal la muestra), commit en `main`, `scripts\0A_PUBLICAR.ps1 -Mod x100-masters`.
 - Base: Supabase `oqhqazffrdeegqesukia`, schema `x100_masters`. Es producción. Solo lectura sin GO de Tomás.
 - Secretos en Bitwarden (`100x Integrations`): `ISM_SCORE_KEY`, `X100_SCORE_KEY`, `X100_SCORE_PRIVATE`. Nunca en el chat ni en el repo.
 - Interfaz: nada está listo sin capturas a 375 y 1440 px.
