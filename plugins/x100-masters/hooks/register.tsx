@@ -688,7 +688,9 @@ const combinaPerfiles = async ($: EngineInterface): Promise<void> => {
 
 // Haiku reads 10 prompts against the fixed rubric and labels each one for the talent X-ray.
 const readPrompts = async ($: EngineInterface, prompts: readonly Sample[]) => {
-  const result = await ask($, { model: 'haiku', system: HAIKU_SYSTEM, prompt: `${prompts.map((sample, i) => `### Prompt ${i + 1}\n${sample.text}`).join('\n\n')}\n\n${instruccionConsejos()}`, maxTokens: 1_600, timeoutMs: 60_000 }).catch(() => undefined)
+  // 0.9.2 (CR8): the rubric is the stable prefix: a system block marked for the prompt cache (the engine's `system` takes blocks as
+  // `prompt` does). Haiku's minimum cacheable prefix is not known here [?]: `consumo.cache_leida` shows whether it holds.
+  const result = await ask($, { model: 'haiku', system: [{ text: HAIKU_SYSTEM, cache: true }], prompt: `${prompts.map((sample, i) => `### Prompt ${i + 1}\n${sample.text}`).join('\n\n')}\n\n${instruccionConsejos()}`, maxTokens: 1_600, timeoutMs: 60_000 }).catch(() => undefined)
 
   return result?.isAnswered === true ? parseJson(result.text) : undefined
 }

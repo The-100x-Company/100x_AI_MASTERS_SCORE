@@ -1,5 +1,6 @@
 import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
+import { HAIKU_SYSTEM } from './rubric'
 import { SCALE_VERSION } from './score'
 
 // 0.9.2 (CR2): the first sweep reads each day of the last 60 with Haiku. A day whose reading failed is not marked done, and the
@@ -22,6 +23,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
   const text = transcript(options.days ?? [3, 2, 1])
   let haiku = 0
   let closed = 0
+  const systems: (readonly { text: string; cache?: boolean }[] | undefined)[] = []
   on('store.get', (_$, e) => ({ value: mem.get(e.key) }))
   on('store.set', (_$, e) => {
     mem.set(e.key, e.value)
@@ -45,6 +47,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
   on('model.complete', (_$, e) => {
     if (!String(e.prompt).includes('### Prompt 1')) return { value: { isAnswered: false, reason: 'no' } } as never
     haiku += 1
+    systems.push(e.systemBlocks)
     const ok = options.haiku(haiku)
     const usage = { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }
 
@@ -52,7 +55,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
   })
   const start = () => $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true } as never)
 
-  return { mem, start, haiku: () => haiku, closed: () => closed }
+  return { mem, start, systems, haiku: () => haiku, closed: () => closed }
 }
 
 test('a sweep whose readings all fail is not closed: it tries again at the next start and closes after three attempts', async ($, on) => {
@@ -108,4 +111,18 @@ test('control: with an older sweep version the same transcripts are read with Ha
   await wait(() => older.closed() >= 1)
   expect(older.haiku()).toBe(3)
   expect(older.mem.get('barrido')).toBe(SWEEP)
+})
+
+// 0.9.2 (CR8): the rubric of Haiku (the stable prefix of every call) goes as a system block marked for the prompt cache.
+test('the Haiku rubric is a system block marked for the prompt cache', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { barrido: 'v3', haiku: () => true })
+  await h.start()
+  await wait(() => h.closed() >= 1)
+  expect(h.systems.length).toBe(3)
+  for (const blocks of h.systems) {
+    expect(blocks?.length).toBe(1)
+    expect(blocks?.[0]?.cache).toBe(true)
+    expect(blocks?.[0]?.text).toBe(HAIKU_SYSTEM)
+  }
 })
