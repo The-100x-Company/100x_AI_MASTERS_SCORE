@@ -9,6 +9,7 @@ import { aadCopia, aadDe, armaSobre, clavePublica } from './sobres'
 import type { Entrada } from './sobres'
 import { abre } from './cripto'
 import { portalFiles } from './visuals'
+import { VERSION } from './version'
 import { syntheticProfile, syntheticTalent } from './portal.fixture'
 import type { RespuestaAportes } from './combinado'
 import type { Team } from '../types'
@@ -147,6 +148,7 @@ test('the «100x» tab exists only on a computer that holds 100x\'s private key'
   const plain = await $.ui.mount(PANE as never)
   // The panel draws (the person's own content is there) and the tab is not.
   expect(await plain.find({ type: 'Text', text: /prompts analizados/ })).toBeDefined()
+  expect(await plain.find({ type: 'Text', text: new RegExp(`^By The 100x Co, V${VERSION.split('.').join('[.]')} >> .+ prompts analizados`) })).toBeDefined()
   expect(await plain.find({ key: 'tab-100x' })).toBeUndefined()
   await plain.unmount()
   expect(without.calls.some(call => /x100_masters_global|x100_masters_aportes/.test(call.url))).toBe(false)

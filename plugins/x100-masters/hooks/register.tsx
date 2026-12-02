@@ -44,7 +44,7 @@ applyAreaBaseline(AREA_BASELINE_E)
 // and tool, Haiku reads each 10-prompt window and Sonnet does the full evaluation once a day.
 
 const PANE = 'x100-masters'
-const VERSION = '0.9.0'
+import { VERSION } from './version'
 // The band speaks in first person (panel.banda.titulo); the portal keeps «Tu AI Score».
 // 0.8.0: the sweep reruns once per scale, so every day is read again on it (score.ts SCALE_VERSION).
 const SWEEP = `v4-${SCALE_VERSION}`
@@ -932,7 +932,7 @@ const panelMiNivel = async ($: EngineInterface, e: Parameters<EngineInterface['u
           ))}
         </Box>
       ))}
-      <Text key="count" color="#84888E">{fmt(t().panel.mi.conteo, { n: numero(shown.prompts), dias: shown.days })}</Text>
+      <Text key="count" color="#84888E">{fmt(t().panel.mi.conteo, { version: VERSION, n: numero(shown.prompts), dias: shown.days })}</Text>
     </Box>
   )
 }

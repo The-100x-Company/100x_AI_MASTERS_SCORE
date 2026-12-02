@@ -10,7 +10,7 @@ export const panel: Textos['panel'] = {
     cabezaReal: 'Your AI Score by The 100x Co · real {real} · today {hoy}',
     abrirPortal: 'Open the portal',
     sinDatos: 'no data',
-    conteo: '{n} prompts analyzed · last {dias} days of use',
+    conteo: 'By The 100x Co, V{version} >> {n} prompts analyzed · last {dias} days of use',
   },
   banda: {
     titulo: 'My AI Score',

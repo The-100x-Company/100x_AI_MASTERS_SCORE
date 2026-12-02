@@ -20,6 +20,7 @@ import type { Global } from './global'
 import { areasAssets, areasPortalFilter, areasSection, areasTeamSection, clip, tipList } from './areas-view'
 import type { AreasPayload } from './areas'
 import { AREAS_RUBRIC_VERSION } from './areas-rubric'
+import { VERSION } from './version'
 
 const PAPER = '#0D0E11'
 const CARD = '#15171A'
@@ -1784,7 +1785,7 @@ ${sections}
 ${talent === null ? '' : `<section class="talent" id="talento">${talentBox(talent)}</section>`}
 <section class="buddies" id="buddies" hidden><div class="bd"><h3>${esc(PG.mateTitle)}</h3><div id="bd-mate"></div></div><div class="bd"><h3>${esc(PG.masterTitle)}</h3><div id="bd-master"></div></div></section>
 ${areasSection(areas?.view ?? null, areas?.evidence ?? {}) /* areas: end of «Mi nivel» */}
-<footer>${esc(fmt(PG.footer, { n: numero(profile.prompts), days: profile.days }))}</footer>
+<footer>${esc(fmt(PG.footer, { version: VERSION, n: numero(profile.prompts), days: profile.days }))}</footer>
 </div>
 ${company || x100 ? `<section id="pane-rank" class="rank" hidden>
 <div id="rank-main">

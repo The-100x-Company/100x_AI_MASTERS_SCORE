@@ -92,7 +92,7 @@ export const portal: Textos['portal'] = {
     bellCats: 'By category',
     mateTitle: 'Who would be your ideal partner?',
     masterTitle: 'Who would be your ideal mentor?',
-    footer: '{n} prompts analyzed · last {days} days of use',
+    footer: 'By The 100x Co, V{version} >> {n} prompts analyzed · last {days} days of use',
     adnTitle: 'Your talent DNA',
     adnInfo: 'Crosses your two highest axes\nOnly prompts with your own judgment count\nFormatting tasks barely weigh\nHover each axis to see its detail',
     forming: 'Taking shape',

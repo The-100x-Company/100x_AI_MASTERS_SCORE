@@ -7,6 +7,7 @@ import { ARCHETYPES } from './talent'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 import { conIdioma, registrados } from './i18n'
 import { idiomaDeTexto, idiomasConDeteccion, idiomasDeTextos } from './i18n/texto'
+import { VERSION } from './version'
 
 // The host refuses writes over 4 194 304 bytes; the portal keeps every file well under it.
 const LIMIT = 3.5 * 1024 * 1024
@@ -323,4 +324,11 @@ test('a page in English over Spanish advice says it was written in Spanish; over
   expect(build('es', false).filter(file => file.name.endsWith('.js')).map(file => file.content).join('').includes('"lg":')).toBe(false)
   // The Spanish sibling over the same Spanish text: nothing to say there either.
   expect(/<p class="gen">(Written|Escrito)/.test(over[2]?.content ?? '')).toBe(false)
+})
+
+test('the footer says who makes it and which version, in every language', () => {
+  const files = portalFiles(syntheticProfile(null), null, syntheticTalent())
+  for (const file of files.filter(each => each.name.endsWith('.html'))) {
+    expect(file.content).toContain(`<footer>By The 100x Co, V${VERSION} &gt;&gt; `)
+  }
 })

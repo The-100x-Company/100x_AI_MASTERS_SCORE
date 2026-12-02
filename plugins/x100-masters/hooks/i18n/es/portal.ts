@@ -100,7 +100,7 @@ export const portal = {
     bellCats: 'Por categoría',
     mateTitle: '¿Quién sería tu compañero ideal?',
     masterTitle: '¿Quién sería tu maestro ideal?',
-    footer: '{n} prompts analizados · últimos {days} días de uso',
+    footer: 'By The 100x Co, V{version} >> {n} prompts analizados · últimos {days} días de uso',
     // Radiografía de talento (la caja de «Mi nivel»).
     adnTitle: 'Tu ADN de talento',
     adnInfo: 'Cruza tus dos ejes más altos\nSolo cuentan los prompts con criterio propio\nLas tareas de formato casi no pesan\nPasa el cursor por cada eje para ver su detalle',
