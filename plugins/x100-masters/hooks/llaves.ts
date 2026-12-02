@@ -31,7 +31,9 @@ export type Cuenta = { org: string; email: string }
 // 0.8.1 `ajenas`: fingerprints (huellaDe, never a key) of keys the server refused for this organization, with the time of the
 // refusal. Such a key from Managed settings or settings.json is skipped for AJENA_DIAS days, then tried again.
 type Entrada = { X100_SCORE_KEY?: string; X100_SCORE_KEY_PREV?: string; X100_SCORE_PRIVATE?: string; ajenas?: Record<string, number> }
-export const AJENA_DIAS = 3
+// 0.9.2 (CR3): once a day (was 3): a verifier loaded late or a rotation ahead of the server must not leave a company without its
+// ranking for days. A key the server takes again is forgotten at once (`sinAjena`).
+export const AJENA_DIAS = 1
 // 0.9.0 `_solo`: the personal key of a person with no company key (made on this computer by `llaveSolo`).
 export type Almacen = { _settings?: string; _solo?: string } & Record<string, Entrada | string | undefined>
 
@@ -101,6 +103,21 @@ export const conAjena = (almacen: Almacen, org: string, llave: Llave, ahora: num
   const kept = Object.entries(entry.ajenas ?? {}).filter(([, at]) => ahora - at < AJENA_DIAS * 86_400_000)
 
   return { almacen: { ...almacen, [org]: { ...entry, ajenas: { ...Object.fromEntries(kept), [huellaDe(llave)]: ahora } } } }
+}
+
+// Pure: the server took `llave` for the organization, so its refusal is forgotten. Null when there was nothing to forget (nothing
+// to write). An entry that held only refusals goes away; one with a key keeps it and loses the `ajenas` field when it empties.
+export const sinAjena = (almacen: Almacen, org: string, llave: Llave): Almacen | null => {
+  const before = almacen[org]
+  const huella = huellaDe(llave)
+  if (typeof before !== 'object' || before.ajenas?.[huella] === undefined) return null
+  const { [huella]: _out, ...rest } = before.ajenas
+  const { ajenas: _ajenas, ...entry } = before
+  const next: Entrada = Object.keys(rest).length === 0 ? entry : { ...entry, ajenas: rest }
+  const { [org]: _old, ...others } = almacen
+  if (Object.keys(next).length === 0) return others
+
+  return { ...others, [org]: next }
 }
 
 // Pure: what a new key does to the file. The key that was there under another id moves to PREV; the same id only rewrites.

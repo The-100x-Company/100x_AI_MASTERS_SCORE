@@ -2,7 +2,7 @@ import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { b64u, huellaDe, parseLlave, personaK, verificadorHex } from './cripto'
 import { personaOf } from './hash'
-import { almacenDe, conAjena, conLlave, llavesDe } from './llaves'
+import { almacenDe, conAjena, conLlave, llavesDe, sinAjena } from './llaves'
 import { cleanPromptText } from './prompt-text'
 
 // Keys per organization (0.7.1) and the `/masters-llave` command. Every key is made for the test.
@@ -463,6 +463,55 @@ test('0.9.2: claiming settings.json never rewrites an unreadable key file', asyn
   await claims.command('')
   expect(claims.writes).toEqual([])
   expect(claims.files.get(ARCHIVO)).toBe(MEDIAS)
+})
+
+// ---- 0.9.2 (CR3): a refused managed key is asked again once a day, and forgotten when the server takes it
+
+test('0.9.2: a key the server refused is skipped for one day, not three; the fingerprint goes when the server takes the key', () => {
+  const almacen = almacenDe(JSON.stringify({ 'org-ismo': { X100_SCORE_KEY: KISMO } }))
+  const { almacen: marked } = conAjena(almacen, 'org-ismo', parseLlave(K100X)!, HOY)
+  expect(llavesDe(env({ X100_SCORE_KEY: K100X }), '', marked, ISMO, HOY + DAY / 2).origen).toBe('equipo')
+  expect(llavesDe(env({ X100_SCORE_KEY: K100X }), '', marked, ISMO, HOY + DAY + 1000).origen).toBe('managed')
+  // The server took it: only its fingerprint goes; the key of the file stays; nothing to do when it was not marked.
+  const cleared = sinAjena(marked, 'org-ismo', parseLlave(K100X)!)
+  expect(cleared?.['org-ismo']).toEqual({ X100_SCORE_KEY: KISMO })
+  expect(sinAjena(almacen, 'org-ismo', parseLlave(K100X)!)).toBeNull()
+  const other = conAjena(marked, 'org-ismo', parseLlave(K3)!, HOY).almacen
+  const one = sinAjena(other, 'org-ismo', parseLlave(K100X)!)?.['org-ismo']
+  expect(typeof one === 'object' ? Object.keys(one.ajenas ?? {}) : []).toEqual([huellaDe(parseLlave(K3)!)])
+  // An entry that held nothing else is dropped, never left as «ajenas: {}».
+  const solo = sinAjena(conAjena({}, 'org-x', parseLlave(K1)!, HOY).almacen, 'org-x', parseLlave(K1)!)
+  expect(solo).toEqual({})
+})
+
+test('0.9.2: a managed key refused two days ago is tried again, the server takes it, and it is no longer remembered as foreign', async ($, on) => {
+  const h = harness($, on, {
+    email: 'luz.paz@ismo-prueba.test',
+    org: 'org-ismo',
+    remote: env({ X100_SCORE_KEY: K100X }),
+    files: [[ARCHIVO, JSON.stringify({ 'org-ismo': { X100_SCORE_KEY: KISMO, ajenas: { [huellaDe(parseLlave(K100X)!)]: Date.now() - 2 * DAY } } })]],
+    acepta: [K100X, KISMO],
+  })
+  await h.openPanel()
+  await wait(() => (h.mem.get('alta') as { llave?: string } | undefined)?.llave !== undefined)
+  expect(h.mem.get('alta')).toMatchObject({ personaK: personaK(parseLlave(K100X)!, personaOf('luz.paz@ismo-prueba.test')) })
+  await wait(() => !(h.files.get(ARCHIVO) ?? '').includes('ajenas'))
+  expect(keysFile(h)['org-ismo']).toEqual({ X100_SCORE_KEY: KISMO })
+})
+
+test('0.9.2: a member whose key of the file the server refuses is not moved to the community, even with a managed key marked as foreign', async ($, on) => {
+  const h = harness($, on, {
+    email: 'luz.paz@ismo-prueba.test',
+    org: 'org-ismo',
+    remote: env({ X100_SCORE_KEY: K100X }),
+    files: [[ARCHIVO, JSON.stringify({ 'org-ismo': { X100_SCORE_KEY: KISMO, ajenas: { [huellaDe(parseLlave(K100X)!)]: Date.now() - 1000 } } })]],
+    acepta: [],
+  })
+  for (let i = 0; i < 10; i++) await $.prompt.submit({ text: `revisa el error ${i} del formulario de registro y dime cómo quedó`, wait: false, origin: { kind: 'composer' } } as never)
+  await new Promise(resolve => setTimeout(resolve, 250))
+  expect(h.registers()).toBeGreaterThan(0)
+  expect(h.calls.some(call => /registro_solo|x100_masters_envia/.test(call.url))).toBe(false)
+  expect(h.mem.get('altaSolo')).toBeUndefined()
 })
 
 // ---- 0.9.2 (CR17): a host that refuses the write is answered with one line, and nothing else runs

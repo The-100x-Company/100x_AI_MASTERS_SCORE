@@ -14,7 +14,7 @@ import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pick
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
-import { cambiaAlmacen, conAjena, conLlave, cuentaActiva, homeOf, leeAlmacenSeguro, leeClaudeJson, llaves, llaveSolo, origenTexto, separatorOf } from './llaves'
+import { cambiaAlmacen, conAjena, conLlave, cuentaActiva, homeOf, leeAlmacenSeguro, leeClaudeJson, llaves, llaveSolo, origenTexto, separatorOf, sinAjena } from './llaves'
 import type { Llaves } from './llaves'
 import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMA } from './sobres'
 import type { Combinado, Contexto, Sobre } from './sobres'
@@ -288,6 +288,14 @@ const anotaAjena = async ($: EngineInterface, key: Llave): Promise<void> => {
   await cambiaAlmacen($, base => conAjena(base, cuenta.org, key, Date.now()).almacen).catch(() => undefined)
 }
 
+// 0.9.2 (CR3): the server took this key (it answered with a token): if it was remembered as foreign, it is no longer. Writes
+// only when the fingerprint is in the file.
+const quitaAjena = async ($: EngineInterface, key: Llave): Promise<void> => {
+  const cuenta = await cuentaActiva($)
+  if (cuenta.org === '') return
+  await cambiaAlmacen($, base => sinAjena(base, cuenta.org, key)).catch(() => undefined)
+}
+
 type RespuestaAlta = { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean }
 
 const registerInstall = async ($: EngineInterface, who: Who, key: Llave, pk: string): Promise<Alta | null> => {
@@ -316,7 +324,10 @@ const registerInstall = async ($: EngineInterface, who: Who, key: Llave, pk: str
     return null
   }
   const next: Alta = { empresa: answer.empresa ?? null, persona: who.persona, personaK: pk, kid: key.id, at: Date.now() }
-  if (typeof answer.llave === 'string') next.llave = answer.llave
+  if (typeof answer.llave === 'string') {
+    next.llave = answer.llave
+    await quitaAjena($, key)
+  }
   if (typeof answer.empresa_id === 'string') next.empresa_id = answer.empresa_id
   if (typeof answer.ranking === 'string') next.ranking = answer.ranking
   next.perfil = answer.perfil === true
