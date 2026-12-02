@@ -346,6 +346,40 @@ test('every 50 prompts the queue is classified, only after the deep calculation'
   expect(levelOf(sent.a.ingenieria?.[1] ?? 0)).toBe(1)
 })
 
+// 0.9.2 (CR9): the Haiku call of the areas counts in the same «consumo» as every other call of the mod, cache reads and writes
+// included. Characterization: it already did through `addSpend`; now it goes through the same `ask`.
+test('0.9.2: the areas classification counts calls, tokens and cache in consumo', async ($, on) => {
+  const mem = new Map<string, unknown>([['areas', { ...emptyAreas(), deep: true }], ['barrido', 'v3'], ['areasFallo', Date.now()], ['consumo', { [dayKey(Date.now())]: { entrada: 5, salida: 5, cache_leida: 1, cache_escrita: 1, llamadas: 1 } }]])
+  on('store.get', (_$, e) => ({ value: mem.get(e.key) }))
+  on('store.set', (_$, e) => {
+    mem.set(e.key, e.value)
+    return { value: undefined }
+  })
+  on('fs.read', () => ({ deny: 'no file' }))
+  on('http.fetch', () => ({ deny: 'offline' }))
+  on('prompt.submit', (_$, e) => ({ text: e.text }) as never)
+  on('model.complete', (_$, e) => {
+    // The windows of 10 prompts also go to Haiku (and count): only the areas calls carry tokens here.
+    if (!e.prompt.includes('## Frases a clasificar')) return { value: { isAnswered: true, text: '{}', usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } } as never
+    const usage = { input_tokens: 10, output_tokens: 20, cache_read_input_tokens: 700, cache_creation_input_tokens: 300 }
+    const count = (e.prompt.match(/^\d+\. /gm) ?? []).length
+    const r = Array.from({ length: count }, (_, i) => ({ i: i + 1, x: [['software', 1, 2, 'código']] }))
+    return { value: { isAnswered: true, text: JSON.stringify({ r }), usage } } as never
+  })
+  const settle = async (until: () => boolean) => {
+    for (let i = 0; i < 20_000 && !until(); i++) await Promise.resolve()
+  }
+  for (let i = 0; i < AREAS_EVERY; i++) await $.prompt.submit({ text: `corrige el error ${'abcdefghij'[i % 10]} del formulario de registro número ${i}`, wait: false, origin: { kind: 'composer' } } as never)
+  await settle(() => ((mem.get('consumo') as Record<string, { cache_leida: number }>)[dayKey(Date.now())]?.cache_leida ?? 0) >= 1 + 2 * 700)
+  await new Promise(resolve => setTimeout(resolve, 50))
+  const bucket = (mem.get('consumo') as Record<string, Record<string, number>>)[dayKey(Date.now())] ?? {}
+  expect(bucket.llamadas).toBeGreaterThanOrEqual(3) // the one that was there, the two batches of 25 and the five windows
+  expect(bucket.cache_leida).toBe(1 + 2 * 700)
+  expect(bucket.cache_escrita).toBe(1 + 2 * 300)
+  expect(bucket.entrada).toBe(5 + 2 * 10)
+  expect(bucket.salida).toBe(5 + 2 * 20)
+})
+
 test('0.6.3: the bar is one solid fill up to Ocupación plus the Expertise marker, with no translucent second bar', () => {
   const css = areasAssets().css
   expect(css).not.toMatch(/\.ar-bar i\.p\b/)

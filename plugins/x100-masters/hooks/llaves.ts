@@ -31,7 +31,9 @@ export type Cuenta = { org: string; email: string }
 // 0.8.1 `ajenas`: fingerprints (huellaDe, never a key) of keys the server refused for this organization, with the time of the
 // refusal. Such a key from Managed settings or settings.json is skipped for AJENA_DIAS days, then tried again.
 type Entrada = { X100_SCORE_KEY?: string; X100_SCORE_KEY_PREV?: string; X100_SCORE_PRIVATE?: string; ajenas?: Record<string, number> }
-export const AJENA_DIAS = 3
+// 0.9.2 (CR3): once a day (was 3): a verifier loaded late or a rotation ahead of the server must not leave a company without its
+// ranking for days. A key the server takes again is forgotten at once (`sinAjena`).
+export const AJENA_DIAS = 1
 // 0.9.0 `_solo`: the personal key of a person with no company key (made on this computer by `llaveSolo`).
 export type Almacen = { _settings?: string; _solo?: string } & Record<string, Entrada | string | undefined>
 
@@ -101,6 +103,21 @@ export const conAjena = (almacen: Almacen, org: string, llave: Llave, ahora: num
   const kept = Object.entries(entry.ajenas ?? {}).filter(([, at]) => ahora - at < AJENA_DIAS * 86_400_000)
 
   return { almacen: { ...almacen, [org]: { ...entry, ajenas: { ...Object.fromEntries(kept), [huellaDe(llave)]: ahora } } } }
+}
+
+// Pure: the server took `llave` for the organization, so its refusal is forgotten. Null when there was nothing to forget (nothing
+// to write). An entry that held only refusals goes away; one with a key keeps it and loses the `ajenas` field when it empties.
+export const sinAjena = (almacen: Almacen, org: string, llave: Llave): Almacen | null => {
+  const before = almacen[org]
+  const huella = huellaDe(llave)
+  if (typeof before !== 'object' || before.ajenas?.[huella] === undefined) return null
+  const { [huella]: _out, ...rest } = before.ajenas
+  const { ajenas: _ajenas, ...entry } = before
+  const next: Entrada = Object.keys(rest).length === 0 ? entry : { ...entry, ajenas: rest }
+  const { [org]: _old, ...others } = almacen
+  if (Object.keys(next).length === 0) return others
+
+  return { ...others, [org]: next }
 }
 
 // Pure: what a new key does to the file. The key that was there under another id moves to PREV; the same id only rewrites.
@@ -222,6 +239,48 @@ export async function escribeAlmacen($: Pick<EngineInterface, 'fs' | 'plugin'>, 
   await $.fs.write(almacenPath($.plugin.root), `${JSON.stringify(almacen, null, 2)}\n`)
 }
 
+// 0.9.2 (CR4): the file as it is, and whether it may be rewritten. `fs.read` rejects both for a file that is not there and for one
+// that cannot be read, so `fs.exists` tells them apart: a missing file is empty and may be created; a file that exists but cannot
+// be read, or whose text is not a JSON object (half written by another session), is NOT empty and is never rewritten: that would
+// drop the company key and, in 100x, the private one.
+export async function leeAlmacenSeguro($: Pick<EngineInterface, 'fs' | 'plugin'>): Promise<{ almacen: Almacen; legible: boolean }> {
+  const path = almacenPath($.plugin.root)
+  let raw: unknown = ''
+  let failed = false
+  try {
+    raw = await $.fs.read(path)
+  } catch {
+    failed = true
+  }
+  if (failed) return { almacen: {}, legible: !(await $.fs.exists(path).catch(() => false)) }
+  const text = typeof raw === 'string' ? raw : ''
+  if (text.trim() === '') return { almacen: {}, legible: true }
+  try {
+    const parsed = JSON.parse(text) as unknown
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) return { almacen: almacenDe(parsed), legible: true }
+  } catch {
+    // Not JSON: unreadable.
+  }
+
+  return { almacen: {}, legible: false }
+}
+
+// The only way the mod writes the key file: it reads it again just before, and does nothing when it is unreadable. `cambia`
+// gets the current content and answers the new one, or null for «nothing to write». false: it could not be written.
+export async function cambiaAlmacen($: Pick<EngineInterface, 'fs' | 'plugin'>, cambia: (almacen: Almacen) => Almacen | null): Promise<boolean> {
+  const { almacen, legible } = await leeAlmacenSeguro($)
+  if (!legible) return false
+  const next = cambia(almacen)
+  if (next === null) return true
+  try {
+    await escribeAlmacen($, next)
+  } catch {
+    return false
+  }
+
+  return true
+}
+
 // Reads the files for the active account. A missing or unreadable file is just empty. A function declaration on purpose: the
 // engine follows `$` into an imported function only if it is one.
 export async function llaves($: Reach, reciente = false): Promise<Llaves> {
@@ -235,14 +294,20 @@ export async function llaves($: Reach, reciente = false): Promise<Llaves> {
   const alta = (await $.store.get('alta').catch(() => undefined)) as { interna?: boolean; persona?: string } | undefined
   const interna = alta?.interna === true && cuenta.email !== '' && alta.persona === personaOf(cuenta.email)
   const result = llavesDe(remote, local, almacen, { org: cuenta.org, interna })
-  let next: Almacen | null = result.reclama === undefined ? null : { ...almacen, _settings: result.reclama }
+  const claim = result.reclama
+  const copy = result.copiaPrivada
   // 0.8 (S4): 100x's private key found only in settings.json is copied to the key file, under 100x's organization.
-  if (result.copiaPrivada !== undefined) {
-    const base = next ?? almacen
-    const before = base[cuenta.org]
-    next = { ...base, [cuenta.org]: { ...(typeof before === 'object' ? before : {}), X100_SCORE_PRIVATE: result.copiaPrivada } }
-  }
-  if (next !== null) await escribeAlmacen($, next).catch(() => undefined)
+  // 0.9.2 (CR4): through `cambiaAlmacen`: an unreadable file is left alone.
+  if (claim !== undefined || copy !== undefined)
+    await cambiaAlmacen($, base => {
+      let next: Almacen = claim === undefined ? base : { ...base, _settings: claim }
+      if (copy !== undefined) {
+        const before = next[cuenta.org]
+        next = { ...next, [cuenta.org]: { ...(typeof before === 'object' ? before : {}), X100_SCORE_PRIVATE: copy } }
+      }
+
+      return next
+    })
   const { reclama: _reclama, copiaPrivada: _copia, ...rest } = result
 
   return rest
@@ -253,17 +318,21 @@ export async function llaves($: Reach, reciente = false): Promise<Llaves> {
 // and the home folder. It protects only a pseudonym (see cripto.ts `generaSolo`). A function declaration on purpose.
 let soloEnMemoria: { home: string; llave: Llave } | null = null
 export async function llaveSolo($: Reach): Promise<Llave | null> {
-  const almacen = await leeAlmacen($)
-  const kept = parseLlave(almacen._solo)
+  const { almacen: current, legible } = await leeAlmacenSeguro($)
+  const kept = parseLlave(current._solo)
   if (kept !== null) return kept
   // The file may refuse the write: what was made stays in memory so every send of this session uses the same key.
   if (soloEnMemoria !== null && soloEnMemoria.home === homeOf($.plugin.root)) return soloEnMemoria.llave
+  // 0.9.2 (CR4): a file that exists and cannot be read may hold a personal key already: no new one (a second pseudonym would count
+  // the person twice in the community). The next send tries again.
+  if (!legible) return null
   const account = asObject(await leeClaudeJson($))
   const parts: string[] = [homeOf($.plugin.root), String(Date.now())]
   for (const field of ['userID', 'anonymousId', 'installId']) if (typeof account[field] === 'string') parts.push(account[field] as string)
   for (let i = 0; i < 48; i++) parts.push(String(Math.random()))
   const made = generaSolo(parts)
-  await escribeAlmacen($, { ...almacen, _solo: made }).catch(() => undefined)
+  // Another session may have written its own since the read: then nothing is written and theirs stays.
+  await cambiaAlmacen($, base => (parseLlave(base._solo) !== null ? null : { ...base, _solo: made }))
   // Two sessions that start together each make one: the one that stayed in the file is the key.
   const llave = parseLlave((await leeAlmacen($))._solo) ?? parseLlave(made)
   soloEnMemoria = llave === null ? null : { home: homeOf($.plugin.root), llave }

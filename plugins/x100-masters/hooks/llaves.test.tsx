@@ -2,7 +2,7 @@ import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { b64u, huellaDe, parseLlave, personaK, verificadorHex } from './cripto'
 import { personaOf } from './hash'
-import { almacenDe, conAjena, conLlave, llavesDe } from './llaves'
+import { almacenDe, conAjena, conLlave, llavesDe, sinAjena } from './llaves'
 import { cleanPromptText } from './prompt-text'
 
 // Keys per organization (0.7.1) and the `/masters-llave` command. Every key is made for the test.
@@ -90,7 +90,7 @@ const wait = async (until: () => boolean) => {
 }
 const reply = (value: unknown) => ({ value: { ok: true, status: 200, text: JSON.stringify(value), headers: {} } }) as never
 
-type Options = { email: string; org: string; registered?: boolean; acepta?: string[]; orgEstado?: string; settings?: string; remote?: string; files?: [string, string][]; store?: [string, unknown][] }
+type Options = { email: string; org: string; registered?: boolean; acepta?: string[]; orgEstado?: string; settings?: string; remote?: string; files?: [string, string][]; ilegibles?: string[]; sinEscritura?: boolean; store?: [string, unknown][] }
 const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: Options) => {
   const mem = new Map<string, unknown>([['barrido', 'v3'], ['areasFallo', Date.now()], ...(options.store ?? [])])
   const files = new Map<string, string>(options.files ?? [])
@@ -104,8 +104,11 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
     return { value: undefined }
   })
   on('session.identity', () => ({ value: { kind: 'claude.ai', email: options.email, organizationId: options.org, isVerified: true } }))
+  // 0.9.2 (CR4): `ilegibles`: files that exist but whose read fails (another process holds them).
+  on('fs.exists', (_$, e) => ({ value: files.has((/[\\/]([^\\/]+)$/.exec(e.path)?.[1] ?? '').toLowerCase()) }))
   on('fs.read', (_$, e) => {
     const name = (/[\\/]([^\\/]+)$/.exec(e.path)?.[1] ?? '').toLowerCase()
+    if ((options.ilegibles ?? []).includes(name)) return { deny: 'busy' }
     if (files.has(name)) return { value: files.get(name) as string }
     if (name === 'remote-settings.json' && options.remote !== undefined) return { value: options.remote }
     if (name === 'settings.json' && options.settings !== undefined) return { value: options.settings }
@@ -113,6 +116,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
     return { deny: 'no file' }
   })
   on('fs.write', (_$, e) => {
+    if (options.sinEscritura === true) return { deny: 'the host refuses writes under ~/.claude' }
     writes.push({ path: e.path, text: e.text })
     files.set((/[\\/]([^\\/]+)$/.exec(e.path)?.[1] ?? '').toLowerCase(), e.text)
 
@@ -406,4 +410,128 @@ test('the ISMO account on a computer whose Managed settings hold 100x\'s key, wi
   expect(h.calls.some(call => /registro_solo/.test(call.url))).toBe(true)
   expect(h.registers()).toBe(1)
   expect((await h.command('')).text).toMatch(/modo personal/)
+})
+
+// ---- 0.9.2 (CR4): a key file that exists but cannot be read or understood is never rewritten
+
+const ARCHIVO = 'x100-score-keys.json'
+const MEDIAS = `{\n  "org-acme": {\n    "X100_SCORE_KEY": "${K1.slice(0, 20)}`
+const NO_GUARDA = 'No se pudo guardar la llave en este equipo. Vuelve a intentarlo.'
+
+test('0.9.2: /masters-llave leaves a half-written key file as it is and says it could not save', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme', files: [[ARCHIVO, MEDIAS]] })
+  expect((await h.command(K2)).text).toBe(NO_GUARDA)
+  expect(h.writes).toEqual([])
+  expect(h.files.get(ARCHIVO)).toBe(MEDIAS)
+  expect(h.registers()).toBe(0)
+})
+
+test('0.9.2: a key file that exists but whose read fails is not rewritten; a file that is not there is created', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const busy = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme', files: [[ARCHIVO, JSON.stringify({ 'org-acme': { X100_SCORE_KEY: K1 } })]], ilegibles: [ARCHIVO] })
+  expect((await busy.command(K2)).text).toBe(NO_GUARDA)
+  expect(busy.writes).toEqual([])
+})
+
+test('0.9.2: a key file that is not there is created', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const missing = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme' })
+  expect((await missing.command(K2)).text).toBe('Llave k2 guardada para Acme SA')
+  expect(keysFile(missing)['org-acme']).toEqual({ X100_SCORE_KEY: K2 })
+})
+
+test('0.9.2: a person with no key does not get a new personal key while the key file cannot be read', async ($, on) => {
+  const h = harness($, on, { email: 'ana.ruiz@acme.com', org: 'org-acme', files: [[ARCHIVO, MEDIAS]] })
+  for (let i = 0; i < 10; i++) await $.prompt.submit({ text: `revisa el error ${i} del formulario de registro y dime cómo quedó`, wait: false, origin: { kind: 'composer' } } as never)
+  await new Promise(resolve => setTimeout(resolve, 200))
+  expect(h.writes).toEqual([])
+  expect(h.calls.some(call => /registro_solo/.test(call.url))).toBe(false)
+  expect(h.files.get(ARCHIVO)).toBe(MEDIAS)
+})
+
+test('0.9.2: noting a refused managed key or claiming settings.json never rewrites an unreadable key file', async ($, on) => {
+  const refused = harness($, on, { email: 'luz.paz@ismo-prueba.test', org: 'org-ismo', remote: env({ X100_SCORE_KEY: K100X }), files: [[ARCHIVO, MEDIAS]], acepta: [KISMO] })
+  await refused.openPanel()
+  await wait(() => refused.registers() >= 1)
+  await new Promise(resolve => setTimeout(resolve, 100))
+  expect(refused.writes).toEqual([])
+})
+
+test('0.9.2: claiming settings.json never rewrites an unreadable key file', async ($, on) => {
+  const claims = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme', settings: env({ X100_SCORE_KEY: K1 }), files: [[ARCHIVO, MEDIAS]] })
+  await claims.command('')
+  expect(claims.writes).toEqual([])
+  expect(claims.files.get(ARCHIVO)).toBe(MEDIAS)
+})
+
+// ---- 0.9.2 (CR3): a refused managed key is asked again once a day, and forgotten when the server takes it
+
+test('0.9.2: a key the server refused is skipped for one day, not three; the fingerprint goes when the server takes the key', () => {
+  const almacen = almacenDe(JSON.stringify({ 'org-ismo': { X100_SCORE_KEY: KISMO } }))
+  const { almacen: marked } = conAjena(almacen, 'org-ismo', parseLlave(K100X)!, HOY)
+  expect(llavesDe(env({ X100_SCORE_KEY: K100X }), '', marked, ISMO, HOY + DAY / 2).origen).toBe('equipo')
+  expect(llavesDe(env({ X100_SCORE_KEY: K100X }), '', marked, ISMO, HOY + DAY + 1000).origen).toBe('managed')
+  // The server took it: only its fingerprint goes; the key of the file stays; nothing to do when it was not marked.
+  const cleared = sinAjena(marked, 'org-ismo', parseLlave(K100X)!)
+  expect(cleared?.['org-ismo']).toEqual({ X100_SCORE_KEY: KISMO })
+  expect(sinAjena(almacen, 'org-ismo', parseLlave(K100X)!)).toBeNull()
+  const other = conAjena(marked, 'org-ismo', parseLlave(K3)!, HOY).almacen
+  const one = sinAjena(other, 'org-ismo', parseLlave(K100X)!)?.['org-ismo']
+  expect(typeof one === 'object' ? Object.keys(one.ajenas ?? {}) : []).toEqual([huellaDe(parseLlave(K3)!)])
+  // An entry that held nothing else is dropped, never left as «ajenas: {}».
+  const solo = sinAjena(conAjena({}, 'org-x', parseLlave(K1)!, HOY).almacen, 'org-x', parseLlave(K1)!)
+  expect(solo).toEqual({})
+})
+
+test('0.9.2: a managed key refused two days ago is tried again, the server takes it, and it is no longer remembered as foreign', async ($, on) => {
+  const h = harness($, on, {
+    email: 'luz.paz@ismo-prueba.test',
+    org: 'org-ismo',
+    remote: env({ X100_SCORE_KEY: K100X }),
+    files: [[ARCHIVO, JSON.stringify({ 'org-ismo': { X100_SCORE_KEY: KISMO, ajenas: { [huellaDe(parseLlave(K100X)!)]: Date.now() - 2 * DAY } } })]],
+    acepta: [K100X, KISMO],
+  })
+  await h.openPanel()
+  await wait(() => (h.mem.get('alta') as { llave?: string } | undefined)?.llave !== undefined)
+  expect(h.mem.get('alta')).toMatchObject({ personaK: personaK(parseLlave(K100X)!, personaOf('luz.paz@ismo-prueba.test')) })
+  await wait(() => !(h.files.get(ARCHIVO) ?? '').includes('ajenas'))
+  expect(keysFile(h)['org-ismo']).toEqual({ X100_SCORE_KEY: KISMO })
+})
+
+test('0.9.2: a member whose key of the file the server refuses is not moved to the community, even with a managed key marked as foreign', async ($, on) => {
+  const h = harness($, on, {
+    email: 'luz.paz@ismo-prueba.test',
+    org: 'org-ismo',
+    remote: env({ X100_SCORE_KEY: K100X }),
+    files: [[ARCHIVO, JSON.stringify({ 'org-ismo': { X100_SCORE_KEY: KISMO, ajenas: { [huellaDe(parseLlave(K100X)!)]: Date.now() - 1000 } } })]],
+    acepta: [],
+  })
+  for (let i = 0; i < 10; i++) await $.prompt.submit({ text: `revisa el error ${i} del formulario de registro y dime cómo quedó`, wait: false, origin: { kind: 'composer' } } as never)
+  await new Promise(resolve => setTimeout(resolve, 250))
+  expect(h.registers()).toBeGreaterThan(0)
+  expect(h.calls.some(call => /registro_solo|x100_masters_envia/.test(call.url))).toBe(false)
+  expect(h.mem.get('altaSolo')).toBeUndefined()
+})
+
+// ---- 0.9.2 (CR17): a host that refuses the write is answered with one line, and nothing else runs
+
+test('0.9.2: /masters-llave with a host that denies the write says it could not save and sends nothing', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme', sinEscritura: true })
+  const said = await h.command(K2)
+  expect(said.text).toBe(NO_GUARDA)
+  expect(said.isTextDisplayOnly).toBe(true)
+  await new Promise(resolve => setTimeout(resolve, 100))
+  expect(h.calls.some(call => /x100_masters_envia|equipo2/.test(call.url))).toBe(false)
+})
+
+test('0.9.2: the same for the request of a new company: no «solicitada» line when the key could not be kept', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, nueva({ sinEscritura: true }))
+  const said = await h.command(K3)
+  expect(said.text).toBe(NO_GUARDA)
+  expect(h.calls.some(call => /alta_organizacion/.test(call.url))).toBe(true)
+  await new Promise(resolve => setTimeout(resolve, 100))
+  expect(h.calls.some(call => /x100_masters_envia|equipo2/.test(call.url))).toBe(false)
 })

@@ -74,6 +74,7 @@ export const panel: Textos['panel'] = {
     origenNinguna: "No company key for this account: you use AI Score in personal mode (your score is only yours and 100x gets the anonymous copy). For your team's ranking, paste the /masters-llave line your admin gave you.",
     solicitada: 'Key {id} saved. Registration of {dominio} was requested at 100x: it is pending confirmation. Meanwhile you use AI Score in personal mode; the ranking turns on by itself once 100x approves it.',
     yaExiste: 'The domain {dominio} is already registered with another key: nothing was saved. Ask your admin for the current /masters-llave line.',
+    noGuarda: 'The key could not be saved on this computer. Try again.',
     sinServidor: 'Could not request the registration of {dominio} (no connection): nothing was saved. Paste the line again in a while.',
   },
   portal: {

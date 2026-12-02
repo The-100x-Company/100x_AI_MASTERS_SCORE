@@ -28,7 +28,7 @@ const wait = async (until: () => boolean) => {
   for (let i = 0; i < 400 && !until(); i++) await new Promise(resolve => setTimeout(resolve, 5))
 }
 
-const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: { key: boolean; store?: [string, unknown][]; refuse?: string; combinado?: () => string | null; empresaNula?: boolean }) => {
+const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: { key: boolean; store?: [string, unknown][]; refuse?: string; combinado?: () => string | null; empresaNula?: boolean; solo?: 'rechaza' | 'sin-red'; envia?: (sent: Sealed[]) => { status: number; text: string } | null }) => {
   const mem = new Map<string, unknown>([['barrido', 'v3'], ['areasFallo', Date.now()], ...(options.store ?? [])])
   const calls: Call[] = []
   const sobres: Sealed[] = []
@@ -53,6 +53,8 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
   on('http.fetch', (_$, e) => {
     const body = String(e.init?.body ?? '')
     calls.push({ url: e.url, body })
+    if (/registro_solo/.test(e.url) && options.solo === 'rechaza') return { value: { ok: false, status: 400, text: JSON.stringify({ message: 'demasiados registros' }), headers: {} } } as never
+    if (/registro_solo/.test(e.url) && options.solo === 'sin-red') return { deny: 'offline' }
     if (/registro_solo/.test(e.url)) return reply({ llave: 'tok-solo', empresa: 'Comunidad', empresa_id: COMUNIDAD, ranking: null, perfil: false, interna: false, solo: true })
     if (/registro2/.test(e.url)) {
       registered = body
@@ -63,6 +65,9 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
     }
     if (/x100_masters_envia/.test(e.url)) {
       const sent = (JSON.parse(body) as { p_sobres: Sealed[] }).p_sobres
+      // 0.9.2 (CR1): `envia` makes the pretend server answer an error for a batch; null lets it through.
+      const bad = options.envia?.(sent)
+      if (bad) return { value: { ok: false, status: bad.status, text: bad.text, headers: {} } } as never
       sobres.push(...sent)
 
       return reply({ guardados: sent.length })
@@ -284,3 +289,76 @@ test('the ranking says why it is empty: key missing or key that does not match; 
   expect(all.match(/"combinado":/g)?.length).toBe(1)
   expect(all.includes('"nivel":"Transformador"')).toBe(false)
 })
+
+// ---- 0.9.2 (CR14): a refused «Comunidad» registration leaves a trace; a missing connection does not
+
+test('0.9.2: when the server refuses the registration of a person on their own, it is counted in errores.registro', async ($, on) => {
+  const h = harness($, on, { key: false, solo: 'rechaza' })
+  await h.tenPrompts()
+  await wait(() => h.calls.some(call => /registro_solo/.test(call.url)))
+  await wait(() => h.mem.get('errores') !== undefined)
+  expect((h.mem.get('errores') as Record<string, number>).registro).toBe(1)
+  expect(h.mem.get('altaSolo')).toBeUndefined()
+  expect(h.sobres).toEqual([])
+})
+
+test('0.9.2: no connection is not counted as a refused registration (it would add one every two minutes)', async ($, on) => {
+  const h = harness($, on, { key: false, solo: 'sin-red' })
+  await h.tenPrompts()
+  await wait(() => h.calls.some(call => /registro_solo/.test(call.url)))
+  await new Promise(resolve => setTimeout(resolve, 150))
+  expect(h.mem.get('errores')).toBeUndefined()
+})
+
+// ---- 0.9.2 (CR1): only an envelope the server says is bad is dropped; any other failure keeps the queue and retries
+
+const pastLog = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [dayKey(Date.now() - (i + 1) * DAY), { real: 50, actual: 40, escala: SCALE_VERSION }]))
+const enviaCalls = (h: ReturnType<typeof harness>) => h.calls.filter(call => /x100_masters_envia/.test(call.url))
+
+for (const [status, text] of [[401, '{"message":"JWT expired"}'], [403, '{"message":"forbidden"}'], [404, '{"message":"Not found"}'], [409, '{"message":"conflict"}'], [400, '{"message":"demasiados sobres"}'], [400, '{"message":"demasiados envíos"}'], [500, 'boom']] as const) {
+  test(`0.9.2: a ${status} («${text.slice(0, 40)}») leaves the queue intact, sends once and does not mark the resend of past days`, async ($, on) => {
+    const h = harness($, on, { key: true, store: [['scoreLog', pastLog(3)]], envia: () => ({ status, text }) })
+    await h.tenPrompts()
+    await wait(() => enviaCalls(h).length >= 1)
+    await new Promise(resolve => setTimeout(resolve, 150))
+    expect(enviaCalls(h).length).toBe(1)
+    expect((h.mem.get('outbox') as Record<string, unknown[]>)[SLOT]?.length).toBe(4)
+    expect(h.mem.get('reenvio')).toBeUndefined()
+    expect(h.mem.get('errores')).toBeUndefined()
+  })
+}
+
+test('0.9.2: «sobre no válido: día fuera de rango» drops only that envelope; the resend is marked and the next send carries only today', async ($, on) => {
+  const past = [1, 2, 3].map(n => dayKey(Date.now() - n * DAY))
+  const old = past[2] as string
+  const h = harness($, on, { key: true, store: [['scoreLog', pastLog(3)]], envia: sent => (sent.some(sobre => sobre.dia === old) ? { status: 400, text: '{"message":"sobre no válido: día fuera de rango"}' } : null) })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length >= 3)
+  await new Promise(resolve => setTimeout(resolve, 150))
+  const today = dayKey(Date.now())
+  expect(h.sobres.map(sobre => sobre.dia).sort()).toEqual([past[0], past[1], today].sort())
+  expect(h.mem.get('outbox')).toEqual({})
+  expect((h.mem.get('errores') as Record<string, number>).rechazados).toBe(1)
+  expect(h.mem.get('reenvio')).toEqual([`${SLOT}@${SCALE_VERSION}`])
+  // Marked: the next send does not push the 60-day window again.
+  const before = enviaCalls(h).length
+  await h.tenPrompts()
+  await wait(() => enviaCalls(h).length > before)
+  await new Promise(resolve => setTimeout(resolve, 100))
+  const last = JSON.parse(enviaCalls(h)[before]?.body ?? '{}') as { p_sobres: Sealed[] }
+  expect(last.p_sobres.map(sobre => sobre.dia)).toEqual([today])
+  expect(enviaCalls(h).length).toBe(before + 1)
+})
+
+for (const text of ['sobre no válido', 'sobres no válidos', 'sobres demasiado grandes', 'sobre no válido: falta cifrado', 'sobre no válido: campo no cifrado o demasiado grande']) {
+  test(`0.9.2: a really bad envelope («${text}») is still dropped, so it cannot hold the queue forever`, async ($, on) => {
+    const old = dayKey(Date.now() - DAY)
+    const h = harness($, on, { key: true, store: [['scoreLog', pastLog(1)]], envia: sent => (sent.some(sobre => sobre.dia === old) ? { status: 400, text: JSON.stringify({ message: text }) } : null) })
+    await h.tenPrompts()
+    await wait(() => h.sobres.length >= 1)
+    await new Promise(resolve => setTimeout(resolve, 100))
+    expect(h.sobres.map(sobre => sobre.dia)).toEqual([dayKey(Date.now())])
+    expect(h.mem.get('outbox')).toEqual({})
+    expect((h.mem.get('errores') as Record<string, number>).rechazados).toBe(1)
+  })
+}

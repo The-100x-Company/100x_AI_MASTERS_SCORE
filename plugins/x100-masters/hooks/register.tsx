@@ -14,7 +14,7 @@ import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pick
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
-import { conAjena, conLlave, cuentaActiva, escribeAlmacen, homeOf, leeAlmacen, leeClaudeJson, llaves, llaveSolo, origenTexto, separatorOf } from './llaves'
+import { cambiaAlmacen, conAjena, conLlave, cuentaActiva, homeOf, leeAlmacenSeguro, leeClaudeJson, llaves, llaveSolo, origenTexto, separatorOf, sinAjena } from './llaves'
 import type { Llaves } from './llaves'
 import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMA } from './sobres'
 import type { Combinado, Contexto, Sobre } from './sobres'
@@ -31,7 +31,7 @@ import type { Nudge, ScoreLog } from './nudge'
 import { addTalent, emptyTalent, parseLabels, talentProfile } from './talent-score'
 import type { TalentStore } from './talent-score'
 // areas: business areas (deep calculation once, then every 50 prompts) and their scores in each package.
-import { applyAreaBaseline, areasDeep, areasObserve, areasPayload, readAreas } from './areas'
+import { applyAreaBaseline, areasDeep, areasObserve, areasPayload, ask, readAreas } from './areas'
 import { AREA_BASELINE_E } from './areas-baseline'
 
 // areas: hilo E's b4 cuts (0.8.0) (uniform bands, strong area from 20 % of Ocupación, Doctoral at 95). Module level, no `$`; the id travels in the package (areas.v = «r4.b4»).
@@ -48,6 +48,8 @@ import { VERSION } from './version'
 // The band speaks in first person (panel.banda.titulo); the portal keeps «Tu AI Score».
 // 0.8.0: the sweep reruns once per scale, so every day is read again on it (score.ts SCALE_VERSION).
 const SWEEP = `v4-${SCALE_VERSION}`
+// 0.9.2 (CR2): starts that try the days whose reading failed before the sweep is closed anyway.
+const SWEEP_TRIES = 3
 const WINDOW = 10
 const DAY = 86_400_000
 // The doors into Supabase (100x-staging): checked RPCs. The publishable key is public by design; the functions,
@@ -99,27 +101,7 @@ const load = async <T,>($: EngineInterface, key: string, fallback: T): Promise<T
 type Bucket = { entrada: number; salida: number; cache_leida: number; cache_escrita: number; llamadas: number }
 type Spend = Record<string, Bucket>
 
-const ask = async ($: EngineInterface, request: Parameters<EngineInterface['model']['complete']>[0]) => {
-  const result = await $.model.complete(request)
-  const usage = result.usage as Partial<Record<'input_tokens' | 'output_tokens' | 'cache_read_input_tokens' | 'cache_creation_input_tokens', number>> | undefined
-  try {
-    const spend = await load<Spend>($, 'consumo', {})
-    const key = dayKey(Date.now())
-    const bucket = spend[key] ?? { entrada: 0, salida: 0, cache_leida: 0, cache_escrita: 0, llamadas: 0 }
-    bucket.entrada += usage?.input_tokens ?? 0
-    bucket.salida += usage?.output_tokens ?? 0
-    bucket.cache_leida += usage?.cache_read_input_tokens ?? 0
-    bucket.cache_escrita += usage?.cache_creation_input_tokens ?? 0
-    bucket.llamadas += 1
-    spend[key] = bucket
-    for (const old of Object.keys(spend).sort().slice(0, -30)) delete spend[old]
-    await $.store.set('consumo', spend)
-  } catch {
-    // Counting the cost never breaks the call.
-  }
-
-  return result
-}
+// 0.9.2 (CR9): `ask` lives in areas.ts, next to `addSpend`, so the areas classification counts through the same function.
 
 // Totals over the last 30 days; `dias` counts the days that had calls.
 const consumoOf = (spend: Spend, now: number): Consumo => {
@@ -284,7 +266,16 @@ const anotaAjena = async ($: EngineInterface, key: Llave): Promise<void> => {
   if (cuenta.org === '') return
   const reads = await llaves($)
   if (reads.actual === null || reads.origen === 'equipo' || huellaDe(reads.actual) !== huellaDe(key)) return
-  await escribeAlmacen($, conAjena(await leeAlmacen($), cuenta.org, key, Date.now()).almacen).catch(() => undefined)
+  // 0.9.2 (CR4): an unreadable key file is left as it is (the refusal is simply not remembered).
+  await cambiaAlmacen($, base => conAjena(base, cuenta.org, key, Date.now()).almacen).catch(() => undefined)
+}
+
+// 0.9.2 (CR3): the server took this key (it answered with a token): if it was remembered as foreign, it is no longer. Writes
+// only when the fingerprint is in the file.
+const quitaAjena = async ($: EngineInterface, key: Llave): Promise<void> => {
+  const cuenta = await cuentaActiva($)
+  if (cuenta.org === '') return
+  await cambiaAlmacen($, base => sinAjena(base, cuenta.org, key)).catch(() => undefined)
 }
 
 type RespuestaAlta = { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean }
@@ -315,7 +306,10 @@ const registerInstall = async ($: EngineInterface, who: Who, key: Llave, pk: str
     return null
   }
   const next: Alta = { empresa: answer.empresa ?? null, persona: who.persona, personaK: pk, kid: key.id, at: Date.now() }
-  if (typeof answer.llave === 'string') next.llave = answer.llave
+  if (typeof answer.llave === 'string') {
+    next.llave = answer.llave
+    await quitaAjena($, key)
+  }
   if (typeof answer.empresa_id === 'string') next.empresa_id = answer.empresa_id
   if (typeof answer.ranking === 'string') next.ranking = answer.ranking
   next.perfil = answer.perfil === true
@@ -344,7 +338,14 @@ const enrollSolo = async ($: EngineInterface, who: Who, key: Llave): Promise<Alt
     const response = await $.http
       .fetch(REGISTER_SOLO_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_persona: pk, p_clave_publica: clavePublica(key, pk) }) })
       .catch(() => undefined)
-    if (response === undefined || !response.ok) return null
+    if (response === undefined) return null
+    // 0.9.2 (CR14): a refusal by the server leaves a trace (to diagnose «demasiados registros»); no connection does not (it would add
+    // one every two minutes).
+    if (!response.ok) {
+      await anotaError($, 'registro')
+
+      return null
+    }
     try {
       const answer = JSON.parse(response.text) as RespuestaAlta
       if (typeof answer.llave !== 'string' || typeof answer.empresa_id !== 'string') return null
@@ -448,10 +449,15 @@ const touchDay = async ($: EngineInterface, change: (day: Usage[string]) => void
 
 // 0.7.0: one envelope per day and tool, sealed here. The server stores them and cannot read them.
 type Outcome = 'ok' | 'retry' | 'key' | 'refused'
+// 0.9.2 (CR1): the messages of `x100_masters_envia` (PostgREST answers 400 with them) that say an ENVELOPE is bad: «sobre no válido»
+// (with its reason: día, día fuera de rango, herramienta, llave_id, falta cifrado, campo no cifrado o demasiado grande), «sobres no
+// válidos» and «sobres demasiado grandes». Only those are refused and dropped. «demasiados sobres» («demasiados envíos» and «demasiadas
+// consultas» from the key check), 401, 403, 404, 409, 5xx and a network failure say nothing about the envelope: the queue stays.
+const SOBRE_MALO = /sobres? no válidos?|demasiado grande/
 const post = ($: EngineInterface, token: string, sobres: readonly Sobre[]): Promise<Outcome> =>
   $.http
     .fetch(SEND_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: token, p_sobres: sobres }) })
-    .then((response): Outcome => (response.ok ? 'ok' : /llave no válida/.test(response.text) ? 'key' : response.status >= 400 && response.status < 500 && !/demasiad/.test(response.text) ? 'refused' : 'retry'))
+    .then((response): Outcome => (response.ok ? 'ok' : /llave no válida/.test(response.text) ? 'key' : response.status === 400 && SOBRE_MALO.test(response.text) ? 'refused' : 'retry'))
     .catch((): Outcome => 'retry')
 
 // Seals today's envelope and sends it with whatever is still queued; only installs with the company key send.
@@ -534,7 +540,9 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   if (left.length > 0) nextBandeja[slot] = left
   else delete nextBandeja[slot]
   await $.store.set('outbox', nextBandeja)
-  if (first && !left.some(entry => past.includes(entry))) await $.store.set('reenvio', [...resent, mark].slice(-20))
+  // 0.9.2 (CR1): marked unless the send did not settle (retry or key) or a past envelope is still queued; a past day the server
+  // refused is dropped and does not stop the mark (otherwise every send would push the 60-day window again).
+  if (first && outcome !== 'retry' && outcome !== 'key' && !left.some(entry => past.includes(entry))) await $.store.set('reenvio', [...resent, mark].slice(-20))
 }
 
 // The ranking with nobody in it, to say why: this computer has no key, or its key opens none of the rows.
@@ -660,7 +668,9 @@ const combinaPerfiles = async ($: EngineInterface): Promise<void> => {
 
 // Haiku reads 10 prompts against the fixed rubric and labels each one for the talent X-ray.
 const readPrompts = async ($: EngineInterface, prompts: readonly Sample[]) => {
-  const result = await ask($, { model: 'haiku', system: HAIKU_SYSTEM, prompt: `${prompts.map((sample, i) => `### Prompt ${i + 1}\n${sample.text}`).join('\n\n')}\n\n${instruccionConsejos()}`, maxTokens: 1_600, timeoutMs: 60_000 }).catch(() => undefined)
+  // 0.9.2 (CR8): the rubric is the stable prefix: a system block marked for the prompt cache (the engine's `system` takes blocks as
+  // `prompt` does). Haiku's minimum cacheable prefix is not known here [?]: `consumo.cache_leida` shows whether it holds.
+  const result = await ask($, { model: 'haiku', system: [{ text: HAIKU_SYSTEM, cache: true }], prompt: `${prompts.map((sample, i) => `### Prompt ${i + 1}\n${sample.text}`).join('\n\n')}\n\n${instruccionConsejos()}`, maxTokens: 1_600, timeoutMs: 60_000 }).catch(() => undefined)
 
   return result?.isAnswered === true ? parseJson(result.text) : undefined
 }
@@ -777,17 +787,35 @@ const sweep = async ($: EngineInterface) => {
     for (const [key, day] of Object.entries(swept)) usage[key] = { ...day, mobile: Math.max(day.mobile ?? 0, live[key]?.mobile ?? 0) }
     await $.store.set('usage', prune(usage, now))
     const done = await load<string[]>($, 'barridoLeidos', [])
-    for (const key of Object.keys(swept).sort().slice(-KEEP_DAYS)) {
+    const days = Object.keys(swept).sort().slice(-KEEP_DAYS)
+    for (const key of days) {
       // A day already read by this sweep version is not read again (a sweep cut short resumes).
       if (done.includes(key)) continue
       const sample = pickPrompts(state.samples[key] ?? [])
-      const parsed = await readPrompts($, sample)
-      if (parsed !== undefined) {
-        await keepLevels($, key, (parsed.niveles ?? {}) as Record<string, unknown>, 'haiku', new Date(now).toISOString())
-        await keepTalent($, parsed.talento, sample)
+      // A day with no words of the person's own has nothing to read.
+      if (sample.length === 0) {
+        done.push(key)
+        continue
       }
+      const parsed = await readPrompts($, sample)
+      // 0.9.2 (CR2): a reading that failed (Haiku down, a limit) leaves the day pending: it is read again at the next start.
+      if (parsed === undefined) continue
+      await keepLevels($, key, (parsed.niveles ?? {}) as Record<string, unknown>, 'haiku', new Date(now).toISOString())
+      await keepTalent($, parsed.talento, sample)
       done.push(key)
       await $.store.set('barridoLeidos', done)
+    }
+    await $.store.set('barridoLeidos', done)
+    // The sweep is closed (`barrido`) only with no day pending, or after SWEEP_TRIES starts. Until then nothing else is rebuilt or
+    // sent (the resend of the past days is once per scale and must not carry days without their text levels). An install whose
+    // `barrido` is already this version never gets here: no re-sweep, no model call.
+    if (days.some(key => !done.includes(key))) {
+      const tried = await load<{ v?: string; n?: number } | null>($, 'barridoIntentos', null)
+      const attempt = (tried?.v === SWEEP ? (tried.n ?? 0) : 0) + 1
+      if (attempt < SWEEP_TRIES) {
+        await $.store.set('barridoIntentos', { v: SWEEP, n: attempt })
+        return
+      }
     }
     // 0.8.0: the past days of the score log, rebuilt on the current scale; entries of the live log of this scale stay.
     const rebuilt = rebuildScoreLog(usage, await load<DayText>($, 'dayText', {}), now)
@@ -795,6 +823,7 @@ const sweep = async ($: EngineInterface) => {
     await $.store.set('scoreLog', { ...rebuilt, ...current })
     await $.store.set('barrido', SWEEP)
     await $.store.set('barridoLeidos', [])
+    await $.store.set('barridoIntentos', null)
     await send($, 'barrido')
   } finally {
     isSweeping = false
@@ -1137,7 +1166,9 @@ const solicitaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, ty
   }
   if (estado === 'existe') return fmt(t().panel.llave.yaExiste, { dominio: who.dominio })
   if (estado !== 'pendiente') return fmt(t().panel.llave.sinServidor, { dominio: who.dominio })
-  await escribeAlmacen($, conLlave(await leeAlmacen($), org, typed).almacen)
+  // 0.9.2 (CR4, CR17): a key file that cannot be written (or read) stops here: nothing is said to be saved and nothing is sent.
+  const saved = await cambiaAlmacen($, base => conLlave(base, org, typed).almacen).catch(() => false)
+  if (!saved) return t().panel.llave.noGuarda
   await $.store.set('team', { at: 0, team: null })
   void send($, 'barrido').catch(() => undefined)
 
@@ -1156,6 +1187,8 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   const key = parseLlave(typed)
   if (key === null) return t().panel.llave.invalida
   if (cuenta.org === '' || cuenta.email === '') return t().panel.llave.sinEmpresa
+  // 0.9.2 (CR4): before asking the server anything, the key file must be one that can be written.
+  if (!(await leeAlmacenSeguro($)).legible) return t().panel.llave.noGuarda
   const who = await identity($)
   // The registration is asked under the new key now: the server says whether this account belongs to a registered company.
   await forgetAlta($)
@@ -1165,8 +1198,9 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   if (alta?.rechazo === 'llave') return fmt(t().panel.llave.noCoincide, { id: key.id })
   if (alta?.rechazo === 'verificador') return t().panel.llave.sinVerificador
   if (alta !== null && alta.empresa === null) return solicitaOrganizacion($, who, key, typed, cuenta.org)
-  const { almacen } = conLlave(await leeAlmacen($), cuenta.org, typed)
-  await escribeAlmacen($, almacen)
+  // 0.9.2 (CR17): a refused write (the host denies ~/.claude) is said in one line; nothing else runs.
+  const saved = await cambiaAlmacen($, base => conLlave(base, cuenta.org, typed).almacen).catch(() => false)
+  if (!saved) return t().panel.llave.noGuarda
   await $.store.set('team', { at: 0, team: null })
   // Registration (already asked), sending and the ranking, in the background.
   void send($, 'barrido').catch(() => undefined)
