@@ -31,7 +31,7 @@ import type { Nudge, ScoreLog } from './nudge'
 import { addTalent, emptyTalent, parseLabels, talentProfile } from './talent-score'
 import type { TalentStore } from './talent-score'
 // areas: business areas (deep calculation once, then every 50 prompts) and their scores in each package.
-import { applyAreaBaseline, areasDeep, areasObserve, areasPayload, readAreas } from './areas'
+import { applyAreaBaseline, areasDeep, areasObserve, areasPayload, ask, readAreas } from './areas'
 import { AREA_BASELINE_E } from './areas-baseline'
 
 // areas: hilo E's b4 cuts (0.8.0) (uniform bands, strong area from 20 % of Ocupación, Doctoral at 95). Module level, no `$`; the id travels in the package (areas.v = «r4.b4»).
@@ -101,27 +101,7 @@ const load = async <T,>($: EngineInterface, key: string, fallback: T): Promise<T
 type Bucket = { entrada: number; salida: number; cache_leida: number; cache_escrita: number; llamadas: number }
 type Spend = Record<string, Bucket>
 
-const ask = async ($: EngineInterface, request: Parameters<EngineInterface['model']['complete']>[0]) => {
-  const result = await $.model.complete(request)
-  const usage = result.usage as Partial<Record<'input_tokens' | 'output_tokens' | 'cache_read_input_tokens' | 'cache_creation_input_tokens', number>> | undefined
-  try {
-    const spend = await load<Spend>($, 'consumo', {})
-    const key = dayKey(Date.now())
-    const bucket = spend[key] ?? { entrada: 0, salida: 0, cache_leida: 0, cache_escrita: 0, llamadas: 0 }
-    bucket.entrada += usage?.input_tokens ?? 0
-    bucket.salida += usage?.output_tokens ?? 0
-    bucket.cache_leida += usage?.cache_read_input_tokens ?? 0
-    bucket.cache_escrita += usage?.cache_creation_input_tokens ?? 0
-    bucket.llamadas += 1
-    spend[key] = bucket
-    for (const old of Object.keys(spend).sort().slice(0, -30)) delete spend[old]
-    await $.store.set('consumo', spend)
-  } catch {
-    // Counting the cost never breaks the call.
-  }
-
-  return result
-}
+// 0.9.2 (CR9): `ask` lives in areas.ts, next to `addSpend`, so the areas classification counts through the same function.
 
 // Totals over the last 30 days; `dias` counts the days that had calls.
 const consumoOf = (spend: Spend, now: number): Consumo => {

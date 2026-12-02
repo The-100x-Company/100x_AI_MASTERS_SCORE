@@ -471,8 +471,7 @@ export const parseAnswer = (text: string, count: number): Reading[][] | undefine
   return rows.length === 0 ? undefined : parseReadings({ r: rows }, count)
 }
 
-// What the mod spends on the model, per day: the same «consumo» bucket that register.tsx's ask() fills (the engine
-// does not let a hook pass $ to a function handed over from another file, so the count is kept here too).
+// What the mod spends on the model, per day: the «consumo» bucket that `ask` below fills for every call of the mod.
 type Bucket = { entrada: number; salida: number; cache_leida: number; cache_escrita: number; llamadas: number }
 export const addSpend = (spend: Record<string, Bucket>, usage: Partial<Record<'input_tokens' | 'output_tokens' | 'cache_read_input_tokens' | 'cache_creation_input_tokens', number>> | undefined, now: number) => {
   const key = dayKey(now)
@@ -487,15 +486,23 @@ export const addSpend = (spend: Record<string, Bucket>, usage: Partial<Record<'i
   return spend
 }
 
-// Haiku 5.5 thinks even on low effort (~55 tokens per phrase on the reference set): the cap leaves room for it.
-export async function classify($: EngineInterface, phrases: readonly string[]): Promise<Reading[][] | undefined> {
-  const result = await $.model.complete({ model: 'haiku', prompt: areasPrompt(phrases), maxTokens: 1_800 + phrases.length * 90, effort: 'low', timeoutMs: 120_000 }).catch(() => undefined)
+// 0.9.2 (CR9): every call of the mod to a model goes through here, register.tsx's included (it imports this one): it counts calls,
+// tokens and cache reads and writes in `consumo`. A function declaration on purpose: the engine follows `$` into an imported one.
+export async function ask($: EngineInterface, request: Parameters<EngineInterface['model']['complete']>[0]) {
+  const result = await $.model.complete(request)
   try {
     const spend = ((await $.store.get('consumo')) as Record<string, Bucket> | undefined) ?? {}
-    await $.store.set('consumo', addSpend(spend, result?.usage, Date.now()))
+    await $.store.set('consumo', addSpend(spend, result.usage, Date.now()))
   } catch {
     // Counting the cost never breaks the call.
   }
+
+  return result
+}
+
+// Haiku 5.5 thinks even on low effort (~55 tokens per phrase on the reference set): the cap leaves room for it.
+export async function classify($: EngineInterface, phrases: readonly string[]): Promise<Reading[][] | undefined> {
+  const result = await ask($, { model: 'haiku', prompt: areasPrompt(phrases), maxTokens: 1_800 + phrases.length * 90, effort: 'low', timeoutMs: 120_000 }).catch(() => undefined)
   if (result?.isAnswered !== true) return undefined
   return parseAnswer(result.text, phrases.length)
 }
