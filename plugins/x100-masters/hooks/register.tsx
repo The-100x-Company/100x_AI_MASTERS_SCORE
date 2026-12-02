@@ -14,7 +14,7 @@ import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pick
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
-import { conAjena, conLlave, cuentaActiva, escribeAlmacen, homeOf, leeAlmacen, leeClaudeJson, llaves, llaveSolo, origenTexto, separatorOf } from './llaves'
+import { cambiaAlmacen, conAjena, conLlave, cuentaActiva, homeOf, leeAlmacenSeguro, leeClaudeJson, llaves, llaveSolo, origenTexto, separatorOf } from './llaves'
 import type { Llaves } from './llaves'
 import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMA } from './sobres'
 import type { Combinado, Contexto, Sobre } from './sobres'
@@ -284,7 +284,8 @@ const anotaAjena = async ($: EngineInterface, key: Llave): Promise<void> => {
   if (cuenta.org === '') return
   const reads = await llaves($)
   if (reads.actual === null || reads.origen === 'equipo' || huellaDe(reads.actual) !== huellaDe(key)) return
-  await escribeAlmacen($, conAjena(await leeAlmacen($), cuenta.org, key, Date.now()).almacen).catch(() => undefined)
+  // 0.9.2 (CR4): an unreadable key file is left as it is (the refusal is simply not remembered).
+  await cambiaAlmacen($, base => conAjena(base, cuenta.org, key, Date.now()).almacen).catch(() => undefined)
 }
 
 type RespuestaAlta = { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean }
@@ -1137,7 +1138,9 @@ const solicitaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, ty
   }
   if (estado === 'existe') return fmt(t().panel.llave.yaExiste, { dominio: who.dominio })
   if (estado !== 'pendiente') return fmt(t().panel.llave.sinServidor, { dominio: who.dominio })
-  await escribeAlmacen($, conLlave(await leeAlmacen($), org, typed).almacen)
+  // 0.9.2 (CR4, CR17): a key file that cannot be written (or read) stops here: nothing is said to be saved and nothing is sent.
+  const saved = await cambiaAlmacen($, base => conLlave(base, org, typed).almacen).catch(() => false)
+  if (!saved) return t().panel.llave.noGuarda
   await $.store.set('team', { at: 0, team: null })
   void send($, 'barrido').catch(() => undefined)
 
@@ -1156,6 +1159,8 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   const key = parseLlave(typed)
   if (key === null) return t().panel.llave.invalida
   if (cuenta.org === '' || cuenta.email === '') return t().panel.llave.sinEmpresa
+  // 0.9.2 (CR4): before asking the server anything, the key file must be one that can be written.
+  if (!(await leeAlmacenSeguro($)).legible) return t().panel.llave.noGuarda
   const who = await identity($)
   // The registration is asked under the new key now: the server says whether this account belongs to a registered company.
   await forgetAlta($)
@@ -1165,8 +1170,9 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   if (alta?.rechazo === 'llave') return fmt(t().panel.llave.noCoincide, { id: key.id })
   if (alta?.rechazo === 'verificador') return t().panel.llave.sinVerificador
   if (alta !== null && alta.empresa === null) return solicitaOrganizacion($, who, key, typed, cuenta.org)
-  const { almacen } = conLlave(await leeAlmacen($), cuenta.org, typed)
-  await escribeAlmacen($, almacen)
+  // 0.9.2 (CR17): a refused write (the host denies ~/.claude) is said in one line; nothing else runs.
+  const saved = await cambiaAlmacen($, base => conLlave(base, cuenta.org, typed).almacen).catch(() => false)
+  if (!saved) return t().panel.llave.noGuarda
   await $.store.set('team', { at: 0, team: null })
   // Registration (already asked), sending and the ranking, in the background.
   void send($, 'barrido').catch(() => undefined)
