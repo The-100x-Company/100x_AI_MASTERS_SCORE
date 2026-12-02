@@ -1,4 +1,4 @@
--- 0014 · x100-masters 0.9.1: límites por IP y solicitudes de organización que no se sobrescriben. Aditiva sobre 0013 (aplicada en producción).
+-- 0014 · x100-masters 0.9.2: límites por IP y solicitudes de organización que no se sobrescriben. Aditiva sobre 0013 (aplicada en producción).
 -- NO APLICADA: requiere GO de Tomás (la aplica en el SQL Editor). Prueba local: scripts/x100_e2e_local.mts (pglite).
 -- Cierra CR5 y CR6 del code review 0.9.0.
 --
