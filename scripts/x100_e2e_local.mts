@@ -41,7 +41,7 @@ const SQL = `${root}/deploy/sql/`
 const db = new PGlite({ extensions: { pgcrypto } })
 await db.exec(`create schema extensions; create extension pgcrypto with schema extensions;
   create role anon nologin; create role authenticated nologin; create role service_role nologin;`)
-const files = [...readdirSync(SQL).filter(f => /^00(0[1-9]|10|11)_x100/.test(f)).sort(), '0012_x100_masters_seguridad.sql', '0013_x100_masters_abierta.sql']
+const files = [...readdirSync(SQL).filter(f => /^00(0[1-9]|10|11)_x100/.test(f)).sort(), '0012_x100_masters_seguridad.sql', '0013_x100_masters_abierta.sql', '0014_x100_masters_limites.sql']
 for (const f of files) {
   try {
     await db.exec(readFileSync(SQL + f, 'utf8'))
@@ -519,11 +519,106 @@ await step('9', async () => {
   const falsa = await registra(key(34), 'otra@nueva.test', 'nueva.test', 'org-nueva-0001')
   ok('9 aprobada, otra llave sigue sin entrar', rechazo(falsa, /llave de empresa no coincide/), errTxt(falsa))
   // Squatting: asking for a domain with a made-up organization leaves it pending and takes nothing from anyone.
-  for (let i = 0; i < 9; i++) await org(`ajena${i}.test`, `org-ajena-000${i}`, VN)
+  // (0014: el límite global de solicitudes sube a 30 por hora; sin cabeceras no hay cubo por IP.)
+  for (let i = 0; i < 29; i++) await org(`ajena${i}.test`, `org-ajena-${String(i).padStart(4, '0')}`, VN)
   r = await org('ajena-extra.test', 'org-ajena-9999', VN)
-  ok('9 más de 10 solicitudes por hora -> «demasiadas solicitudes»', rechazo(r, /demasiadas solicitudes/), errTxt(r))
+  ok('9 más de 30 solicitudes por hora (global) -> «demasiadas solicitudes»',rechazo(r, /demasiadas solicitudes/), errTxt(r))
   const ajenaReg = await registra(KN, 'gente@ajena3.test', 'ajena3.test', 'org-ajena-0003')
   ok('9 un dominio pedido por un tercero queda sin efecto hasta que 100x lo apruebe', ajenaReg.ok && ajenaReg.v.empresa === null, errTxt(ajenaReg))
+})
+
+// ═════ 10. 0.9.1 (0014): solicitudes que no se sobrescriben y límites por IP ══════════════════════════════════════════
+await step('10', async () => {
+  const VN = C.verificadorHex(key(33))
+  const V2 = C.verificadorHex(key(35))
+  const org = (dom: string, o: string, ver: string) => rpc('x100_masters_alta_organizacion', { p_dominio: dom, p_organizacion: o, p_verificador: ver })
+  // La sección 9 agotó el límite global de solicitudes: las envejece para probar con cubo limpio.
+  await sql(`update x100_masters.empresas set solicitada = now() - interval '2 hours' where estado = 'pendiente'`)
+  // Llamada como anon, dentro de una transacción, con x-forwarded-for simulado (como PostgREST).
+  const rpcIp = async (ip: string | null, fn: string, args: Record<string, unknown>): Promise<R> => {
+    const keys = Object.keys(args)
+    const call = keys.map((k, i) => `${k} => $${i + 1}::text`).join(', ')
+    await db.exec('begin')
+    try {
+      if (ip !== null) await db.query(`select set_config('request.headers', $1, true)`, [JSON.stringify({ 'x-forwarded-for': ip })])
+      await db.exec('set local role anon')
+      const r = await db.query(`select public.${fn}(${call}) as r`, keys.map(k => args[k]))
+      await db.exec('commit')
+      return { ok: true, v: (r.rows[0] as any).r }
+    } catch (e: any) {
+      await db.exec('rollback')
+      return { ok: false, err: String(e.message) }
+    }
+  }
+  const soloIp = (ip: string | null, n: number) => {
+    const llave = key(100 + (n % 100))
+    const pk = pkOf(llave, `ip${n}@lim.test`)
+    return rpcIp(ip, 'x100_masters_registro_solo', { p_persona: pk, p_clave_publica: S.clavePublica(llave, pk) })
+  }
+
+  // (a) CR5: la solicitud repetida no sobrescribe y marca la disputa.
+  const p = must(await org('disp.test', 'org-disp-0001', VN), 'alta disputa')
+  let r: R = await org('disp.test', 'org-disp-0001', VN)
+  let f = (await sql(`select dominios, verificadores, solicitudes, en_disputa, ultima_solicitud is not null as u from x100_masters.empresas where id = $1`, [p.empresa_id]))[0]
+  ok('10 la misma solicitud repetida suma solicitudes y no marca disputa', r.ok && r.v.estado === 'pendiente' && r.v.empresa_id === p.empresa_id && f.solicitudes === 2 && f.en_disputa === false && f.u === true, JSON.stringify(f))
+  r = await org('disp.test', 'org-disp-0001', V2)
+  f = (await sql(`select dominios, verificadores, solicitudes, en_disputa from x100_masters.empresas where id = $1`, [p.empresa_id]))[0]
+  ok('10 un verificador distinto responde pendiente, NO sobrescribe y marca disputa', r.ok && r.v.estado === 'pendiente' && r.v.empresa_id === p.empresa_id && f.verificadores.length === 1 && f.verificadores[0] === VN && f.solicitudes === 3 && f.en_disputa === true, JSON.stringify(f))
+  const p2 = must(await org('disp2.test', 'org-disp-0002', VN), 'alta disputa 2')
+  r = await org('otro-dominio.test', 'org-disp-0002', VN)
+  f = (await sql(`select dominios, verificadores, en_disputa from x100_masters.empresas where id = $1`, [p2.empresa_id]))[0]
+  ok('10 un dominio distinto tampoco sobrescribe y marca disputa', r.ok && f.dominios.length === 1 && f.dominios[0] === 'disp2.test' && f.en_disputa === true, JSON.stringify(f))
+
+  // (b) CR6: cubo por IP con cabecera simulada.
+  for (let i = 0; i < 10; i++) {
+    const x = await soloIp('1.2.3.4', i)
+    if (!x.ok) ok(`10 alta solo ${i + 1} de la misma IP pasa`, false, errTxt(x))
+  }
+  const lim = await sql(`select count(*)::int n from x100_masters.limites where accion = 'solo'`)
+  ok('10 diez altas solo de la misma IP quedan contadas en el cubo', lim[0].n === 10, JSON.stringify(lim))
+  r = await soloIp('1.2.3.4', 10)
+  ok('10 la 11.ª alta solo de la misma IP -> «demasiados registros»', rechazo(r, /demasiados registros/), errTxt(r))
+  r = await soloIp('1.2.3.4, 9.9.9.9', 11)
+  ok('10 x-forwarded-for con varias IP cuenta por la primera (sigue bloqueada)', rechazo(r, /demasiados registros/), errTxt(r))
+  r = await soloIp('5.6.7.8', 12)
+  ok('10 otra IP pasa', r.ok && r.v.solo === true, errTxt(r))
+  const guardado = await sql(`select cubo from x100_masters.limites`)
+  ok('10 el cubo guarda solo un sha256 (64 hex), nunca la IP', guardado.length > 0 && guardado.every(g => /^[0-9a-f]{64}$/.test(g.cubo)) && !JSON.stringify(guardado).includes('1.2.3.4'))
+  const nueva = (ip: string, n: number) => rpcIp(ip, 'x100_masters_alta_organizacion', { p_dominio: `ip${n}.test`, p_organizacion: `org-ip-000${n}`, p_verificador: VN })
+  for (let i = 0; i < 3; i++) {
+    const x = await nueva('1.2.3.4', i)
+    if (!x.ok) ok(`10 solicitud ${i + 1} de la misma IP pasa`, false, errTxt(x))
+  }
+  r = await nueva('1.2.3.4', 3)
+  ok('10 la 4.ª solicitud de organización de la misma IP -> «demasiadas solicitudes»', rechazo(r, /demasiadas solicitudes/), errTxt(r))
+  r = await rpcIp('1.2.3.4', 'x100_masters_alta_organizacion', { p_dominio: 'ip0.test', p_organizacion: 'org-ip-0000', p_verificador: VN })
+  ok('10 repetir una solicitud existente no cuenta contra el límite por IP', r.ok && r.v.estado === 'pendiente', errTxt(r))
+  r = await nueva('5.6.7.8', 4)
+  ok('10 otra IP pide su solicitud', r.ok && r.v.estado === 'pendiente', errTxt(r))
+  // Limpieza: lo de más de 1 h se borra dentro de la función y el cubo vuelve a abrir.
+  await sql(`update x100_masters.limites set momento = now() - interval '2 hours'`)
+  r = await soloIp('1.2.3.4', 13)
+  const resto = await sql(`select count(*)::int n from x100_masters.limites where momento < now() - interval '1 hour'`)
+  ok('10 pasada la hora, el cubo se vacía y la IP vuelve a pasar', r.ok && resto[0].n === 0, errTxt(r))
+  // La tabla de cubos no es legible por anon.
+  await db.exec('set role anon')
+  let leyo = true
+  try {
+    await db.query(`select * from x100_masters.limites`)
+  } catch {
+    leyo = false
+  }
+  await db.exec('reset role')
+  ok('10 anon no lee ni toca x100_masters.limites', !leyo)
+
+  // (c) Sin cabeceras sigue funcionando (solo rige el límite global).
+  r = await soloIp(null, 14)
+  ok('10 sin cabeceras la alta solo funciona', r.ok && r.v.solo === true, errTxt(r))
+  r = await org('sincab.test', 'org-sincab-0001', VN)
+  ok('10 sin cabeceras la solicitud de organización funciona', r.ok && r.v.estado === 'pendiente', errTxt(r))
+  let pasan = 0
+  for (let i = 15; i < 25; i++) if ((await soloIp(null, i)).ok) pasan += 1
+  ok('10 sin cabeceras 10 altas más pasan (sin cubo por IP)', pasan === 10, String(pasan))
 })
 
 console.log(fails === 0 ? '\nTODO OK' : `\n${fails} FALLA(S)`)

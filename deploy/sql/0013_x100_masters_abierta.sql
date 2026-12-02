@@ -1,5 +1,5 @@
 -- 0013 · x100-masters 0.9.0: alta abierta. Aditiva sobre 0012 (aplicada en producción).
--- NO APLICADA: la aplica Tomás en el SQL Editor, ANTES de publicar 0.9.0. Prueba local: scripts/x100_e2e_local.mts (pglite).
+-- APLICADA en producción 2026-12-02 06:03 MX. Prueba local: scripts/x100_e2e_local.mts (pglite).
 -- Contrato: docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md, sección 10 «0.9: alta abierta».
 --
 -- Qué hace:
