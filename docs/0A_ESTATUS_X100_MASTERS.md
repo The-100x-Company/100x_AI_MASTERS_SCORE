@@ -92,7 +92,50 @@ Datos (solo lectura, 2026-12-02):
 
 ## 5. Code review (0.9.0)
 
-<!-- CODE_REVIEW -->
+Subagente Opus, solo lectura, 2026-12-02 ~06:10 MX. Corrido desde el hilo 0.9.1.
+
+Sin hallazgos Críticos ni Altos. 7 Medios, 11 Bajos. La 0013 YA está aplicada (06:03): CR5, CR6 y CR7 están vivos en producción.
+
+### Comandos (raíz del repo, sobre 0.9.0 sin el pie nuevo)
+| Comando | Resultado |
+|---|---|
+| `claude plugin test plugins/x100-masters` | 230 pass, 0 fail, 25 archivos, EXIT 0 (con el pie nuevo `c460253`: 231 pass, 0 fail) |
+| `claude plugin validate .` | ✔ Validation passed, EXIT 0 (aviso: README sin línea `/plugin install x100-masters --marketplace …`) |
+| `npx -y -p typescript@5.6.3 tsc -p plugins/x100-masters --noEmit` | EXIT 2, 377 errores: 351 en `hooks/vendor/`, 21 en `*.test.*`, 5 TS5097 en `cripto.ts`. Cero en `register.tsx`, `llaves.ts`, `sobres.ts`, `score.ts` |
+
+### Tabla
+| Id | Severidad | Archivo:línea | Hallazgo | Escenario de falla | Arreglo | Horas-agente |
+|---|---|---|---|---|---|---|
+| CR1 | Media | `register.tsx:454`, `:523-537` | `post` trata cualquier 4xx (401/403/404/409) como sobre rechazado | Rotación de la llave publicable o `envia` en 404: cada equipo vacía su bandeja y marca `reenvio`; 60 días de historia no se reenvían hasta la próxima escala | `refused` solo con 400 + «sobre no válido»; lo demás reintenta; no marcar `reenvio` si hubo rechazos de días pasados | ~1 h |
+| CR2 | Media | `register.tsx:784-796` | El barrido marca hecho un día cuya lectura Haiku falló y fija `barrido = SWEEP` | Haiku caído o límite en el primer barrido: 60 días sin niveles de texto hasta la próxima escala, sin aviso | `done` solo si `parsed !== undefined`; fijar `barrido` solo con 0 pendientes o tras N intentos | ~1 h |
+| CR3 | Media | `llaves.ts:91-95`, `:139`; `register.tsx:305`, `:467` | Llave administrada rechazada queda «ajena» 3 días; nada la limpia si vuelve a servir; sin otra fuente la persona cae a Comunidad | Verificador mal cargado o rotación antes del servidor: toda la empresa 3 días sin ranking, enviando a Comunidad (doble conteo) | Reintentar la ajena 1 vez al día; al registrarse bien, borrar su huella de `ajenas` | ~1,5 h |
+| CR4 | Media | `llaves.ts:58-82`, `:217-223`, `:256-266`; `register.tsx:287` | Lectura fallida o JSON a medias se toma como archivo vacío y luego se reescribe entero | Otra sesión escribe a la vez: se reescribe `{_solo}` y se pierde la llave de empresa (en 100x también `X100_SCORE_PRIVATE`) | Distinguir «no existe» de «no se pudo leer»; con texto no vacío ilegible, no escribir | ~1 h |
+| CR5 | Media | `0013:153-161` | `alta_organizacion` sobrescribe dominios y verificadores de una solicitud pendiente de la misma organización, vía anon | Un miembro no admin con el id de organización cambia el verificador; 100x aprueba y la llave real del admin da «no coincide» | Si el verificador cambia, no sobrescribir (responder `pendiente`); guardar quién/cuándo para la aprobación | ~1 h |
+| CR6 | Media | `0013:74-76`, `:163-165` | Límites globales: 120 altas solo/h y 10 solicitudes/h para todos | Un script anónimo los agota cada hora: nadie entra a Comunidad ni pide alta | Límite por persona/clave pública (y por IP en la puerta si se puede) además del global | ~1,5 h |
+| CR7 | Media | `register.tsx:505`; `sobres.ts:172-186` | El reenvío de días pasados de una persona sola sella `nombre: who.nombre`; `armaSobrePasado` ignora `ctx.solo` | Rompe el contrato §10 (sobre mínimo sin nombre): hasta 60 sobres con nombre en Comunidad | `''` cuando `solo`, o que `armaSobrePasado` respete `ctx.solo` | ~0,5 h |
+| CR8 | Baja | `register.tsx:663`, `:722`; `rubric.ts:153` | `HAIKU_SYSTEM` sin marca de caché (el comentario dice que sí); ~2,5–3 k tokens, quizá bajo el mínimo de Haiku [?] | Barrido (hasta 60 llamadas) y cada ventana pagan el prefijo completo | `system` como bloque `{ text, cache: true }`; medir `cache_read`; si no alcanza, corregir el comentario | ~0,5 h |
+| CR9 | Baja | `areas.ts:492` | La llamada Haiku de áreas no pasa por `ask` | `consumo` del admin cuenta de menos; sin `cache_read`/`cache_write` | Usar `ask` | ~0,3 h |
+| CR10 | Baja | `register.tsx:704-707` | `evaluateDaily` lee y fija `daily` sin candado entre sesiones | Dos sesiones al cambiar de día: Sonnet dos veces | Candado en store como `barridoEnCurso` | ~0,5 h |
+| CR11 | Baja | `score.ts:45`; `register.tsx:505`; `0012:218` | `dayKey` en hora MX vs `current_date` UTC del servidor | 18:00–24:00 MX el día más viejo cae fuera: lote rechazado y hasta 61 POST uno a uno | Filtrar días pasados con 59 días de margen | ~0,3 h |
+| CR12 | Baja | `llaves.ts:64-65` vs 0.8.1 | El lector 0.8.1 descarta `_solo` al reescribir | Sesión 0.8.1 abierta: la 0.9.0 crea otra llave personal, persona duplicada en Comunidad 60 días | Documentar; opcional `_solo` también en store | ~0,3 h |
+| CR13 | Baja | `register.tsx:533-536` | Bandejas de registros viejos nunca se borran | Paso de solo a empresa o rotación: bandejas de hasta 60 sobres para siempre | Borrar bandejas ajenas al registro activo tras 60 días | ~0,3 h |
+| CR14 | Baja | `register.tsx:347` | Falla de `registro_solo` no se anota en `errores` | Sin rastro para diagnosticar «demasiados registros» | `anotaError($, 'registro')` | ~0,2 h |
+| CR15 | Baja | `register.tsx:472`, `:557`, `:1166` | Con `rechazo 'verificador'` no hay envío ni ranking, el panel no dice por qué y `/masters-llave` no guarda la llave | Empresa activa sin verificador en silencio; al cargarlo, todos repiten la llave | Estado «falta el verificador»; guardar la llave en ese caso | ~0,5 h |
+| CR16 | Baja | `register.tsx:238` | «Empresa sin alta» se guarda 24 h | Tras aprobar una pendiente, el admin sigue hasta 24 h como persona sola | Si está pendiente, preguntar cada hora | ~0,2 h |
+| CR17 | Baja | `register.tsx:1140`, `:1169` | `escribeAlmacen` sin `catch` en `/masters-llave` y `solicitaOrganizacion` | Anfitrión niega escritura en `~/.claude`: error crudo | `.catch` con mensaje propio | ~0,3 h |
+| CR18 | Baja | `tsconfig.json`; `0013:2` | `tsc` no sirve de control (377 errores); encabezado de 0013 dice «ANTES de publicar 0.9.0» | Errores de tipos reales pasan sin verse; encabezado engaña | `allowImportingTsExtensions`, excluir `vendor/`, tipos de pruebas; corregir encabezado | ~0,5 h |
+
+Descartado tras revisar: SECURITY DEFINER con `search_path = ''` en todo 0013; grants a anon solo execute; `equipo2` niega filas ajenas y vista admin a Comunidad; `registro_solo` no recibe sha256 del correo; esquema de 0013 cuadra con producción.
+
+Recomendación para 0.9.1 (no hay Crítico/Alto que obligue): CR7 (privacidad, 0,5 h), CR1, CR3, CR5, CR4 → ~5 h agente. Pruebas propuestas: `sobres.test.ts` (solo → nombre ''), `cifrado.test.tsx` (401/404 no vacían bandeja), `llaves.test.tsx` (ajena vuelve sola en < 24 h).
+
+### Alcance decidido para la 0.9.1 (2026-12-02 06:15 MX)
+
+- En el mod: CR7, CR1, CR2, CR3 y CR4, más el pie «By The 100x Co, V{version} >> …».
+- Caché de prompts: CR8 y CR9.
+- Arreglos rápidos: CR14, CR17 y CR18.
+- CR5 y CR6: SQL en `deploy/sql/0014_*.sql`, aditiva, probada en pglite. Se aplica en producción solo con el GO de Tomás.
+- Queda para después: CR10, CR11, CR12, CR13, CR15 y CR16 (bajos).
 
 ## 6. Hilos barridos (2026-12-02)
 
