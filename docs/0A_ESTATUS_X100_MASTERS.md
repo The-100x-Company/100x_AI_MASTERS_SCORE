@@ -131,9 +131,11 @@ Descartado tras revisar: SECURITY DEFINER con `search_path = ''` en todo 0013; g
 
 Recomendación para 0.9.1 (no hay Crítico/Alto que obligue): CR7 (privacidad, 0,5 h), CR1, CR3, CR5, CR4 → ~5 h agente. Pruebas propuestas: `sobres.test.ts` (solo → nombre ''), `cifrado.test.tsx` (401/404 no vacían bandeja), `llaves.test.tsx` (ajena vuelve sola en < 24 h).
 
-### Alcance decidido para la 0.9.1 (2026-12-02 06:15 MX)
+### Alcance decidido (2026-12-02 06:15 MX)
 
-- En el mod: CR7, CR1, CR2, CR3 y CR4, más el pie «By The 100x Co, V{version} >> …».
+- **0.9.1, publicada 06:16 MX** (`release` = `8250829`): CR7 y el pie «By The 100x Co, V{version} >> …».
+- **0.9.2, en construcción**, con el resto de esta lista:
+- En el mod: CR1, CR2, CR3 y CR4.
 - Caché de prompts: CR8 y CR9.
 - Arreglos rápidos: CR14, CR17 y CR18.
 - CR5 y CR6: SQL en `deploy/sql/0014_*.sql`, aditiva, probada en pglite. Se aplica en producción solo con el GO de Tomás.
