@@ -460,10 +460,15 @@ const touchDay = async ($: EngineInterface, change: (day: Usage[string]) => void
 
 // 0.7.0: one envelope per day and tool, sealed here. The server stores them and cannot read them.
 type Outcome = 'ok' | 'retry' | 'key' | 'refused'
+// 0.9.2 (CR1): the messages of `x100_masters_envia` (PostgREST answers 400 with them) that say an ENVELOPE is bad: «sobre no válido»
+// (with its reason: día, día fuera de rango, herramienta, llave_id, falta cifrado, campo no cifrado o demasiado grande), «sobres no
+// válidos» and «sobres demasiado grandes». Only those are refused and dropped. «demasiados sobres» («demasiados envíos» and «demasiadas
+// consultas» from the key check), 401, 403, 404, 409, 5xx and a network failure say nothing about the envelope: the queue stays.
+const SOBRE_MALO = /sobres? no válidos?|demasiado grande/
 const post = ($: EngineInterface, token: string, sobres: readonly Sobre[]): Promise<Outcome> =>
   $.http
     .fetch(SEND_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: token, p_sobres: sobres }) })
-    .then((response): Outcome => (response.ok ? 'ok' : /llave no válida/.test(response.text) ? 'key' : response.status >= 400 && response.status < 500 && !/demasiad/.test(response.text) ? 'refused' : 'retry'))
+    .then((response): Outcome => (response.ok ? 'ok' : /llave no válida/.test(response.text) ? 'key' : response.status === 400 && SOBRE_MALO.test(response.text) ? 'refused' : 'retry'))
     .catch((): Outcome => 'retry')
 
 // Seals today's envelope and sends it with whatever is still queued; only installs with the company key send.
@@ -546,7 +551,9 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   if (left.length > 0) nextBandeja[slot] = left
   else delete nextBandeja[slot]
   await $.store.set('outbox', nextBandeja)
-  if (first && !left.some(entry => past.includes(entry))) await $.store.set('reenvio', [...resent, mark].slice(-20))
+  // 0.9.2 (CR1): marked unless the send did not settle (retry or key) or a past envelope is still queued; a past day the server
+  // refused is dropped and does not stop the mark (otherwise every send would push the 60-day window again).
+  if (first && outcome !== 'retry' && outcome !== 'key' && !left.some(entry => past.includes(entry))) await $.store.set('reenvio', [...resent, mark].slice(-20))
 }
 
 // The ranking with nobody in it, to say why: this computer has no key, or its key opens none of the rows.
