@@ -21,6 +21,7 @@ Documentos que siguen vigentes (no se repiten aquí):
 | Migración 0013 (alta abierta) | **Aplicada** con GO de Tomás (`apply_migration` `x100_masters_0013_abierta`, sin `begin`/`commit` ni comentarios internos). Verificado: 2 funciones, «Comunidad · activa», `anon` con `execute` | 2026-12-02 06:03 |
 | Managed settings de ISMO (P0.1) | Hecho por Tomás: pegó el JSON con `ISM_SCORE_KEY` | 2026-12-02 ~06:10 (aviso del hilo padre) |
 | Envío de ISMO al ranking | **Funciona** para la cuenta ISMO de Tomás: 53 sobres 0.9.0 de ISMO (1 persona, días pasados + hoy). Resto del equipo: espera su siguiente sesión con la llave de Managed settings | 2026-12-02 06:13, consulta de solo lectura |
+| P0.3 ranking de ISMO en el app real | **Funciona, con 1 persona**: portal regenerado por el app a las 06:29 (TMGRAM, cuenta ISMO, 0.9.1 tras `/reload-plugins`): pestaña «Ranking ISMO Motors» con la fila de Tomás; pie «By The 100x Co, V0.9.1 >> 475 prompts…». Capturas 1440 y 375 px (sin scroll horizontal) en `C:\100x\zScratch\x100-p03-ranking\` (fuera del repo: llevan nombres). El resto de ISMO aparece cuando abra sesión nueva (P0.4) | 2026-12-02 06:32 |
 | Envío de 100x | 1 persona, sobres 0.9.0 | 2026-12-02 (el servidor guarda solo el día) |
 | Ranking legado (`x100_masters.envios`, en claro) | Congelado; último envío 0.6.0 | 2026-11-30 08:36 |
 | TMGRAM | 0.9.0 en caché local; app real sin verificar | 2026-12-02 05:53 |
