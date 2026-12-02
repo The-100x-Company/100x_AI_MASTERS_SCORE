@@ -15,15 +15,16 @@ Documentos que siguen vigentes (no se repiten aquí):
 | Tarea | Estado | Último dato real (MX) |
 |---|---|---|
 | Código 0.9.1 en `main` y `release` (`8250829`), etiqueta y release `x100-masters-v0.9.1` | Publicado: pie «By The 100x Co, V{versión} >> …» (banda y portal) y CR7. 232 pruebas, validate y `build.py --check` en verde; e2e pglite no corrido (sin pglite instalado; el cambio no toca el contrato). Portal capturado a 375 (es) y 1440 (en) en `C:\100x\zScratch\x100-091-pie\`; banda en el app real: sin verificar | 2026-12-02 06:12 |
-| Comunidad (persona sola, desde 0013) | 1 alta `personal`, 1 persona, 18 sobres (incluye días pasados con nombre sellado con su llave personal: CR7, ya cerrado en 0.9.1). Probable miembro de ISMO sin llave: contará doble 60 días cuando llegue P0.1 | 2026-12-02 06:11, consulta de solo lectura |
+| Comunidad (persona sola, desde 0013) | 1 alta `personal` (06:08), 1 persona, 18 sobres (días pasados con nombre sellado con su llave personal: CR7, cerrado en 0.9.1). No es la cuenta ISMO de Tomás ni está en `perfiles`, `admins` o `aceptados`; el servidor no guarda su dominio, así que su empresa es [?]. Si es de ISMO, contará doble 60 días | 2026-12-02 06:14, consulta de solo lectura |
 | Etiquetas `x100-masters-v0.8.1` y `v0.9.0` | Publicadas | 2026-12-02 05:55 |
 | Remoto del clon local | Apunta a `100x_AI_MASTERS_SCORE` | 2026-12-02 05:57 |
 | Migración 0013 (alta abierta) | **Aplicada** con GO de Tomás (`apply_migration` `x100_masters_0013_abierta`, sin `begin`/`commit` ni comentarios internos). Verificado: 2 funciones, «Comunidad · activa», `anon` con `execute` | 2026-12-02 06:03 |
-| Envío de ISMO al ranking | **Roto**: 0 sobres de ISMO después de esta hora | 2026-11-30 10:26 |
+| Managed settings de ISMO (P0.1) | Hecho por Tomás: pegó el JSON con `ISM_SCORE_KEY` | 2026-12-02 ~06:10 (aviso del hilo padre) |
+| Envío de ISMO al ranking | **Funciona** para la cuenta ISMO de Tomás: 53 sobres 0.9.0 de ISMO (1 persona, días pasados + hoy). Resto del equipo: espera su siguiente sesión con la llave de Managed settings | 2026-12-02 06:13, consulta de solo lectura |
 | Envío de 100x | 1 persona, sobres 0.9.0 | 2026-12-02 (el servidor guarda solo el día) |
 | Ranking legado (`x100_masters.envios`, en claro) | Congelado; último envío 0.6.0 | 2026-11-30 08:36 |
 | TMGRAM | 0.9.0 en caché local; app real sin verificar | 2026-12-02 05:53 |
-| TMGRAM · cuenta ISMO de Tomás | Llave de ISMO en `~/.claude/x100-score-keys.json`. **Alta verificada** en `llaves` (ISMO, `team`, admin, con perfil, 05:57:27). Sobres de ISMO de esa alta: 0 todavía (`usos` = 0) | 2026-12-02 05:58, consulta de solo lectura |
+| TMGRAM · cuenta ISMO de Tomás | Alta verificada (05:57, admin, con perfil), último uso 06:12. El `env` de una sesión de ISMO en TMGRAM trae `X100_SCORE_KEY` = `ISM_SCORE_KEY` (comparado con Bitwarden sin imprimir); `settings.json` sigue con la de 100x. `~/.claude/remote-settings.json` en disco es del 2026-11-30 06:10 y no trae `env` (el app de escritorio pasa la llave por su cuenta). Ranking de ISMO en el app real: sin captura (P0.3) | 2026-12-02 06:15 |
 | Perfil combinado de Tomás (cuentas ISMO y 100x) | Ya configurado en `x100_masters.perfiles` (un perfil, 4 correos). Falta que la cuenta ISMO se registre; el perfil queda fijo en ese registro | 2026-11-29 21:53 |
 | Copia de desarrollo 0.5.4 (probable «1 error during load») | Apartada en `~/.claude/dev-mods/z_pausados_175c2dee/x100-masters-0.5.4-dev` | 2026-12-02 05:55 |
 | Pruebas del mod | Ver §5 (re-corridas en el code review) | §5 |
