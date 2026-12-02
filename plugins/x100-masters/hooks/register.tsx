@@ -358,7 +358,14 @@ const enrollSolo = async ($: EngineInterface, who: Who, key: Llave): Promise<Alt
     const response = await $.http
       .fetch(REGISTER_SOLO_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_persona: pk, p_clave_publica: clavePublica(key, pk) }) })
       .catch(() => undefined)
-    if (response === undefined || !response.ok) return null
+    if (response === undefined) return null
+    // 0.9.2 (CR14): a refusal by the server leaves a trace (to diagnose «demasiados registros»); no connection does not (it would add
+    // one every two minutes).
+    if (!response.ok) {
+      await anotaError($, 'registro')
+
+      return null
+    }
     try {
       const answer = JSON.parse(response.text) as RespuestaAlta
       if (typeof answer.llave !== 'string' || typeof answer.empresa_id !== 'string') return null

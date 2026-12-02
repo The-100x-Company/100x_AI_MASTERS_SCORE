@@ -28,7 +28,7 @@ const wait = async (until: () => boolean) => {
   for (let i = 0; i < 400 && !until(); i++) await new Promise(resolve => setTimeout(resolve, 5))
 }
 
-const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: { key: boolean; store?: [string, unknown][]; refuse?: string; combinado?: () => string | null; empresaNula?: boolean; envia?: (sent: Sealed[]) => { status: number; text: string } | null }) => {
+const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: { key: boolean; store?: [string, unknown][]; refuse?: string; combinado?: () => string | null; empresaNula?: boolean; solo?: 'rechaza' | 'sin-red'; envia?: (sent: Sealed[]) => { status: number; text: string } | null }) => {
   const mem = new Map<string, unknown>([['barrido', 'v3'], ['areasFallo', Date.now()], ...(options.store ?? [])])
   const calls: Call[] = []
   const sobres: Sealed[] = []
@@ -53,6 +53,8 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
   on('http.fetch', (_$, e) => {
     const body = String(e.init?.body ?? '')
     calls.push({ url: e.url, body })
+    if (/registro_solo/.test(e.url) && options.solo === 'rechaza') return { value: { ok: false, status: 400, text: JSON.stringify({ message: 'demasiados registros' }), headers: {} } } as never
+    if (/registro_solo/.test(e.url) && options.solo === 'sin-red') return { deny: 'offline' }
     if (/registro_solo/.test(e.url)) return reply({ llave: 'tok-solo', empresa: 'Comunidad', empresa_id: COMUNIDAD, ranking: null, perfil: false, interna: false, solo: true })
     if (/registro2/.test(e.url)) {
       registered = body
@@ -286,6 +288,26 @@ test('the ranking says why it is empty: key missing or key that does not match; 
   // Only the one person carries it, and only its score and account count: the rest of the combined profile does not travel.
   expect(all.match(/"combinado":/g)?.length).toBe(1)
   expect(all.includes('"nivel":"Transformador"')).toBe(false)
+})
+
+// ---- 0.9.2 (CR14): a refused «Comunidad» registration leaves a trace; a missing connection does not
+
+test('0.9.2: when the server refuses the registration of a person on their own, it is counted in errores.registro', async ($, on) => {
+  const h = harness($, on, { key: false, solo: 'rechaza' })
+  await h.tenPrompts()
+  await wait(() => h.calls.some(call => /registro_solo/.test(call.url)))
+  await wait(() => h.mem.get('errores') !== undefined)
+  expect((h.mem.get('errores') as Record<string, number>).registro).toBe(1)
+  expect(h.mem.get('altaSolo')).toBeUndefined()
+  expect(h.sobres).toEqual([])
+})
+
+test('0.9.2: no connection is not counted as a refused registration (it would add one every two minutes)', async ($, on) => {
+  const h = harness($, on, { key: false, solo: 'sin-red' })
+  await h.tenPrompts()
+  await wait(() => h.calls.some(call => /registro_solo/.test(call.url)))
+  await new Promise(resolve => setTimeout(resolve, 150))
+  expect(h.mem.get('errores')).toBeUndefined()
 })
 
 // ---- 0.9.2 (CR1): only an envelope the server says is bad is dropped; any other failure keeps the queue and retries
