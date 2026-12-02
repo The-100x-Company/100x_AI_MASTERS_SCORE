@@ -180,7 +180,8 @@ export const armaSobrePasado = (ctx: Contexto, dia: string, enviado: string, nom
     llave_id: ctx.llave.id,
     // 0.8: only the day leaves in plain; the instant travels sealed inside `cifrado`.
     enviado: enviado.slice(0, 10),
-    cifrado: sella(ctx.llave, aad('cifrado'), JSON.stringify({ nombre, puntaje, enviado })),
+    // 0.9.1 (CR7): a person on their own («Comunidad») sends no name, as in today's envelope.
+    cifrado: sella(ctx.llave, aad('cifrado'), JSON.stringify({ nombre: ctx.solo === true ? '' : nombre, puntaje, enviado })),
     copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aadCopia(ctx.empresaId, HERRAMIENTA, dia), JSON.stringify({ org: ctx.empresa, seudo: seudonimo(ctx.llave, ctx.persona), puntaje, dia })),
   }
 }

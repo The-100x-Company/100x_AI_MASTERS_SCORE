@@ -246,3 +246,9 @@ test('the portal is called tu-ai-score, and the ranking title carries a lock cou
   expect(marked).toContain(`aria-label="${label}"`)
   expect(marked).toMatch(/<h2>[^<]*<span class="omit"[^>]*><svg[^>]*class="lock"[\s\S]*?<b>7<\/b><\/span><\/h2>/)
 })
+
+test('a past day of a person on their own carries no name (0.9.1, CR7)', () => {
+  const sobre = armaSobrePasado({ ...ctx(false), solo: true }, '2026-11-20', 'x', NOMBRE, 55)
+  expect(JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', '2026-11-20', 'cifrado'), sobre.cifrado) ?? 'null')).toEqual({ nombre: '', puntaje: 55, enviado: 'x' })
+  expect(JSON.stringify(sobre)).not.toContain(NOMBRE)
+})
