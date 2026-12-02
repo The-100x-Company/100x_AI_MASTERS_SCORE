@@ -14,6 +14,10 @@ Documentos que siguen vigentes (no se repiten aquí):
 
 | Tarea | Estado | Último dato real (MX) |
 |---|---|---|
+| Código 0.9.2 en `main` y `release` (`8c77c66`), etiqueta `x100-masters-v0.9.2` | Publicado: CR1, CR2, CR3, CR4, CR8, CR9, CR14, CR17 + 2 arreglos de la revisión Opus (historial de 60 días solo con barrido cerrado; `/masters-llave` aparta un archivo de llaves dañado a `.corrupto`; BOM tolerado). 266 pruebas, validate, `build.py --check` y e2e pglite 0001–0014 «TODO OK». Revisión Opus del diff: «publicable». En el app real: sin verificar | 2026-12-02 06:45 |
+| CR8 caché de Haiku | Marca de caché puesta en `HAIKU_SYSTEM`. `cache_read` real **sin medir**: base de hoy en el store del mod antes de 0.9.2 = 3 llamadas, `cache_leida` 0, `cache_escrita` 3 180. Se mide tras `/reload-plugins` y una ventana de 10 prompts | 2026-12-02 06:45 |
+| Migración 0014 (CR5, CR6) | En `main` (`a22c3ba`), **no aplicada**: espera GO de Tomás. Riesgo: primer valor de `x-forwarded-for` falseable; frena el tope global | 2026-12-02 06:20 |
+| Pendiente 0.9.3 (menores de la revisión) | `apartaCorrupto` antes de validar la llave (puede duplicar a una persona sola en Comunidad); `.corrupto` se sobrescribe; `leeAlmacen` no quita BOM. ~1 h agente | 2026-12-02 06:44 |
 | Código 0.9.1 en `main` y `release` (`8250829`), etiqueta y release `x100-masters-v0.9.1` | Publicado: pie «By The 100x Co, V{versión} >> …» (banda y portal) y CR7. 232 pruebas, validate y `build.py --check` en verde; e2e pglite no corrido (sin pglite instalado; el cambio no toca el contrato). Portal capturado a 375 (es) y 1440 (en) en `C:\100x\zScratch\x100-091-pie\`; banda en el app real: sin verificar | 2026-12-02 06:12 |
 | Comunidad (persona sola, desde 0013) | 1 alta `personal` (06:08), 1 persona, 18 sobres (días pasados con nombre sellado con su llave personal: CR7, cerrado en 0.9.1). No es la cuenta ISMO de Tomás ni está en `perfiles`, `admins` o `aceptados`; el servidor no guarda su dominio, así que su empresa es [?]. Si es de ISMO, contará doble 60 días | 2026-12-02 06:14, consulta de solo lectura |
 | Etiquetas `x100-masters-v0.8.1` y `v0.9.0` | Publicadas | 2026-12-02 05:55 |
