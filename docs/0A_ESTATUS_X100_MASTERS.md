@@ -139,12 +139,17 @@ Recomendación para 0.9.1 (no hay Crítico/Alto que obligue): CR7 (privacidad, 0
 ### Alcance decidido (2026-12-02 06:15 MX)
 
 - **0.9.1, publicada 06:16 MX** (`release` = `8250829`): CR7 y el pie «By The 100x Co, V{version} >> …».
-- **0.9.2, en construcción**, con el resto de esta lista:
+- **0.9.2, publicada** (`release` = `8c77c66`): el resto de esta lista. La revisión Opus del diff encontró 2 fallas medias, las corrigió en `b7c59f1` y la marcó «publicable». 266 pruebas pasan y el e2e pglite 0001–0014 sale bien. Incluye:
 - En el mod: CR1, CR2, CR3 y CR4.
 - Caché de prompts: CR8 y CR9.
 - Arreglos rápidos: CR14, CR17 y CR18.
 - CR5 y CR6: SQL en `deploy/sql/0014_*.sql`, aditiva, probada en pglite. Se aplica en producción solo con el GO de Tomás.
-- Queda para después: CR10, CR11, CR12, CR13, CR15 y CR16 (bajos).
+- Abierto: 0014 escrita y probada, **sin aplicar** (espera el GO de Tomás). CR8 sin medir: la base de hoy, antes de la 0.9.2, da `cache_read` 0 y `cache_write` 3 180 en 3 llamadas.
+- 0.9.3 (~1 h agente):
+  - `apartaCorrupto` corre antes de validar la llave y puede duplicar a una persona sola.
+  - `.corrupto` se sobrescribe.
+  - `leeAlmacen` no quita el BOM.
+- Después: CR10, CR11, CR12, CR13, CR15 y CR16 (bajos).
 
 ## 6. Hilos barridos (2026-12-02)
 
