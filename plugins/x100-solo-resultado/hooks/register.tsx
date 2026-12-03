@@ -19,6 +19,8 @@ const FORMAT = [
   '  **TUS PRÓXIMAS ACCIONES**: numeradas, lo mas importante primero. Bajo cada accion, bullets de recomendacion:',
   '    el primer bullet es la recomendacion (lo que deberia hacer). Si hay alternativas reales, agrega 2 bullets mas',
   '    (3 opciones en total); si la recomendacion es una sola, deja solo ese bullet.',
+  '- Un codigo nunca va solo (decision D1, hallazgo F09, feedback 1bd6ba38, PR #150, fase F11...). Cada codigo va en su propia linea:',
+  '  `Codigo >> descripcion de 5 o 6 palabras`. Ej: "Recomendado: GO para API completa" y debajo "D1 >> cobro API lo emite asesor real".',
   '- No escribas mensajes intermedios largos: el usuario no los ve.',
 ].join('\n')
 

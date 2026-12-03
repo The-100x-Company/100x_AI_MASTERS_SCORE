@@ -50,3 +50,18 @@ test('a final reply in the four-part format stays visible', async ($, on) => {
   expect(await step.find({ type: 'Text', text: /reviso/ })).toBeUndefined()
   await step.unmount()
 })
+
+test('the injected format carries the rule: a code never goes alone', async ($, on) => {
+  const seen: string[][] = []
+  // Last handler: records the context the plugin added to the prompt.
+  on('prompt.submit', (_$, e) => {
+    seen.push([...((e as { context?: string[] }).context ?? [])])
+
+    return { text: e.text } as never
+  })
+
+  await $.prompt.submit({ text: 'hola', wait: false, origin: { kind: 'composer' } } as never)
+  const injected = seen.flat().join('\n')
+  expect(injected).toMatch(/Un codigo nunca va solo/)
+  expect(injected).toMatch(/D1 >> cobro API lo emite asesor real/)
+})
