@@ -305,3 +305,49 @@ servidor no puede saber si quien pide es admin de esa empresa; lo confirma 100x 
 
 **Qué queda en claro, además de §9:** en `empresas`, las empresas pendientes (dominio, id de organización, verificador); en `sobres` de la
 Comunidad, persona_k de la persona sola (derivada de su llave personal, sin el correo).
+
+## 11. 0.10: Score abierto (AFD D1–D16, 2026-12-07)
+
+Migración `deploy/sql/0015_x100_masters_abierto.sql` (aditiva sobre 0013; sustituye a 0014, que nunca se aplicó). Prueba: `scripts/x100_e2e_local.mts`,
+sección 11. Plan y preguntas abiertas: [0A_PLAN_X100_MASTERS_010.md](0A_PLAN_X100_MASTERS_010.md).
+
+**Invariantes (D15).** No cambian: el formato de `X100_SCORE_KEY`, persona_k, seudónimo, AAD, `parDeInstalacion`, el esquema `x100-masters/6`
+ni las firmas que usa la 0.9.x (`registro2`, `registro_solo`, `envia`, `equipo2`, `global`). Los campos nuevos de los sobres son opcionales y
+van dentro del cifrado. El almacén y el store se migran en su lugar. Nadie borra datos ni reinstala.
+
+**D1 · La organización es su llave.** `huella = hex(sha256(utf8(verificadorHex(K))))`; el servidor guarda `empresas.huellas` (una por
+verificador). Alta: `x100_masters_registro3(p_persona = persona_k, p_clave_publica, p_prueba, p_huella)`: sin dominio, sin id de organización y
+sin correo. Responde como `registro2` más `ve_100x` y `combina`. Si responde `empresa: null`, el mod prueba `registro2` (camino 0.9) y después la
+comunidad. Organización nueva: `/masters-llave <llave> [nombres|numeros|nada]` con rol owner, primary_owner o admin llama
+`x100_masters_alta_org(p_nombre, p_verificador, p_ve_100x)`, que la crea **activa** (nombre = `organizationName` de `~/.claude.json`; si no hay,
+el dominio sin TLD). Quien no tiene la llave no obtiene nada: no hay aprobación de 100x. Admin = rol declarado (`equipo2`); la tabla `admins`
+solo vale para altas por `registro2`.
+
+**D2 · Qué ve 100x.** `empresas.ve_100x` ∈ `nada | numeros | nombres`; lo nuevo nace en `nombres`, lo que existía queda en `numeros` hasta el OK
+de Tomás por empresa. Persona sola: decide ella (`/masters-datos 100x <opción>`, por defecto `nombres`). La copia (`copia_100x`, esquema /6)
+suma, opcionales: `nombre` (solo con `nombres` y aviso D8 ya mostrado) y `combinado: { puntaje, nivel, categorias, cuentas }` (D4). Con `nada`
+el mod no arma copia y el servidor la descarta. El tab 100x muestra `nombre` cuando viene; si no, «Usuario NN».
+
+**D3–D6 · Cuentas enlazadas.** Llave personal de enlace `P` (32 bytes): `HKDF(sha256(K de la cuenta ‖ persona_k ‖ id de instalación ‖ 48
+Math.random ‖ hora), "x100-score/enlace")`. Código = `e1.<b64u(P)>`; `/masters-enlazar` lo muestra (`isTextDisplayOnly`), `/masters-enlazar
+e1.…` lo usa en la otra cuenta, `/masters-enlazar salir` desenlaza, `oculto | visible` decide si esa organización ve el combinado (D5, por
+defecto visible). `P` se guarda en la entrada de la organización del almacén (`enlace`). `grupo = hex(HKDF(P, "x100-score/grupo"))[0..32]`.
+RPC: `enlaza(p_llave, p_grupo)` (máximo `parametros.max_cuentas`, hoy 2; «grupo lleno»), `desenlaza(p_llave)`, `resumen(p_llave, p_dia, p_sobre)`
+con `sobre = sella(P, "<grupo>|<empresa>|<persona_k>|resumen", { uso, texto, dayText })` y `grupo(p_llave)` → `{ grupo, max, cuentas: [{
+empresa, persona, yo, dia, sobre }] }`. Cada envío: sube su resumen, abre los del grupo con `P`, combina (regla §6: uso sumado, mejor nivel de
+texto, `buildProfile`) y pone `combinado` en su `cifrado` y en la copia, salvo que la organización lo bloquee (`combina: false`) o la cuenta
+esté en `oculto`. 100x ya no combina: la 0.10 deja de mandar `aporte_100x`, no llama `aportes`/`combina` e ignora `combinado` de `equipo2`.
+**Límite declarado:** el motor no tiene aleatorio seguro; `P` depende sobre todo de `K`, que nadie fuera de la organización tiene. El código
+queda en el historial de la conversación donde se pega, como la línea de `/masters-llave`.
+
+**D7.** `cifrado_admin` = `{ consumo, rol }`. Resumen y recomendaciones no salen del equipo.
+
+**D8 · Aviso.** El owner acepta por la organización al instalarla. Cada persona ve una vez el aviso (qué sale, a quién, y los comandos). Hasta
+verlo, la copia no lleva `nombre`. `/masters-datos` muestra el último envío tal como salió (en claro, desde el store local) y qué ve 100x;
+`/masters-pausa` detiene y reanuda los envíos. Sin clics obligatorios.
+
+**D12.** `parametros.tope_personas` = 30 000: ninguna alta nueva pasa el tope (`cupo lleno`), y tampoco empresas nuevas. Nada más se fuerza.
+
+**D14.** Con un alta de organización válida y un `altaSolo` en el store, el mod llama `x100_masters_retira_solo(altaSolo.llave)` una vez:
+el servidor anota la persona en `retiradas` (global ya no la cuenta) y revoca sus tokens de comunidad. Si después vuelve a la comunidad,
+`registro_solo` la quita de `retiradas`.
