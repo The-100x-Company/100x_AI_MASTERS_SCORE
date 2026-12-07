@@ -60,6 +60,8 @@ export const panel = {
     pistaDatos: '[100x nombres|numeros|nada]',
     pausa: 'Pausa o reanuda los envíos de AI Score (tu panel local sigue)',
     pistaPausa: '[estado]',
+    enlazar: 'Enlaza tus cuentas de Claude en un solo AI Score combinado (sin argumento: tu código de enlace)',
+    pistaEnlazar: '[código|salir|oculto|visible]',
     portalAbierto: 'Portal abierto en el navegador.',
     panelAbierto: '{titulo} abierto.',
   },
@@ -97,6 +99,27 @@ export const panel = {
   pausa: {
     activa: 'Envíos en pausa. Tu panel local sigue. /masters-pausa los reanuda.',
     reanudada: 'Envíos reanudados.',
+  },
+  // Cuentas enlazadas (D3-D6). El código nunca sale del equipo: solo lo ve quien lo pide.
+  enlace: {
+    codigo: 'Código de enlace: {codigo}',
+    como: 'Pégalo en tu otra cuenta con /masters-enlazar <código>. {estado}',
+    estado: 'Cuentas enlazadas: {n}/{max} · {vista}.',
+    vista: { visible: 'visible', oculto: 'oculto' },
+    sinCuenta: 'Esta cuenta no tiene organización ni correo: no se puede enlazar.',
+    invalida: 'Código no válido: debe verse como e1.… (cópialo completo).',
+    unida: 'Cuenta enlazada: {n}/{max}.',
+    lleno: 'El grupo está lleno: el máximo es {max} cuentas.',
+    sinServidor: 'El servidor todavía no está listo para enlazar cuentas. Tu código queda guardado en este equipo.',
+    sinConexion: 'No se pudo enlazar ahora. Tu código queda guardado y se reintenta solo.',
+    pendiente: 'Tu código queda guardado. La cuenta se enlaza en el siguiente envío.',
+    pausada: 'Los envíos están en pausa: la cuenta se enlaza al reanudarlos.',
+    salio: 'Cuenta desenlazada. El código se borró de este equipo.',
+    noSalio: 'No se pudo desenlazar ahora. Tu código sigue guardado: vuelve a intentarlo.',
+    sinEnlace: 'No hay cuentas enlazadas. Escribe /masters-enlazar para crear tu código.',
+    ocultado: 'Combinado oculto: tu organización ya no ve el puntaje combinado de tus cuentas.',
+    visibleAhora: 'Combinado visible: tu organización ve el puntaje combinado de tus cuentas.',
+    noGuarda: 'No se pudo guardar el código en este equipo. Vuelve a intentarlo.',
   },
   // Aviso de una sola vez (D8): qué sale y a quién.
   aviso: {
