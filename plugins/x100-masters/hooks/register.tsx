@@ -14,10 +14,12 @@ import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pick
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
-import { apartaCorrupto, cambiaAlmacen, conAjena, conLlave, cuentaActiva, homeOf, leeClaudeJson, llaves, llaveSolo, nombreOrg, origenTexto, separatorOf, sinAjena } from './llaves'
+import { apartaCorrupto, cambiaAlmacen, conAjena, conEnlace, conLlave, conOculto, cuentaActiva, enlaceDe, homeOf, leeAlmacen, leeClaudeJson, llaves, llaveSolo, nombreOrg, origenTexto, separatorOf, sinAjena } from './llaves'
 import type { Llaves } from './llaves'
 import { armaSobreCon, armaSobrePasado, clavePublica, ESQUEMA, esVe } from './sobres'
 import type { Claro, Combinado, Contexto, Sobre, Ve } from './sobres'
+import { abreOtros, codigoDe, combinaGrupo, DIAS_RESUMEN, generaEnlace, grupoDe, parseCodigo, sellaResumen } from './enlace'
+import type { RespuestaGrupo, Resumen } from './enlace'
 import { construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
 import { huellaDe, huellaOrg, parseLlave, personaK, pruebaDe, secretoInterno, verificadorHex } from './cripto'
@@ -64,6 +66,11 @@ const GLOBAL_ENDPOINT = `${BASE}/x100_masters_global`
 const REGISTER3_ENDPOINT = `${BASE}/x100_masters_registro3`
 const ALTA_ORG_ENDPOINT = `${BASE}/x100_masters_alta_org`
 const RETIRA_SOLO_ENDPOINT = `${BASE}/x100_masters_retira_solo`
+// 0.10 (D3-D6): the account link: join a group, leave it, upload this account's sealed summary, read the group.
+const ENLAZA_ENDPOINT = `${BASE}/x100_masters_enlaza`
+const DESENLAZA_ENDPOINT = `${BASE}/x100_masters_desenlaza`
+const RESUMEN_ENDPOINT = `${BASE}/x100_masters_resumen`
+const GRUPO_ENDPOINT = `${BASE}/x100_masters_grupo`
 const PUBLISHABLE_KEY = 'sb_publishable_BBepv64edBJZsgY90-ZZOQ_V0j81N55'
 const HEADERS = { 'content-type': 'application/json', apikey: PUBLISHABLE_KEY }
 const PERSON = new Set(['composer', 'bridge'])
@@ -500,15 +507,127 @@ const veEfectivo = async ($: EngineInterface, alta: Alta | null, solo: boolean):
 // toast the mod already uses for one-off messages. No click is asked.
 const avisoTexto = (ve: Ve, solo: boolean): string => `${solo ? t().panel.aviso.solo : t().panel.aviso.empresa} ${t().panel.aviso.ve[ve]} ${t().panel.aviso.nunca} ${t().panel.aviso.comandos}`
 
-// 0.10: the combined profile at hand for the copy and the sealed row. Today: the one 0.9 kept for this registration (`combinadoPropio`),
-// dropped after a week when it says when it was calculated (100x no longer recalculates it). Seam for the account link (D3-D6): this
-// is the one place that decides which combined profile an envelope carries.
-const combinadoVigente = async ($: EngineInterface, slot: string, now: number): Promise<Combinado | null> => {
-  const propio = await load<{ slot?: string; combinado?: Combinado } | null>($, 'combinadoPropio', null)
-  if (propio?.slot !== slot || propio.combinado === undefined) return null
-  const at = propio.combinado.calculado === undefined ? NaN : Date.parse(propio.combinado.calculado)
+// ── 0.10 (D3-D6): the account link ────────────────────────────────────────────────────────────────────────────────────────────
+// The link key `P` lives in the key file (the organization's entry) and nowhere else. Here only what the group needs is kept: the
+// group id (HKDF of P, which the server sees anyway), whether this account joined, the size of the group, and the combined profile of
+// the last read. `slot` ties it to the registration; another registration or another group starts it over.
+type EnlaceEstado = { slot: string; grupo: string; unido?: boolean; n?: number; max?: number; intentoAt?: number; leidoAt?: number; combinado?: Combinado | null }
+const ENLACE_HORA = 60 * 60_000
+const objeto = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-  return Number.isFinite(at) && now - at > 7 * DAY ? null : propio.combinado
+// One call of the link RPCs. `lleno`: the group has its maximum of accounts (`max` when the answer says it); `falta`: the server does not
+// have the function yet (404, PGRST202); `llave`: the token is dead; `red`: no answer.
+type Rpc = { ok: true; data: unknown } | { ok: false; motivo: 'lleno' | 'falta' | 'llave' | 'error' | 'red'; max?: number }
+const rpc = async ($: EngineInterface, url: string, body: Record<string, unknown>): Promise<Rpc> => {
+  const response = await $.http.fetch(url, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) }).catch(() => undefined)
+  if (response === undefined) return { ok: false, motivo: 'red' }
+  let data: unknown = null
+  try {
+    data = JSON.parse(response.text)
+  } catch {
+    // Not JSON: the text is read below.
+  }
+  if (response.ok) return { ok: true, data }
+  if (faltaFuncion(response)) return { ok: false, motivo: 'falta' }
+  const max = objeto(data) && typeof data.max === 'number' ? data.max : undefined
+  if (/grupo lleno/.test(response.text)) return { ok: false, motivo: 'lleno', ...(max === undefined ? {} : { max }) }
+
+  return { ok: false, motivo: /llave no válida/.test(response.text) ? 'llave' : 'error' }
+}
+
+// The link key of the active account (its organization's entry in the key file) and its hidden flag.
+const enlaceLocal = async ($: EngineInterface): Promise<{ org: string; codigo: string | null; oculto: boolean }> => {
+  const cuenta = await cuentaActiva($)
+
+  return { org: cuenta.org, ...enlaceDe(await leeAlmacen($), cuenta.org) }
+}
+
+// What the group is told about this account: the usage of the last 45 days, the text levels and the per-day text readings. No email hash.
+const resumenPropio = async ($: EngineInterface, now: number): Promise<Resumen> => {
+  const from = dayKey(now - DIAS_RESUMEN * DAY)
+  const dayText = await load<DayText>($, 'dayText', {})
+
+  return {
+    uso: prune(await load<Usage>($, 'usage', {}), now, DIAS_RESUMEN),
+    texto: await load<Record<string, TextLevel>>($, 'text', {}),
+    dayText: Object.fromEntries(Object.entries(dayText).filter(([key]) => key >= from)),
+  }
+}
+
+// What a join tells the state: that this account is in, and how big the group is.
+const anotaUnion = (estado: EnlaceEstado, result: Rpc): void => {
+  estado.unido = result.ok
+  if (result.ok && objeto(result.data)) {
+    if (typeof result.data.cuentas === 'number') estado.n = result.data.cuentas
+    if (typeof result.data.max === 'number') estado.max = result.data.max
+  }
+}
+
+// The link in the send cycle. With a link key and a valid alta: join once per (slot, group), upload this account's sealed summary, read
+// the group, open the others' summaries and keep the combined profile. All of it together, at most once an hour (the first time at once);
+// a failure only waits for the next hour and never blocks the normal send. `/masters-pausa` stops the send, so no link traffic either.
+const cicloEnlace = async ($: EngineInterface, alta: Alta, now: number): Promise<void> => {
+  try {
+    const local = await enlaceLocal($)
+    const p = parseCodigo(local.codigo ?? undefined)
+    if (p === null || alta.llave === undefined || alta.empresa_id === undefined || alta.personaK === undefined) return
+    const slot = slotDe(alta)
+    const grupo = grupoDe(p)
+    const kept = await load<EnlaceEstado | null>($, 'enlace', null)
+    const estado: EnlaceEstado = kept !== null && kept.slot === slot && kept.grupo === grupo ? kept : { slot, grupo }
+    if (estado.intentoAt !== undefined && now - estado.intentoAt < ENLACE_HORA) return
+    estado.intentoAt = now
+    try {
+      if (estado.unido !== true) {
+        anotaUnion(estado, await rpc($, ENLAZA_ENDPOINT, { p_llave: alta.llave, p_grupo: grupo }))
+        if (estado.unido !== true) return
+      }
+      const propio = await resumenPropio($, now)
+      await rpc($, RESUMEN_ENDPOINT, { p_llave: alta.llave, p_dia: dayKey(now), p_sobre: sellaResumen(p, grupo, alta.empresa_id, alta.personaK, propio) })
+      const read = await rpc($, GRUPO_ENDPOINT, { p_llave: alta.llave })
+      if (!read.ok || !objeto(read.data)) return
+      const answer = read.data as RespuestaGrupo
+      // The server does not have this account in the group (any more): it joins again at the next turn.
+      if (answer.grupo !== grupo) {
+        estado.unido = false
+
+        return
+      }
+      if (typeof answer.max === 'number') estado.max = answer.max
+      if (Array.isArray(answer.cuentas)) estado.n = answer.cuentas.length
+      const others = abreOtros(p, grupo, answer)
+      estado.combinado = others.length === 0 ? null : combinaGrupo(propio, others, now)
+      estado.leidoAt = now
+    } finally {
+      await $.store.set('enlace', estado)
+    }
+  } catch {
+    // The link never blocks a send.
+  }
+}
+
+// The combined profile at hand for the copy and the sealed row: the one of the account link (the last read, dropped after a week without a
+// fresh one), unless the account is hidden (`oculto`) or the organization blocks it (`combina: false`). An account with no link key still
+// gets the one 0.9 kept (`combinadoPropio`), under the same week.
+const combinadoVigente = async ($: EngineInterface, alta: Alta, slot: string, now: number): Promise<Combinado | null> => {
+  if (alta.combina === false) return null
+  const local = await enlaceLocal($)
+  const fresco = (found: Combinado | null | undefined): Combinado | null => {
+    if (found === undefined || found === null) return null
+    const at = found.calculado === undefined ? NaN : Date.parse(found.calculado)
+
+    return Number.isFinite(at) && now - at > 7 * DAY ? null : found
+  }
+  if (local.codigo !== null) {
+    const p = parseCodigo(local.codigo)
+    if (local.oculto || p === null) return null
+    const estado = await load<EnlaceEstado | null>($, 'enlace', null)
+
+    return estado !== null && estado.slot === slot && estado.grupo === grupoDe(p) ? fresco(estado.combinado) : null
+  }
+  const propio = await load<{ slot?: string; combinado?: Combinado } | null>($, 'combinadoPropio', null)
+
+  return propio?.slot === slot ? fresco(propio.combinado) : null
 }
 
 // 0.10 (D14): an organization alta is valid and the store still holds the «Comunidad» token: the person asks 100x to leave the community
@@ -531,16 +650,14 @@ const retiraSolo = async ($: EngineInterface): Promise<void> => {
 // What the last send looked like, in plain, for `/masters-datos`: only the pieces that were sealed, and the choice they were built under.
 type UltimoEnvio = { dia: string; enviado: string; ve: Ve; solo: boolean; claro: Claro }
 
-// Seals today's envelope and sends it with whatever is still queued; only installs with the company key send.
-const send = async ($: EngineInterface, _trigger: Trigger) => {
-  // 0.10: `/masters-pausa`: nothing is sealed nor sent; the local panel goes on.
-  if ((await load<boolean>($, 'pausa', false)) === true) return
+// The registration this account sends under, and the key it seals with. 0.9.0: a person with no company key, or whose company the server
+// does not know (not registered, or waiting for 100x's OK), is on their own: the «Comunidad» token and a key made on this computer.
+// Nothing of theirs is readable by anyone else, and 100x gets the anonymous copy. A refused key is a company member with a wrong key:
+// not this. Shared by the send and the account link.
+const activa = async ($: EngineInterface) => {
   const who = await identity($)
   const keys = await llavesListas($)
   let alta = await enroll($, who, keys.actual)
-  // 0.9.0: a person with no company key, or whose company the server does not know (not registered, or waiting for 100x's OK),
-  // is on their own: the same envelope under the «Comunidad» token, with a key made on this computer. Nothing of theirs is
-  // readable by anyone else, and 100x gets the anonymous copy. A refused key is a company member with a wrong key: not this.
   let solo = false
   let key = keys.actual
   if (who.persona !== '' && (keys.actual === null || (alta !== null && alta.empresa === null && alta.rechazo === undefined))) {
@@ -548,6 +665,15 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
     alta = key === null ? null : await enrollSolo($, who, key)
     solo = true
   }
+
+  return { who, key, alta, solo }
+}
+
+// Seals today's envelope and sends it with whatever is still queued; only installs with the company key send.
+const send = async ($: EngineInterface, _trigger: Trigger) => {
+  // 0.10: `/masters-pausa`: nothing is sealed nor sent; the local panel goes on.
+  if ((await load<boolean>($, 'pausa', false)) === true) return
+  const { who, key, alta, solo } = await activa($)
   if (key === null || alta?.llave === undefined || alta.empresa_id === undefined || alta.personaK === undefined) return
   const built = await refresh($)
   const now = Date.now()
@@ -555,6 +681,8 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   const day = dayKey(now)
   const at = new Date(now).toISOString()
   const slot = slotDe(alta)
+  // 0.10 (D3-D6): the account link first, so this envelope already carries the combined profile it just read.
+  await cicloEnlace($, alta, now)
   // 0.8 (S5): the envelopes are bound to persona_k; the plain sha256 goes only inside the contribution sealed for 100x.
   // 0.10: what 100x sees (D2) and whether the notice (D8) was shown before this send: the name leaves only after it.
   const ve = await veEfectivo($, alta, solo)
@@ -568,7 +696,7 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
     talento: talentOf(await load<TalentStore>($, 'talento', emptyTalent())),
     areas: areasPayload(await readAreas($)), // areas: scores only, never phrases or evidence
     consumo: consumoOf(await load<Spend>($, 'consumo', {}), now),
-    combinado: await combinadoVigente($, slot, now),
+    combinado: await combinadoVigente($, alta, slot, now),
   })
   await $.store.set('ultimoEnvio', { dia: day, enviado: at, ve, solo, claro } satisfies UltimoEnvio).catch(() => undefined)
   if (!avisado) {
@@ -1338,12 +1466,15 @@ const datosCommand = async ($: EngineInterface, args: string): Promise<string> =
 
     return fmt(t().panel.datos.cambiada, { ve: t().panel.ve[choice] })
   }
+  // 0.10 (D3-D6): whether this account is linked (n/max, visible or hidden); never the code.
+  const linked = await enlaceLocal($)
+  const enlace = linked.codigo === null ? [] : [await estadoEnlace($, linked.oculto)]
   const last = await load<UltimoEnvio | null>($, 'ultimoEnvio', null)
-  if (last === null) return t().panel.datos.sinEnvio
+  if (last === null) return [t().panel.datos.sinEnvio, ...enlace].join('\n')
   const ve = await veEfectivo($, alta, last.solo)
   const paused = (await load<boolean>($, 'pausa', false)) === true
 
-  return [fmt(t().panel.datos.titulo, { dia: last.dia }), JSON.stringify(last.claro, null, 2), fmt(t().panel.datos.veLinea, { ve: t().panel.ve[ve] }), ...(paused ? [t().panel.datos.pausada] : [])].join('\n')
+  return [fmt(t().panel.datos.titulo, { dia: last.dia }), JSON.stringify(last.claro, null, 2), fmt(t().panel.datos.veLinea, { ve: t().panel.ve[ve] }), ...enlace, ...(paused ? [t().panel.datos.pausada] : [])].join('\n')
 }
 
 // 0.10: `/masters-pausa` flips the flag; `estado` only reports it. While it is on, `send` sends nothing.
@@ -1355,6 +1486,104 @@ const pausaCommand = async ($: EngineInterface, args: string): Promise<string> =
   return next ? t().panel.pausa.activa : t().panel.pausa.reanudada
 }
 
+// 0.10 (D3-D6): the state line of the link: linked accounts n/max and whether the combined score is visible or hidden. Never the code.
+const estadoEnlace = async ($: EngineInterface, oculto: boolean): Promise<string> => {
+  const estado = await load<EnlaceEstado | null>($, 'enlace', null)
+
+  return fmt(t().panel.enlace.estado, { n: estado?.n ?? 1, max: estado?.max ?? 2, vista: oculto ? t().panel.enlace.vista.oculto : t().panel.enlace.vista.visible })
+}
+
+// The install id Claude Code keeps in ~/.claude.json: one of the sources of the entropy of a new link key.
+const instalacionDe = async ($: EngineInterface): Promise<string> => {
+  try {
+    const account = JSON.parse(await leeClaudeJson($)) as unknown
+
+    return objeto(account) ? ['userID', 'anonymousId', 'installId'].map(field => (typeof account[field] === 'string' ? (account[field] as string) : '')).join('|') : ''
+  } catch {
+    return ''
+  }
+}
+
+// `/masters-enlazar`: no argument creates the link key if it is missing and shows its code; `e1.<code>` joins the group of that code;
+// `salir` leaves it and forgets the key; `oculto` | `visible` decide whether this account's organization sees the combined score. The
+// code stays in the key file; only this answer (for the person's eyes only) shows it, never the store, a log, a package or an evaluator.
+const enlazarCommand = async ($: EngineInterface, args: string): Promise<string> => {
+  const e = t().panel.enlace
+  const cuenta = await cuentaActiva($)
+  if (cuenta.org === '' || cuenta.email === '') return e.sinCuenta
+  const arg = args.trim()
+  const word = arg.toLowerCase()
+  const local = enlaceDe(await leeAlmacen($), cuenta.org)
+
+  if (word === 'oculto' || word === 'visible') {
+    if (local.codigo === null) return e.sinEnlace
+    if (!(await cambiaAlmacen($, base => conOculto(base, cuenta.org, word === 'oculto')).catch(() => false))) return e.noGuarda
+    void send($, 'barrido').catch(() => undefined)
+
+    return word === 'oculto' ? e.ocultado : e.visibleAhora
+  }
+
+  if (word === 'salir') {
+    if (local.codigo === null) return e.sinEnlace
+    // A server that does not have the link yet, or a token that is dead, holds nothing to leave: the key is forgotten here anyway.
+    const { alta } = await activa($)
+    if (alta?.llave !== undefined) {
+      const left = await rpc($, DESENLAZA_ENDPOINT, { p_llave: alta.llave })
+      if (!left.ok && left.motivo !== 'falta' && left.motivo !== 'llave') return e.noSalio
+    }
+    if (!(await cambiaAlmacen($, base => conEnlace(base, cuenta.org, null)).catch(() => false))) return e.noGuarda
+    await $.store.set('enlace', null)
+
+    return e.salio
+  }
+
+  if (arg === '') {
+    let codigo = local.codigo
+    if (codigo === null) {
+      const { who, key } = await activa($)
+      const fresh = codigoDe(
+        generaEnlace({
+          k: key?.bytes ?? null,
+          persona: key === null ? '' : personaK(key, who.persona),
+          instalacion: await instalacionDe($),
+          azar: Array.from({ length: 48 }, () => Math.random()),
+          hora: Date.now(),
+        }),
+      )
+      // Another session may have made one since the read: then that one stays.
+      if (!(await cambiaAlmacen($, base => (enlaceDe(base, cuenta.org).codigo !== null ? null : conEnlace(base, cuenta.org, fresh))).catch(() => false))) return e.noGuarda
+      codigo = enlaceDe(await leeAlmacen($), cuenta.org).codigo ?? fresh
+      void send($, 'barrido').catch(() => undefined)
+    }
+
+    return [fmt(e.codigo, { codigo }), fmt(e.como, { estado: await estadoEnlace($, local.oculto) })].join('\n')
+  }
+
+  const p = parseCodigo(arg)
+  if (p === null) return e.invalida
+  const codigo = codigoDe(p)
+  const guarda = () => cambiaAlmacen($, base => conEnlace(base, cuenta.org, codigo)).catch(() => false)
+  // Paused: no link traffic. The key is kept and the next send after `/masters-pausa` joins.
+  if ((await load<boolean>($, 'pausa', false)) === true) return (await guarda()) ? e.pausada : e.noGuarda
+  const { alta } = await activa($)
+  if (alta?.llave === undefined || alta.empresa_id === undefined || alta.personaK === undefined) return (await guarda()) ? e.pendiente : e.noGuarda
+  const grupo = grupoDe(p)
+  const estado: EnlaceEstado = { slot: slotDe(alta), grupo }
+  const joined = await rpc($, ENLAZA_ENDPOINT, { p_llave: alta.llave, p_grupo: grupo })
+  // A full group refuses: the code that was there before (if any) stays.
+  if (!joined.ok && joined.motivo === 'lleno') return fmt(e.lleno, { max: joined.max ?? (await load<EnlaceEstado | null>($, 'enlace', null))?.max ?? 2 })
+  if (!(await guarda())) return e.noGuarda
+  anotaUnion(estado, joined)
+  await $.store.set('enlace', estado)
+  if (joined.ok) {
+    void send($, 'barrido').catch(() => undefined)
+
+    return fmt(e.unida, { n: estado.n ?? 1, max: estado.max ?? 2 })
+  }
+
+  return joined.motivo === 'falta' ? e.sinServidor : e.sinConexion
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     // The language first: the command descriptions are written in it.
@@ -1364,6 +1593,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'masters-llave', description: t().panel.comando.llave, argumentHint: t().panel.comando.pistaLlave })
     await $.command.register({ name: 'masters-datos', description: t().panel.comando.datos, argumentHint: t().panel.comando.pistaDatos })
     await $.command.register({ name: 'masters-pausa', description: t().panel.comando.pausa, argumentHint: t().panel.comando.pistaPausa })
+    await $.command.register({ name: 'masters-enlazar', description: t().panel.comando.enlazar, argumentHint: t().panel.comando.pistaEnlazar })
     await touchDay($, day => {
       day.sessions += 1
     })
@@ -1406,6 +1636,14 @@ export const register: Register = on => {
     await asegura($)
 
     return { text: await pausaCommand($, e.args ?? ''), isTextDisplayOnly: true }
+  })
+
+  // 0.10 (D3-D6): the account link. Answers by itself (no `next`) and for the person's eyes only, like `/masters-llave`: the code in the
+  // line the person types stays in the conversation history, and nowhere else (`cleanPromptText` masks it and drops the line).
+  on('command.run', { command: 'masters-enlazar' }, async ($, e) => {
+    await asegura($)
+
+    return { text: await enlazarCommand($, e.args ?? ''), isTextDisplayOnly: true }
   })
 
   // Observe only: the prompt goes on untouched.

@@ -31,7 +31,10 @@ export type Cuenta = { org: string; email: string }
 // does not depend on `env` (which any process of the session can read). Never the store, a log or the portal.
 // 0.8.1 `ajenas`: fingerprints (huellaDe, never a key) of keys the server refused for this organization, with the time of the
 // refusal. Such a key from Managed settings or settings.json is skipped for AJENA_DIAS days, then tried again.
-type Entrada = { X100_SCORE_KEY?: string; X100_SCORE_KEY_PREV?: string; X100_SCORE_PRIVATE?: string; ajenas?: Record<string, number> }
+// 0.10 (D3-D6) `enlace`: the personal link key of the account link («e1.» + 43 characters; `enlace.ts`), here and nowhere else;
+// `enlaceOculto`: this account's organization does not see the combined score. Both go away together (`conEnlace`).
+type Entrada = { X100_SCORE_KEY?: string; X100_SCORE_KEY_PREV?: string; X100_SCORE_PRIVATE?: string; ajenas?: Record<string, number>; enlace?: string; enlaceOculto?: boolean }
+const ENLACE_FORMA = /^e1\.[A-Za-z0-9_-]{43}$/
 // 0.9.2 (CR3): once a day (was 3): a verifier loaded late or a rotation ahead of the server must not leave a company without its
 // ranking for days. A key the server takes again is forgotten at once (`sinAjena`).
 export const AJENA_DIAS = 1
@@ -92,8 +95,11 @@ export const almacenDe = (raw: unknown): Almacen => {
       const actual = text(entry.X100_SCORE_KEY)
       const privada = text(entry.X100_SCORE_PRIVATE)
       const ajenas = ajenasDe(entry.ajenas)
-      if (actual === undefined && privada === undefined && ajenas === undefined) continue
+      const enlace = typeof entry.enlace === 'string' && ENLACE_FORMA.test(entry.enlace) ? entry.enlace : undefined
+      if (actual === undefined && privada === undefined && ajenas === undefined && enlace === undefined) continue
       out[name] = {
+        ...(enlace === undefined ? {} : { enlace }),
+        ...(enlace === undefined || entry.enlaceOculto !== true ? {} : { enlaceOculto: true }),
         ...(actual === undefined ? {} : { X100_SCORE_KEY: actual }),
         ...(actual === undefined || text(entry.X100_SCORE_KEY_PREV) === undefined ? {} : { X100_SCORE_KEY_PREV: text(entry.X100_SCORE_KEY_PREV) }),
         ...(privada === undefined ? {} : { X100_SCORE_PRIVATE: privada }),
@@ -156,8 +162,39 @@ export const conLlave = (almacen: Almacen, org: string, llave: string): { almace
   if (privada !== undefined) entry.X100_SCORE_PRIVATE = privada
   const ajenas = typeof before === 'object' ? before.ajenas : undefined
   if (ajenas !== undefined) entry.ajenas = ajenas
+  // 0.10: the link key and its flag survive a new company key.
+  if (typeof before === 'object' && before.enlace !== undefined) entry.enlace = before.enlace
+  if (typeof before === 'object' && before.enlaceOculto === true) entry.enlaceOculto = true
 
   return { almacen: { ...almacen, [org]: entry }, rotada }
+}
+
+// 0.10 (D3-D6): the link key of an organization's entry. `oculto` defaults to false (visible).
+export const enlaceDe = (almacen: Almacen, org: string): { codigo: string | null; oculto: boolean } => {
+  const entry = org === '' ? undefined : almacen[org]
+
+  return typeof entry === 'object' && entry.enlace !== undefined ? { codigo: entry.enlace, oculto: entry.enlaceOculto === true } : { codigo: null, oculto: false }
+}
+
+// Pure: sets (a code) or forgets (null) the link key of an organization. Forgetting takes the hidden flag with it; a new code keeps it.
+// An entry left with nothing goes away.
+export const conEnlace = (almacen: Almacen, org: string, codigo: string | null): Almacen => {
+  const before = almacen[org]
+  const { enlace: _enlace, ...keep } = typeof before === 'object' ? before : ({} as Entrada)
+  const { enlaceOculto: _oculto, ...rest } = keep
+  const { [org]: _old, ...others } = almacen
+  const next: Entrada = codigo === null ? rest : { ...keep, enlace: codigo }
+
+  return Object.keys(next).length === 0 ? others : { ...others, [org]: next }
+}
+
+// Pure: the hidden flag of an account that has a link key (null: there is none, nothing to change).
+export const conOculto = (almacen: Almacen, org: string, oculto: boolean): Almacen | null => {
+  const before = almacen[org]
+  if (typeof before !== 'object' || before.enlace === undefined) return null
+  const { enlaceOculto: _oculto, ...rest } = before
+
+  return { ...almacen, [org]: oculto ? { ...rest, enlaceOculto: true } : rest }
 }
 
 // Pure. The keys of the active account out of the three files. `cuenta.interna`: the registered company is 100x's.

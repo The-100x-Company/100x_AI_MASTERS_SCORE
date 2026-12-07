@@ -61,6 +61,8 @@ export const panel: Textos['panel'] = {
     pistaDatos: '[100x nombres|numeros|nada]',
     pausa: 'Pauses or resumes AI Score sends (your local panel keeps working)',
     pistaPausa: '[estado]',
+    enlazar: 'Links your Claude accounts into one combined AI Score (no argument: your link code)',
+    pistaEnlazar: '[code|salir|oculto|visible]',
     portalAbierto: 'Portal opened in the browser.',
     panelAbierto: '{titulo} opened.',
   },
@@ -98,6 +100,27 @@ export const panel: Textos['panel'] = {
   pausa: {
     activa: 'Sends are paused. Your local panel keeps working. /masters-pausa resumes them.',
     reanudada: 'Sends resumed.',
+  },
+  // Linked accounts (D3-D6). The code never leaves the computer: only whoever asks for it sees it.
+  enlace: {
+    codigo: 'Link code: {codigo}',
+    como: 'Paste it in your other account with /masters-enlazar <code>. {estado}',
+    estado: 'Linked accounts: {n}/{max} · {vista}.',
+    vista: { visible: 'visible', oculto: 'hidden' },
+    sinCuenta: 'This account has no organization or email: it cannot be linked.',
+    invalida: 'Not a valid code: it must look like e1.… (copy all of it).',
+    unida: 'Account linked: {n}/{max}.',
+    lleno: 'The group is full: the maximum is {max} accounts.',
+    sinServidor: 'The server is not ready to link accounts yet. Your code stays saved on this computer.',
+    sinConexion: 'Could not link now. Your code stays saved and is tried again on its own.',
+    pendiente: 'Your code is saved. The account links at the next send.',
+    pausada: 'Sends are paused: the account links when they resume.',
+    salio: 'Account unlinked. The code was erased from this computer.',
+    noSalio: 'Could not unlink now. Your code is still saved: try again.',
+    sinEnlace: 'No linked accounts. Write /masters-enlazar to create your code.',
+    ocultado: 'Combined score hidden: your organization no longer sees the combined score of your accounts.',
+    visibleAhora: 'Combined score visible: your organization sees the combined score of your accounts.',
+    noGuarda: 'Could not save the code on this computer. Try again.',
   },
   // One-time notice (D8): what leaves and to whom.
   aviso: {

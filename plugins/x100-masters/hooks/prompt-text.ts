@@ -20,11 +20,13 @@ const TAGS_ONLY = /<\/?pasted_content(?:\s[^>]*)?>/gi
 
 // A company key (`k1.` + 43 base64url characters) never reaches the evaluators, and the line that hands it over is not a prompt.
 const KEY_SHAPE = /\bk\d{1,3}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g
-const KEY_COMMAND = /^\s*\/masters-llave(?:\s|$)/
+// 0.10: the same for the link code of the account link (`e1.` + 43 characters) and the `/masters-enlazar` line.
+const LINK_SHAPE = /\be1\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g
+const KEY_COMMAND = /^\s*\/masters-(?:llave|enlazar)(?:\s|$)/
 
 export const cleanPromptText = (text: string): string => {
   if (KEY_COMMAND.test(text)) return ''
-  let out = text.replace(KEY_SHAPE, '[llave]')
+  let out = text.replace(KEY_SHAPE, '[llave]').replace(LINK_SHAPE, '[enlace]')
   for (const block of BLOCKS) out = out.replace(block, ' ')
   for (const open of UNCLOSED) out = out.replace(open, ' ')
   return out

@@ -10,7 +10,7 @@ import { x25519 } from './vendor/curves/x25519.ts'
 
 export type Llave = { id: string; bytes: Uint8Array }
 
-const utf8 = (text: string): Uint8Array => {
+export const utf8 = (text: string): Uint8Array => {
   const out: number[] = []
   for (const char of text) {
     const code = char.codePointAt(0) ?? 0
@@ -82,7 +82,7 @@ const concat = (...parts: Uint8Array[]): Uint8Array => {
   return out
 }
 
-const derive = (ikm: Uint8Array, info: string): Uint8Array => hkdf(sha256, ikm, undefined, utf8(info), 32)
+export const derive = (ikm: Uint8Array, info: string): Uint8Array => hkdf(sha256, ikm, undefined, utf8(info), 32)
 const hex = (bytes: Uint8Array): string => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('')
 
 export const parseLlave = (texto: string | undefined): Llave | null => {
