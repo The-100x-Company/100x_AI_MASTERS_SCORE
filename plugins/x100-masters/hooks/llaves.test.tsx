@@ -2,7 +2,7 @@ import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { b64u, huellaDe, parseLlave, personaK, verificadorHex } from './cripto'
 import { personaOf } from './hash'
-import { almacenDe, conAjena, conLlave, llavesDe, sinAjena } from './llaves'
+import { almacenDe, conAjena, conLlave, llavesDe, nombreOrg, sinAjena } from './llaves'
 import { cleanPromptText } from './prompt-text'
 
 // Keys per organization (0.7.1) and the `/masters-llave` command. Every key is made for the test.
@@ -90,13 +90,21 @@ const wait = async (until: () => boolean) => {
 }
 const reply = (value: unknown) => ({ value: { ok: true, status: 200, text: JSON.stringify(value), headers: {} } }) as never
 
-type Options = { email: string; org: string; registered?: boolean; acepta?: string[]; orgEstado?: string; settings?: string; remote?: string; files?: [string, string][]; ilegibles?: string[]; sinEscritura?: boolean; store?: [string, unknown][] }
+type Options = { email: string; org: string; registered?: boolean; acepta?: string[]; orgEstado?: string; settings?: string; remote?: string; files?: [string, string][]; ilegibles?: string[]; sinEscritura?: boolean; store?: [string, unknown][]; nuevo?: boolean }
 const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: Options) => {
   const mem = new Map<string, unknown>([['barrido', 'v3'], ['areasFallo', Date.now()], ...(options.store ?? [])])
   const files = new Map<string, string>(options.files ?? [])
   const writes: { path: string; text: string }[] = []
   const calls: { url: string; body: string }[] = []
   let registers = 0
+  // 0.10: `nuevo` = a server that has registro3 and alta_org (0015 applied): the organization exists once an admin creates it.
+  let creada = false
+  const toasts: string[] = []
+  on('ui.toast', (_$, e) => {
+    toasts.push(String((e as { message?: string }).message ?? JSON.stringify(e)))
+
+    return { value: undefined } as never
+  })
   on('store.get', (_$, e) => ({ value: mem.get(e.key) }))
   on('store.set', (_$, e) => {
     mem.set(e.key, e.value)
@@ -128,6 +136,19 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
   on('http.fetch', async (_$, e) => {
     const body = String(e.init?.body ?? '')
     calls.push({ url: e.url, body })
+    if (/x100_masters_registro3/.test(e.url)) {
+      if (options.nuevo !== true) return { value: { ok: false, status: 404, text: '{"code":"PGRST202","message":"Could not find the function public.x100_masters_registro3"}', headers: {} } } as never
+      if (options.registered === false && !creada) return reply({ empresa: null })
+      registers += 1
+
+      return reply({ llave: `tok-${registers}`, empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false, ve_100x: 'nombres', combina: true })
+    }
+    if (/x100_masters_alta_org$/.test(e.url)) {
+      if (options.nuevo !== true) return { value: { ok: false, status: 404, text: '{"code":"PGRST202","message":"Could not find the function public.x100_masters_alta_org"}', headers: {} } } as never
+      creada = true
+
+      return reply({ estado: 'activa', empresa_id: EMPRESA })
+    }
     if (/registro2/.test(e.url)) {
       registers += 1
       await new Promise(resolve => setTimeout(resolve, 20)) // slow enough for other callers to overlap
@@ -136,7 +157,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
         const sent = (JSON.parse(String(e.init?.body ?? '{}')) as { p_persona?: string }).p_persona
         if (!options.acepta.some(known => personaK(parseLlave(known)!, personaOf(options.email)) === sent)) return { value: { ok: false, status: 400, text: '{"message":"llave de empresa no coincide"}', headers: {} } } as never
       }
-      if (options.registered === false) return reply({ empresa: null })
+      if (options.registered === false && !creada) return reply({ empresa: null })
 
       return reply({ llave: `tok-${registers}`, empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false })
     }
@@ -150,7 +171,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
   const command = (args: string) => $.command.run({ command: 'masters-llave', args } as Parameters<typeof $.command.run>[0])
   const everything = () => JSON.stringify([...mem.entries()]) + calls.map(call => call.body).join('') + writes.filter(write => !/x100-score-keys\.json$/.test(write.path)).map(write => write.text).join('')
 
-  return { mem, files, writes, calls, registers: () => registers, command, everything, openPanel: () => $.command.run({ command: 'masters', args: '' } as Parameters<typeof $.command.run>[0]) }
+  return { mem, files, writes, calls, toasts, registers: () => registers, command, everything, openPanel: () => $.command.run({ command: 'masters', args: '' } as Parameters<typeof $.command.run>[0]) }
 }
 
 const keysFile = (h: ReturnType<typeof harness>) => JSON.parse(h.files.get('x100-score-keys.json') ?? '{}') as Record<string, { X100_SCORE_KEY?: string; X100_SCORE_KEY_PREV?: string }>
@@ -541,4 +562,87 @@ test('0.9.2: the same for the request of a new company: no «solicitada» line w
   expect(h.calls.some(call => /alta_organizacion/.test(call.url))).toBe(true)
   await new Promise(resolve => setTimeout(resolve, 100))
   expect(h.calls.some(call => /x100_masters_envia|equipo2/.test(call.url))).toBe(false)
+})
+
+// ---- 0.10 (D1): the organization is its key
+
+const conNombre = JSON.stringify({ oauthAccount: { emailAddress: 'jefa.nueva@empresanueva.test', organizationUuid: 'org-nueva-0001', organizationRole: 'owner', organizationName: 'Mi Empresa SA' } })
+
+test('0.10: the name of a new organization is the Claude organization name, else the domain without its TLD', () => {
+  expect(nombreOrg({ oauthAccount: { organizationName: '  Mi Empresa SA ' } }, 'acme.com')).toBe('Mi Empresa SA')
+  expect(nombreOrg({ oauthAccount: {} }, 'acme.com')).toBe('Acme')
+  expect(nombreOrg(null, 'empresanueva.test')).toBe('Empresanueva')
+  expect(nombreOrg({ oauthAccount: { organizationName: 'x' } }, 'grupo.com.mx')).toBe('Grupo')
+  expect(nombreOrg({ oauthAccount: { organizationName: '<b>Hola</b>' } }, 'a.com')).toBe('bHola/b')
+})
+
+test('0.10: an admin who pastes the key of an unknown organization creates it: name, verifier and what 100x sees; the key is kept and the alta follows', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, nueva({ nuevo: true, files: [['.claude.json', conNombre]] }))
+  const said = (await h.command(`${K3} nada`)).text as string
+  expect(said).toBe('Llave k1 guardada. Mi Empresa SA quedó dada de alta en 100x. 100x ve: nada.')
+  const ask = h.calls.find(call => /x100_masters_alta_org$/.test(call.url))
+  expect(JSON.parse(ask?.body ?? '{}')).toEqual({ p_nombre: 'Mi Empresa SA', p_verificador: verificadorHex(parseLlave(K3)!), p_ve_100x: 'nada' })
+  expect(h.calls.some(call => /alta_organizacion/.test(call.url))).toBe(false)
+  expect(keysFile(h)['org-nueva-0001']).toEqual({ X100_SCORE_KEY: K3 })
+  // The registration was asked by fingerprint, before and after the alta; the answer's choice is kept in the alta.
+  const r3 = h.calls.filter(call => /x100_masters_registro3/.test(call.url))
+  expect(r3.length).toBe(2)
+  expect(Object.keys(JSON.parse(r3[0]?.body ?? '{}')).sort()).toEqual(['p_clave_publica', 'p_huella', 'p_persona', 'p_prueba'])
+  expect(h.mem.get('alta')).toMatchObject({ empresa: 'Acme SA', ve_100x: 'nombres', combina: true })
+  expect(h.calls.map(call => call.body).join('').includes(b64u(new Uint8Array(32).fill(3)))).toBe(false)
+})
+
+test('0.10: without a choice the organization is created with `nombres`, and the name falls back to the domain', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, nueva({ nuevo: true }))
+  expect((await h.command(K3)).text).toMatch(/Empresanueva quedó dada de alta/)
+  expect(JSON.parse(h.calls.find(call => /x100_masters_alta_org$/.test(call.url))?.body ?? '{}')).toMatchObject({ p_nombre: 'Empresanueva', p_ve_100x: 'nombres' })
+})
+
+test('0.10: a word after the key that is not a choice is refused before anything is asked; a member who is not admin creates nothing', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, nueva({ nuevo: true }))
+  expect((await h.command(`${K3} todos`)).text).toBe('Después de la llave escribe nombres, numeros o nada.')
+  expect(h.calls.length).toBe(0)
+})
+
+test('0.10: a member who is not admin creates nothing', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const member = harness($, on, nueva({ nuevo: true, files: [['.claude.json', JSON.stringify({ oauthAccount: { organizationRole: 'user' } })]] }))
+  expect((await member.command(K3)).text).toBe('Esta cuenta no pertenece a una empresa registrada')
+  expect(member.calls.some(call => /alta_org/.test(call.url))).toBe(false)
+  expect(member.writes).toEqual([])
+})
+
+test('0.10: a server that does not have registro3 nor alta_org yet keeps the 0.9 behavior (the request is made as pending)', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, nueva())
+  expect((await h.command(K3)).text).toMatch(/por confirmar/)
+  expect(h.calls.some(call => /x100_masters_registro3/.test(call.url))).toBe(true)
+  expect(h.calls.some(call => /x100_masters_alta_org$/.test(call.url))).toBe(true)
+  expect(h.calls.some(call => /alta_organizacion/.test(call.url))).toBe(true)
+})
+
+test('0.10: a key the server refuses does not touch a damaged key file; an earlier .corrupto is never overwritten', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const refused = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme', acepta: [K1], files: [['x100-score-keys.json', '{']] })
+  expect((await refused.command(K2)).text).toMatch(/no es la de tu empresa/)
+  expect(refused.writes).toEqual([])
+  expect(refused.files.get('x100-score-keys.json')).toBe('{')
+})
+
+test('0.10: a second damaged key file goes to .corrupto2 and the first .corrupto stays', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme', files: [['x100-score-keys.json', '{'], ['x100-score-keys.json.corrupto', 'viejo']] })
+  expect((await h.command(K2)).text).toBe('Llave k2 guardada para Acme SA')
+  expect(h.files.get('x100-score-keys.json.corrupto')).toBe('viejo')
+  expect(h.files.get('x100-score-keys.json.corrupto2')).toBe('{')
+  expect(keysFile(h)['org-acme']).toEqual({ X100_SCORE_KEY: K2 })
+})
+
+test('0.10: the key file with a BOM is read as it is by the key reader too (not only by the writer)', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme', files: [['x100-score-keys.json', `﻿${JSON.stringify({ 'org-acme': { X100_SCORE_KEY: K1 } })}`]] })
+  expect((await h.command('')).text).toMatch(/Llave k1 guardada en este equipo/)
 })

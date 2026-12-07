@@ -1,6 +1,6 @@
 {
   "name": "x100-masters",
-  "version": "0.9.3",
+  "version": "0.10.0",
   "description": "Tu AI Score by The 100x Co: scores how well each person uses Claude (tool use, structure, systems, business value) on 41 metrics and sends the scores sealed on the computer with the company key, never the prompts nor the email.",
   "author": { "name": "The 100x Company", "url": "https://www.the100xco.com/" },
   "types": "./types/index.d.ts"

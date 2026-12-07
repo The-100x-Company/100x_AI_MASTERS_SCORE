@@ -7,26 +7,24 @@ import type { DayText, TextLevel, Usage } from './score'
 import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch, isScheduledRun } from './backfill'
 import type { Sample } from './backfill'
 import { PORTAL_NAME, improvements, portalFiles, spider, webIcon } from './visuals'
-import { candadoIcon } from './icons'
+import { candadoIcon, variasCuentasIcon } from './icons'
 import { nameOf, personaOf } from './hash'
 import { cleanPromptText, clipPrompt, fitBudget, sanitizeEntries } from './prompt-text'
 import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pickNudge, ruleTips } from './nudge'
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
-import { apartaCorrupto, cambiaAlmacen, conAjena, conLlave, cuentaActiva, homeOf, leeAlmacenSeguro, leeClaudeJson, llaves, llaveSolo, origenTexto, separatorOf, sinAjena } from './llaves'
+import { apartaCorrupto, cambiaAlmacen, conAjena, conLlave, cuentaActiva, homeOf, leeClaudeJson, llaves, llaveSolo, nombreOrg, origenTexto, separatorOf, sinAjena } from './llaves'
 import type { Llaves } from './llaves'
-import { abreCombinado, armaSobre, armaSobrePasado, clavePublica, ESQUEMA } from './sobres'
-import type { Combinado, Contexto, Sobre } from './sobres'
+import { armaSobreCon, armaSobrePasado, clavePublica, ESQUEMA, esVe } from './sobres'
+import type { Claro, Combinado, Contexto, Sobre, Ve } from './sobres'
 import { construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
-import { huellaDe, parseLlave, personaK, pruebaDe, publicaDe, secretoInterno, verificadorHex } from './cripto'
+import { huellaDe, huellaOrg, parseLlave, personaK, pruebaDe, secretoInterno, verificadorHex } from './cripto'
 import type { Llave } from './cripto'
 import { construyeGlobal } from './global'
 import type { FilaGlobal, Global, Memo, Organizacion, RespuestaGlobal } from './global'
 import { CATEGORY_TONE, cambio, decimal, distribucionSvg, entero, evolucion, histogramaSvg, miniLinea, orderedOrgs, perfilPromedio } from './global-view'
-import { calculaCombinados } from './combinado'
-import type { RespuestaAportes } from './combinado'
 import type { Nudge, ScoreLog } from './nudge'
 import { addTalent, emptyTalent, parseLabels, talentProfile } from './talent-score'
 import type { TalentStore } from './talent-score'
@@ -62,8 +60,10 @@ const REGISTER_SOLO_ENDPOINT = `${BASE}/x100_masters_registro_solo`
 const ORG_ENDPOINT = `${BASE}/x100_masters_alta_organizacion`
 const TEAM_ENDPOINT = `${BASE}/x100_masters_equipo2`
 const GLOBAL_ENDPOINT = `${BASE}/x100_masters_global`
-const APORTES_ENDPOINT = `${BASE}/x100_masters_aportes`
-const COMBINA_ENDPOINT = `${BASE}/x100_masters_combina`
+// 0.10: the organization is its key (D1): registration by fingerprint, an active alta by the first admin, and the way out of «Comunidad» (D14).
+const REGISTER3_ENDPOINT = `${BASE}/x100_masters_registro3`
+const ALTA_ORG_ENDPOINT = `${BASE}/x100_masters_alta_org`
+const RETIRA_SOLO_ENDPOINT = `${BASE}/x100_masters_retira_solo`
 const PUBLISHABLE_KEY = 'sb_publishable_BBepv64edBJZsgY90-ZZOQ_V0j81N55'
 const HEADERS = { 'content-type': 'application/json', apikey: PUBLISHABLE_KEY }
 const PERSON = new Set(['composer', 'bridge'])
@@ -75,7 +75,7 @@ type Excerpt = { at: number; text: string }
 // company key the install registered under (its public key derives from it); `empresa_id` binds every envelope.
 // 0.8: `persona` is the plain sha256 of the email (kept only on this computer); `personaK` is what the server knows (S5).
 // An alta with no `personaK` is from 0.7.x and registers again. `rechazo`: the server refused the proof of the key (S1).
-type Alta = { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean; kid?: string; persona?: string; personaK?: string; rechazo?: 'llave' | 'verificador'; at: number }
+type Alta = { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean; kid?: string; persona?: string; personaK?: string; rechazo?: 'llave' | 'verificador'; at: number; ve_100x?: Ve; combina?: boolean }
 // What indexes everything that belongs to one registration: the outbox, the ranking cache, the resend mark, the own combined profile.
 const slotDe = (alta: Alta) => `${alta.empresa_id ?? ''}|${alta.personaK ?? ''}|${alta.kid ?? ''}`
 // A simple counter of what went wrong, for diagnosis: envelopes the server refused, failed combines, refused registrations.
@@ -278,33 +278,27 @@ const quitaAjena = async ($: EngineInterface, key: Llave): Promise<void> => {
   await cambiaAlmacen($, base => sinAjena(base, cuenta.org, key)).catch(() => undefined)
 }
 
-type RespuestaAlta = { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean }
+type RespuestaAlta = { llave?: string; empresa?: string | null; empresa_id?: string; ranking?: string; perfil?: boolean; interna?: boolean; ve_100x?: string; combina?: boolean }
 
-const registerInstall = async ($: EngineInterface, who: Who, key: Llave, pk: string): Promise<Alta | null> => {
-  // S1: the proof that this install holds the company key; S5: `p_abierta` (the plain sha256) is read by the function to find the
-  // person in `aceptados`, `admins` and `perfiles`, and is not stored.
-  const clave = clavePublica(key, pk)
-  const body = { p_persona: pk, p_dominio: who.dominio, p_organizacion: who.organizationId, p_clave_publica: clave, p_prueba: pruebaDe(key, pk, clave), p_abierta: who.persona }
-  const response = await $.http.fetch(REGISTER_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) }).catch(() => undefined)
-  if (response === undefined) return null
-  if (!response.ok) {
-    const rechazo = /llave de empresa no coincide/.test(response.text) ? 'llave' : /empresa sin verificador/.test(response.text) ? 'verificador' : undefined
-    if (rechazo === undefined) return null
-    await anotaError($, 'registro')
-    // 0.8.1: this key is not the company's for this account (Managed settings of another organization): it is remembered so the
-    // next read goes to the next source. A missing verifier says nothing about the key and is not remembered.
-    if (rechazo === 'llave') await anotaAjena($, key)
-    const refused: Alta = { persona: who.persona, personaK: pk, kid: key.id, rechazo, at: Date.now() }
-    await $.store.set('alta', refused)
+// 0.10: the server does not have the function yet (0015 not applied): PostgREST answers 404 / PGRST202. Then the old path runs.
+const faltaFuncion = (response: { status: number; text: string }) => response.status === 404 || /PGRST202|Could not find the function/.test(response.text)
 
-    return refused
-  }
-  let answer: RespuestaAlta
-  try {
-    answer = JSON.parse(response.text) as RespuestaAlta
-  } catch {
-    return null
-  }
+// One refusal of a registration (S1): the key is not the company's. Remembered so the next read goes to the next source.
+const rechazaAlta = async ($: EngineInterface, who: Who, key: Llave, pk: string, text: string): Promise<Alta | null> => {
+  const rechazo = /llave de empresa no coincide/.test(text) ? 'llave' : /empresa sin verificador/.test(text) ? 'verificador' : undefined
+  if (rechazo === undefined) return null
+  await anotaError($, 'registro')
+  // 0.8.1: this key is not the company's for this account (Managed settings of another organization): it is remembered so the
+  // next read goes to the next source. A missing verifier says nothing about the key and is not remembered.
+  if (rechazo === 'llave') await anotaAjena($, key)
+  const refused: Alta = { persona: who.persona, personaK: pk, kid: key.id, rechazo, at: Date.now() }
+  await $.store.set('alta', refused)
+
+  return refused
+}
+
+// The alta a successful answer makes (registro3 or registro2). 0.10: `ve_100x` and `combina` ride along; an old stored alta lacks them.
+const guardaAlta = async ($: EngineInterface, who: Who, key: Llave, pk: string, answer: RespuestaAlta): Promise<Alta> => {
   const next: Alta = { empresa: answer.empresa ?? null, persona: who.persona, personaK: pk, kid: key.id, at: Date.now() }
   if (typeof answer.llave === 'string') {
     next.llave = answer.llave
@@ -314,11 +308,44 @@ const registerInstall = async ($: EngineInterface, who: Who, key: Llave, pk: str
   if (typeof answer.ranking === 'string') next.ranking = answer.ranking
   next.perfil = answer.perfil === true
   next.interna = answer.interna === true
+  if (esVe(answer.ve_100x)) next.ve_100x = answer.ve_100x
+  if (typeof answer.combina === 'boolean') next.combina = answer.combina
   if (typeof answer.empresa === 'string') await $.store.set('empresaVista', answer.empresa)
   await $.store.set('alta', next)
   if (next.llave !== undefined) await $.store.set('altas', { ...(await load<Altas>($, 'altas', {})), [who.persona]: next })
 
   return next
+}
+
+const registerInstall = async ($: EngineInterface, who: Who, key: Llave, pk: string): Promise<Alta | null> => {
+  // S1: the proof that this install holds the company key.
+  const clave = clavePublica(key, pk)
+  const prueba = pruebaDe(key, pk, clave)
+  // 0.10 (D1): first by the key's fingerprint (no domain, no organization id, no email). `empresa: null` or a server that does not
+  // have the function yet (404, PGRST202, or no answer) goes on to the 0.9 path below, unchanged.
+  const found = await $.http.fetch(REGISTER3_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_persona: pk, p_clave_publica: clave, p_prueba: prueba, p_huella: huellaOrg(key) }) }).catch(() => undefined)
+  if (found !== undefined && found.ok) {
+    let answer: RespuestaAlta
+    try {
+      answer = JSON.parse(found.text) as RespuestaAlta
+    } catch {
+      return null
+    }
+    if (typeof answer.empresa === 'string') return guardaAlta($, who, key, pk, answer)
+  } else if (found !== undefined && !faltaFuncion(found)) return rechazaAlta($, who, key, pk, found.text)
+  // S5: `p_abierta` (the plain sha256) is read by the function to find the person in `aceptados`, `admins` and `perfiles`, and is not stored.
+  const body = { p_persona: pk, p_dominio: who.dominio, p_organizacion: who.organizationId, p_clave_publica: clave, p_prueba: prueba, p_abierta: who.persona }
+  const response = await $.http.fetch(REGISTER_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) }).catch(() => undefined)
+  if (response === undefined) return null
+  if (!response.ok) return rechazaAlta($, who, key, pk, response.text)
+  let answer: RespuestaAlta
+  try {
+    answer = JSON.parse(response.text) as RespuestaAlta
+  } catch {
+    return null
+  }
+
+  return guardaAlta($, who, key, pk, answer)
 }
 
 // 0.9.0: the registration of a person with no company: the «Comunidad» token. It has its own slot (`altaSolo`) so it never
@@ -460,8 +487,54 @@ const post = ($: EngineInterface, token: string, sobres: readonly Sobre[]): Prom
     .then((response): Outcome => (response.ok ? 'ok' : /llave no válida/.test(response.text) ? 'key' : response.status === 400 && SOBRE_MALO.test(response.text) ? 'refused' : 'retry'))
     .catch((): Outcome => 'retry')
 
+// 0.10 (D2): what 100x sees of a person on their own: a local choice kept in the mod store, `nombres` by default. A company member does
+// not choose: the organization does (its alta carries `ve_100x`; absent = `numeros`, today's anonymous copy).
+const veLocal = async ($: EngineInterface): Promise<Ve> => {
+  const kept = await load<unknown>($, 've100x', null)
+
+  return esVe(kept) ? kept : 'nombres'
+}
+const veEfectivo = async ($: EngineInterface, alta: Alta | null, solo: boolean): Promise<Ve> => (solo ? veLocal($) : (alta?.ve_100x ?? 'numeros'))
+
+// 0.10 (D8): the notice, once per install (`avisoVisto` in the mod store): what is sent, to whom, and the two commands. It uses the
+// toast the mod already uses for one-off messages. No click is asked.
+const avisoTexto = (ve: Ve, solo: boolean): string => `${solo ? t().panel.aviso.solo : t().panel.aviso.empresa} ${t().panel.aviso.ve[ve]} ${t().panel.aviso.nunca} ${t().panel.aviso.comandos}`
+
+// 0.10: the combined profile at hand for the copy and the sealed row. Today: the one 0.9 kept for this registration (`combinadoPropio`),
+// dropped after a week when it says when it was calculated (100x no longer recalculates it). Seam for the account link (D3-D6): this
+// is the one place that decides which combined profile an envelope carries.
+const combinadoVigente = async ($: EngineInterface, slot: string, now: number): Promise<Combinado | null> => {
+  const propio = await load<{ slot?: string; combinado?: Combinado } | null>($, 'combinadoPropio', null)
+  if (propio?.slot !== slot || propio.combinado === undefined) return null
+  const at = propio.combinado.calculado === undefined ? NaN : Date.parse(propio.combinado.calculado)
+
+  return Number.isFinite(at) && now - at > 7 * DAY ? null : propio.combinado
+}
+
+// 0.10 (D14): an organization alta is valid and the store still holds the «Comunidad» token: the person asks 100x to leave the community
+// once. Done on success or when the token is already dead; any other answer (404 while 0015 is not applied, no network) tries again
+// at a later send (at most once an hour per session).
+let retiroTry = 0
+const retiraSolo = async ($: EngineInterface): Promise<void> => {
+  const solo = await load<Alta | null>($, 'altaSolo', null)
+  if (solo === null || typeof solo.llave !== 'string') return
+  if (Date.now() - retiroTry < 60 * 60_000) return
+  retiroTry = Date.now()
+  const response = await $.http.fetch(RETIRA_SOLO_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: solo.llave }) }).catch(() => undefined)
+  if (response === undefined) return
+  if (response.ok || /llave no válida/.test(response.text)) {
+    await $.store.set('altaSolo', null)
+    await $.store.set('soloRetirado', Date.now())
+  }
+}
+
+// What the last send looked like, in plain, for `/masters-datos`: only the pieces that were sealed, and the choice they were built under.
+type UltimoEnvio = { dia: string; enviado: string; ve: Ve; solo: boolean; claro: Claro }
+
 // Seals today's envelope and sends it with whatever is still queued; only installs with the company key send.
 const send = async ($: EngineInterface, _trigger: Trigger) => {
+  // 0.10: `/masters-pausa`: nothing is sealed nor sent; the local panel goes on.
+  if ((await load<boolean>($, 'pausa', false)) === true) return
   const who = await identity($)
   const keys = await llavesListas($)
   let alta = await enroll($, who, keys.actual)
@@ -483,15 +556,11 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   const at = new Date(now).toISOString()
   const slot = slotDe(alta)
   // 0.8 (S5): the envelopes are bound to persona_k; the plain sha256 goes only inside the contribution sealed for 100x.
-  const context: Contexto = { llave: key, empresaId: alta.empresa_id, empresa: alta.empresa ?? '', persona: alta.personaK, abierta: who.persona, perfil: alta.perfil === true, version: VERSION, ...(solo ? { solo: true } : {}) }
-  const propio = await load<{ slot?: string; combinado?: Combinado } | null>($, 'combinadoPropio', null)
-  let aporte: { uso: Usage; texto: Record<string, TextLevel>; dayText: DayText } | null = null
-  if (context.perfil) {
-    const from = dayKey(now - KEEP_DAYS * DAY)
-    const dayText = await load<DayText>($, 'dayText', {})
-    aporte = { uso: prune(usage, now), texto: await load<Record<string, TextLevel>>($, 'text', {}), dayText: Object.fromEntries(Object.entries(dayText).filter(([key]) => key >= from)) }
-  }
-  const sealed = armaSobre(context, day, at, {
+  // 0.10: what 100x sees (D2) and whether the notice (D8) was shown before this send: the name leaves only after it.
+  const ve = await veEfectivo($, alta, solo)
+  const avisado = (await load<number | null>($, 'avisoVisto', null)) !== null
+  const context: Contexto = { llave: key, empresaId: alta.empresa_id, empresa: alta.empresa ?? '', persona: alta.personaK, perfil: false, version: VERSION, ve, avisado, ...(solo ? { solo: true } : {}) }
+  const { sobre: sealed, claro } = armaSobreCon(context, day, at, {
     nombre: who.nombre,
     rol: who.rol,
     licencia: who.licencia,
@@ -499,9 +568,17 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
     talento: talentOf(await load<TalentStore>($, 'talento', emptyTalent())),
     areas: areasPayload(await readAreas($)), // areas: scores only, never phrases or evidence
     consumo: consumoOf(await load<Spend>($, 'consumo', {}), now),
-    combinado: propio?.slot === slot && propio.combinado !== undefined ? propio.combinado : null,
-    aporte,
+    combinado: await combinadoVigente($, slot, now),
   })
+  await $.store.set('ultimoEnvio', { dia: day, enviado: at, ve, solo, claro } satisfies UltimoEnvio).catch(() => undefined)
+  if (!avisado) {
+    try {
+      $.ui.toast(avisoTexto(ve, solo))
+    } catch {
+      // A host that refuses the toast: the notice is tried again at the next send.
+    }
+    await $.store.set('avisoVisto', now)
+  }
   // Once per registration (company, persona_k, key id) and scale: the score log's past days go too, so the ranking and 100x's
   // copy have history. 0.8.0: only days read on the current scale go; the mark carries the scale, so a new scale resends the window.
   const resent = await load<string[]>($, 'reenvio', [])
@@ -544,6 +621,8 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   // 0.9.2 (CR1): marked unless the send did not settle (retry or key) or a past envelope is still queued; a past day the server
   // refused is dropped and does not stop the mark (otherwise every send would push the 60-day window again).
   if (first && outcome !== 'retry' && outcome !== 'key' && !left.some(entry => past.includes(entry))) await $.store.set('reenvio', [...resent, mark].slice(-20))
+  // D14: with a valid organization alta, the «Comunidad» token of this person is retired.
+  if (!solo && alta.empresa !== null && alta.empresa !== undefined) await retiraSolo($).catch(() => undefined)
 }
 
 // The ranking with nobody in it, to say why: this computer has no key, or its key opens none of the rows.
@@ -581,14 +660,16 @@ const fetchTeam = async ($: EngineInterface): Promise<Team | null> => {
   if (answer === null) return mine ? cached.team : null
   const open = [keys.actual, ...(keys.anterior === null ? [] : [keys.anterior])]
   const empresaId = answer.empresa_id ?? alta.empresa_id
-  // The caller's combined profile (design section 6): sealed to this install, opened with its pair and 100x's public key (S3, `c1`
-  // only); kept for the next envelope under this registration (M8). The server saying null forgets it.
-  let own: Combinado | null = null
-  const x100 = keys.privada100x === null ? undefined : publicaDe(keys.privada100x)
-  for (const key of open) own ??= abreCombinado(key, empresaId, alta.personaK, answer.combinado, x100)
-  if (own !== null) await $.store.set('combinadoPropio', { slot, combinado: own })
-  else if (answer.combinado === null || answer.combinado === undefined) await $.store.set('combinadoPropio', null)
-  const { team } = construyeEquipo({ ...answer, empresa_id: empresaId }, open, own)
+  // 0.10: the organization's current choice (D2) and whether it lets accounts combine; the stored alta follows it. The combined profile
+  // of the answer (`combinado`, calculated by 100x in 0.9) is ignored: 100x no longer combines.
+  const veNuevo = esVe(answer.ve_100x) ? answer.ve_100x : undefined
+  const combinaNuevo = typeof answer.combina === 'boolean' ? answer.combina : undefined
+  if ((veNuevo !== undefined && veNuevo !== alta.ve_100x) || (combinaNuevo !== undefined && combinaNuevo !== alta.combina)) {
+    const fresh: Alta = { ...alta, ...(veNuevo === undefined ? {} : { ve_100x: veNuevo }), ...(combinaNuevo === undefined ? {} : { combina: combinaNuevo }) }
+    await $.store.set('alta', fresh)
+    await $.store.set('altas', { ...(await load<Altas>($, 'altas', {})), [who.persona]: fresh })
+  }
+  const { team } = construyeEquipo({ ...answer, empresa_id: empresaId }, open, null)
   await $.store.set('team', { at: Date.now(), team, v: VERSION, k: slot })
 
   return team
@@ -626,45 +707,6 @@ const fetchGlobal = async ($: EngineInterface): Promise<boolean> => {
   if (JSON.stringify(next.filas).length < GLOBAL_STORE_LIMIT) await $.store.set('global', next).catch(() => undefined)
 
   return true
-}
-
-// The profile 100x combines from the accounts of one person (design section 6): at most once an hour, from the 100x tab, from
-// the panel or from the start of a session. The contributions come sealed to 100x; the result goes back sealed to each
-// account's install.
-let combinando = false
-const combinaPerfiles = async ($: EngineInterface): Promise<void> => {
-  if (combinando) return
-  combinando = true
-  try {
-    const keys = await llavesListas($)
-    if (keys.privada100x === null || keys.actual === null) return
-    const now = Date.now()
-    if (now - (await load<number>($, 'combinadoAt', 0)) < 60 * 60_000) return
-    const who = await identity($)
-    const alta = await enroll($, who, keys.actual)
-    if (alta?.llave === undefined) return
-    // The mark goes first: a failure waits for the next hour instead of retrying on every render.
-    await $.store.set('combinadoAt', now)
-    const interna = secretoInterno(keys.privada100x)
-    const answer = await $.http
-      .fetch(APORTES_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave, p_interna: interna }) })
-      .then(response => (response.ok ? (JSON.parse(response.text) as RespuestaAportes) : null))
-      .catch(() => null)
-    if (answer === null) {
-      await anotaError($, 'combina')
-      return
-    }
-    const { filas } = calculaCombinados(answer, keys.privada100x, now)
-    for (let from = 0; from < filas.length; from += 100) {
-      const ok = await $.http
-        .fetch(COMBINA_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave, p_interna: interna, p_filas: filas.slice(from, from + 100) }) })
-        .then(response => response.ok)
-        .catch(() => false)
-      if (!ok) await anotaError($, 'combina')
-    }
-  } finally {
-    combinando = false
-  }
 }
 
 // Haiku reads 10 prompts against the fixed rubric and labels each one for the talent X-ray.
@@ -1002,7 +1044,6 @@ const PEOPLE_COLUMNS: Column[] = [
 // Ten minutes of cache and at most one try a minute; a new answer redraws the tab. The combined profiles go along (hourly).
 const actualiza100x = async ($: EngineInterface): Promise<void> => {
   if ((await llavesListas($)).privada100x === null) return
-  void combinaPerfiles($).catch(() => undefined)
   const cached = globalRows ?? (await load<GlobalCache | null>($, 'global', null))
   if (cached !== null && globalRows === null) globalRows = cached
   if (cached !== null && Date.now() - cached.at < 10 * 60_000) return
@@ -1017,7 +1058,6 @@ const actualiza100x = async ($: EngineInterface): Promise<void> => {
 const globalParaPortal = async ($: EngineInterface): Promise<Global | null> => {
   const keys = await llavesListas($)
   if (keys.privada100x === null) return null
-  void combinaPerfiles($).catch(() => undefined)
   let cached = globalRows ?? (await load<GlobalCache | null>($, 'global', null))
   if (cached !== null && globalRows === null) globalRows = cached
   if ((cached === null || Date.now() - cached.at >= 10 * 60_000) && (await fetchGlobal($).catch(() => false))) {
@@ -1101,11 +1141,23 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
       {picture(evolucion(org.serie), t().panel.x100.altEvolucion, 560)}
       <Text color={INK_3}>{t().panel.x100.personasTabla}</Text>
       <Text key="pe-head" color={INK_3}>{line(PEOPLE_COLUMNS, PEOPLE_COLUMNS.map(column => column.label))}</Text>
-      {org.personas.map(person => (
-        <Text key={`pe-${person.seudo}`} color={person.activa ? INK : INK_3}>
-          {line(PEOPLE_COLUMNS, [person.usuario, entero(person.puntaje), person.nivel, ...CATEGORIES.map(category => entero(person.categorias[category])), person.dia.slice(5).split('-').reverse().map(Number).join('/')])}
-        </Text>
-      ))}
+      {org.personas.map(person => {
+        // 0.10: the person's own name when their copy carries it, «Usuario NN» otherwise; the multi-account icon when it carries a combined profile.
+        const row = (
+          <Text key={`pe-${person.seudo}`} color={person.activa ? INK : INK_3}>
+            {line(PEOPLE_COLUMNS, [person.nombre ?? person.usuario, entero(person.puntaje), person.nivel, ...CATEGORIES.map(category => entero(person.categorias[category])), person.dia.slice(5).split('-').reverse().map(Number).join('/')])}
+          </Text>
+        )
+
+        return person.combinado !== undefined && Svg ? (
+          <Box key={`pe-box-${person.seudo}`} flexDirection="row" gap={1}>
+            {row}
+            <Svg source={variasCuentasIcon(14)} alt={t().perfil.variasCuentas} width={14} height={14} />
+          </Box>
+        ) : (
+          row
+        )
+      })}
     </Box>
   )
 
@@ -1149,10 +1201,17 @@ const panel100x = async ($: EngineInterface, e: Parameters<EngineInterface['ui']
 const GRATUITOS = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'ymail.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com', 'proton.me', 'protonmail.com', 'pm.me', 'gmx.com', 'gmx.net', 'mail.com', 'zoho.com', 'yandex.com', 'yandex.ru', 'qq.com', '163.com', '126.com', 'outlook.es', 'hotmail.es', 'yahoo.es', 'hotmail.com.mx', 'live.com.mx', 'yahoo.com.mx'])
 const ROLES_ADMIN = new Set(['owner', 'primary_owner', 'admin'])
 
-// 0.9.0: the key was pasted by an account whose company the server does not know. If the person is an owner or admin of their
-// Claude organization and the domain is a company's, the company is asked for: the server keeps it «pendiente» (it resolves no
-// one and gives no token) until 100x approves it. The key is kept on this computer so the ranking turns on by itself afterwards.
-// Anyone else gets the old answer. What goes out: domain, Claude organization id and the key's verifier (not the key).
+// 0.10 (D1, 0.9.2 CR4): the key goes to the key file only after the server took it. A key file whose text is not JSON is set aside as
+// `.corrupto` (never over an earlier one) at that moment, not before: a refused key must not touch the file.
+const guardaLlave = async ($: EngineInterface, org: string, typed: string): Promise<boolean> => {
+  await apartaCorrupto($).catch(() => false)
+
+  return cambiaAlmacen($, base => conLlave(base, org, typed).almacen).catch(() => false)
+}
+
+// 0.9.0: the key was pasted by an account whose company the server does not know and the server has no 0.10 functions yet. If the person
+// is an owner or admin of their Claude organization and the domain is a company's, the company is asked for: the server keeps it
+// «pendiente» (it resolves no one and gives no token) until 100x approves it. Anyone else gets the old answer.
 const solicitaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, typed: string, org: string): Promise<string> => {
   if (!ROLES_ADMIN.has(who.rol) || GRATUITOS.has(who.dominio) || who.organizationId === '' || org === '') return t().panel.llave.sinEmpresa
   const response = await $.http
@@ -1168,7 +1227,7 @@ const solicitaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, ty
   if (estado === 'existe') return fmt(t().panel.llave.yaExiste, { dominio: who.dominio })
   if (estado !== 'pendiente') return fmt(t().panel.llave.sinServidor, { dominio: who.dominio })
   // 0.9.2 (CR4, CR17): a key file that cannot be written (or read) stops here: nothing is said to be saved and nothing is sent.
-  const saved = await cambiaAlmacen($, base => conLlave(base, org, typed).almacen).catch(() => false)
+  const saved = await guardaLlave($, org, typed)
   if (!saved) return t().panel.llave.noGuarda
   await $.store.set('team', { at: 0, team: null })
   void send($, 'barrido').catch(() => undefined)
@@ -1176,9 +1235,52 @@ const solicitaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, ty
   return fmt(t().panel.llave.solicitada, { id: key.id, dominio: who.dominio })
 }
 
+// 0.10 (D1): the first owner or admin who pastes the key of an organization the server does not know creates it, active, with the name
+// of the Claude organization and the choice of what 100x sees (D2). Null: the server has no `alta_org` yet (0015 not applied), and the
+// caller goes on with the 0.9 request.
+const altaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, typed: string, org: string, ve: Ve): Promise<string | null> => {
+  let parsed: unknown = null
+  try {
+    parsed = JSON.parse(await leeClaudeJson($))
+  } catch {
+    // No readable account file: the domain names the organization.
+  }
+  const empresa = nombreOrg(parsed, who.dominio)
+  const response = await $.http.fetch(ALTA_ORG_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_nombre: empresa, p_verificador: verificadorHex(key), p_ve_100x: ve }) }).catch(() => undefined)
+  // No answer at all: the 0.9 request below says «sin conexión» in its own words.
+  if (response === undefined) return null
+  if (!response.ok) return faltaFuncion(response) ? null : fmt(t().panel.llave.sinAltaOrg, { empresa })
+  let estado = ''
+  try {
+    estado = (JSON.parse(response.text) as { estado?: string }).estado ?? ''
+  } catch {
+    // Not an answer.
+  }
+  if (estado !== 'activa') return fmt(t().panel.llave.sinAltaOrg, { empresa })
+  if (!(await guardaLlave($, org, typed))) return t().panel.llave.noGuarda
+  // The registration is asked again: now the key finds its company.
+  await forgetAlta($)
+  lastTry.delete(slotId(who, key))
+  await enroll($, who, key)
+  await $.store.set('team', { at: 0, team: null })
+  void send($, 'barrido').catch(() => undefined)
+  void fetchTeam($).catch(() => undefined)
+
+  return fmt(t().panel.llave.creada, { id: key.id, empresa, ve: t().panel.ve[ve] })
+}
+
+// `<llave> [nombres|numeros|nada]`: the second word is the choice of what 100x sees, used only when the key creates the organization.
+const argsLlave = (args: string): { typed: string; ve: Ve | 'invalida' } => {
+  const parts = args.trim().split(/\s+/).filter(part => part !== '')
+  const strip = (text: string) => text.replace(/^[`'"“”‘’]+|[`'"“”‘’]+$/g, '').trim()
+  const choice = strip(parts[1] ?? '').toLowerCase().replace('números', 'numeros')
+
+  return { typed: strip(parts[0] ?? ''), ve: parts.length === 1 ? 'nombres' : parts.length === 2 && esVe(choice) ? choice : 'invalida' }
+}
+
 // The line the person sees after `/masters-llave`. Never the key's value.
 const llaveCommand = async ($: EngineInterface, args: string): Promise<string> => {
-  const typed = args.trim().replace(/^[`'"“”‘’]+|[`'"“”‘’]+$/g, '').trim()
+  const { typed, ve } = argsLlave(args)
   const cuenta = await cuentaActiva($)
   if (typed === '') {
     const keys = await llaves($)
@@ -1187,11 +1289,8 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   }
   const key = parseLlave(typed)
   if (key === null) return t().panel.llave.invalida
+  if (ve === 'invalida') return t().panel.llave.veInvalida
   if (cuenta.org === '' || cuenta.email === '') return t().panel.llave.sinEmpresa
-  // 0.9.2 (CR4): before asking the server anything, the key file must be one that can be written.
-  // A file whose text is not JSON (cut off, or edited by hand) is set aside as `.corrupto` once the person pastes a key: they asked.
-  await apartaCorrupto($)
-  if (!(await leeAlmacenSeguro($)).legible) return t().panel.llave.noGuarda
   const who = await identity($)
   // The registration is asked under the new key now: the server says whether this account belongs to a registered company.
   await forgetAlta($)
@@ -1200,9 +1299,17 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   // 0.8 (S1): the server checks the proof of the key against the company's verifiers; nothing is saved if it does not match.
   if (alta?.rechazo === 'llave') return fmt(t().panel.llave.noCoincide, { id: key.id })
   if (alta?.rechazo === 'verificador') return t().panel.llave.sinVerificador
-  if (alta !== null && alta.empresa === null) return solicitaOrganizacion($, who, key, typed, cuenta.org)
+  if (alta !== null && alta.empresa === null) {
+    // 0.10: no company has this key. An owner or admin creates it; anyone else gets the old answer.
+    if (ROLES_ADMIN.has(who.rol) && !GRATUITOS.has(who.dominio) && who.organizationId !== '') {
+      const created = await altaOrganizacion($, who, key, typed, cuenta.org, ve)
+      if (created !== null) return created
+    }
+
+    return solicitaOrganizacion($, who, key, typed, cuenta.org)
+  }
   // 0.9.2 (CR17): a refused write (the host denies ~/.claude) is said in one line; nothing else runs.
-  const saved = await cambiaAlmacen($, base => conLlave(base, cuenta.org, typed).almacen).catch(() => false)
+  const saved = await guardaLlave($, cuenta.org, typed)
   if (!saved) return t().panel.llave.noGuarda
   await $.store.set('team', { at: 0, team: null })
   // Registration (already asked), sending and the ranking, in the background.
@@ -1217,6 +1324,37 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   return fmt(alta === null ? t().panel.llave.sinConexion : t().panel.llave.guardada, { id: key.id, empresa: company })
 }
 
+// 0.10: `/masters-datos`: the last envelope exactly as it left (the plain pieces that were sealed) and what 100x sees. With
+// `100x nombres|numeros|nada` a person on their own changes the local choice; a company member is told the organization decides.
+const datosCommand = async ($: EngineInterface, args: string): Promise<string> => {
+  const parts = args.trim().toLowerCase().split(/\s+/).filter(part => part !== '')
+  const alta = await load<Alta>($, 'alta', { at: 0 })
+  const miembro = typeof alta.empresa === 'string' && alta.llave !== undefined
+  if (parts[0] === '100x') {
+    if (miembro) return t().panel.datos.laOrganizacionDecide
+    const choice = (parts[1] ?? '').replace('números', 'numeros')
+    if (parts.length !== 2 || !esVe(choice)) return t().panel.datos.invalida
+    await $.store.set('ve100x', choice)
+
+    return fmt(t().panel.datos.cambiada, { ve: t().panel.ve[choice] })
+  }
+  const last = await load<UltimoEnvio | null>($, 'ultimoEnvio', null)
+  if (last === null) return t().panel.datos.sinEnvio
+  const ve = await veEfectivo($, alta, last.solo)
+  const paused = (await load<boolean>($, 'pausa', false)) === true
+
+  return [fmt(t().panel.datos.titulo, { dia: last.dia }), JSON.stringify(last.claro, null, 2), fmt(t().panel.datos.veLinea, { ve: t().panel.ve[ve] }), ...(paused ? [t().panel.datos.pausada] : [])].join('\n')
+}
+
+// 0.10: `/masters-pausa` flips the flag; `estado` only reports it. While it is on, `send` sends nothing.
+const pausaCommand = async ($: EngineInterface, args: string): Promise<string> => {
+  const now = (await load<boolean>($, 'pausa', false)) === true
+  const next = /^\s*estado\s*$/i.test(args) ? now : !now
+  if (next !== now) await $.store.set('pausa', next)
+
+  return next ? t().panel.pausa.activa : t().panel.pausa.reanudada
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     // The language first: the command descriptions are written in it.
@@ -1224,11 +1362,12 @@ export const register: Register = on => {
     await idiomaListo
     await $.command.register({ name: 'masters', description: t().panel.comando.masters })
     await $.command.register({ name: 'masters-llave', description: t().panel.comando.llave, argumentHint: t().panel.comando.pistaLlave })
+    await $.command.register({ name: 'masters-datos', description: t().panel.comando.datos, argumentHint: t().panel.comando.pistaDatos })
+    await $.command.register({ name: 'masters-pausa', description: t().panel.comando.pausa, argumentHint: t().panel.comando.pistaPausa })
     await touchDay($, day => {
       day.sessions += 1
     })
     void refresh($).catch(() => undefined)
-    void combinaPerfiles($).catch(() => undefined)
     // areas: after the 60-day sweep, the deep business-area calculation over the whole history (once per rubric).
     void sweep($).catch(() => undefined).then(() => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
 
@@ -1254,6 +1393,19 @@ export const register: Register = on => {
     await asegura($)
 
     return { text: await llaveCommand($, e.args ?? ''), isTextDisplayOnly: true }
+  })
+
+  // 0.10: what was sent, as it left; and the pause. Both answer for the person's eyes only, like `/masters-llave`.
+  on('command.run', { command: 'masters-datos' }, async ($, e) => {
+    await asegura($)
+
+    return { text: await datosCommand($, e.args ?? ''), isTextDisplayOnly: true }
+  })
+
+  on('command.run', { command: 'masters-pausa' }, async ($, e) => {
+    await asegura($)
+
+    return { text: await pausaCommand($, e.args ?? ''), isTextDisplayOnly: true }
   })
 
   // Observe only: the prompt goes on untouched.

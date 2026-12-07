@@ -146,3 +146,28 @@ test('0.8: the organization is named by the server, never by the copy (whoever h
   const nameless = construyeGlobal({ filas: rows().map(row => ({ ...row, nombre: null })) }, PRIVATE, HOY)
   expect(nameless.organizaciones.map(org => org.org).sort()).toEqual([EA, EB])
 })
+
+// 0.10 (D2, D4): a copy may carry the person's name and a combined profile; anything else of the same fields is cleaned or dropped.
+const conExtras = (extra: Record<string, unknown>, dia = '2026-11-28'): FilaGlobal => ({
+  empresa: EA,
+  nombre: 'Acme',
+  herramienta: 'claude-code',
+  dia,
+  copia_100x: sellaPara(publicaDe(PRIVATE), SEED, aadCopia(EA, 'claude-code', dia), JSON.stringify({ org: 'x', seudo: SEUDO.a, puntaje: 61, nivel: levelName(61), categorias: { herramienta: 61, estructura: null, sistema: null, valor: null }, niveles: {}, dia, ...extra })),
+})
+
+test('0.10: the tab shows the name a copy carries instead of «Usuario NN», and marks a combined profile', () => {
+  const sin = construyeGlobal({ filas: [conExtras({})] }, PRIVATE, HOY).organizaciones[0]?.personas[0]
+  expect(sin?.nombre).toBeUndefined()
+  expect(sin?.combinado).toBeUndefined()
+  expect(sin?.usuario).toMatch(/^Usuario 01$/)
+  const con = construyeGlobal({ filas: [conExtras({ nombre: '  Ana <b>Ruiz</b> ', combinado: { puntaje: 74, nivel: 'Transformador', categorias: { herramienta: 80, estructura: 70, sistema: null, valor: 'x' }, cuentas: 2 } })] }, PRIVATE, HOY).organizaciones[0]?.personas[0]
+  // Markup characters never reach the tab; the numbering stays under it.
+  expect(con?.nombre).toBe('Ana bRuiz/b')
+  expect(con?.usuario).toBe('Usuario 01')
+  expect(con?.combinado).toEqual({ puntaje: 74, nivel: 'Transformador', categorias: { herramienta: 80, estructura: 70, sistema: null, valor: null }, cuentas: 2 })
+  // A combined profile with no score is not one.
+  expect(construyeGlobal({ filas: [conExtras({ combinado: { nivel: 'x', cuentas: 2 } })] }, PRIVATE, HOY).organizaciones[0]?.personas[0]?.combinado).toBeUndefined()
+  // A name that is not text is ignored.
+  expect(construyeGlobal({ filas: [conExtras({ nombre: 7 })] }, PRIVATE, HOY).organizaciones[0]?.personas[0]?.nombre).toBeUndefined()
+})

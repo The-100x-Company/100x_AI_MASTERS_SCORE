@@ -86,7 +86,8 @@ const etiquetaPerfil = ${etiquetaPerfil.toString()}`
 // URL names, `activos` = how many people stand behind the figures.
 export type FilaOrg = TeamPerson & { org: string; activos: number }
 // A person of an organization's ranking. `nn` = the digits of «Usuario NN», what the URL names.
-export type Usuario = TeamPerson & { nn: string }
+// 0.10: `nom` = the person's own name when their copy carries it (shown instead of «Usuario NN»).
+export type Usuario = TeamPerson & { nn: string; nom?: string }
 export type Equipos100x = { raiz: Team; orgs: { id: string; fila: FilaOrg; team: Team }[] }
 
 const round1 = (value: number) => Math.round(value * 10) / 10
@@ -98,8 +99,10 @@ const blank = { dias: null as unknown as number, yo: false }
 
 const usuarioDe = (person: Persona): Usuario => ({
   ...blank,
-  nombre: person.usuario,
+  nombre: person.nombre ?? person.usuario,
   nn: person.usuario.replace(/[^0-9]/g, ''),
+  ...(person.nombre === undefined ? {} : { nom: person.nombre }),
+  ...(person.combinado === undefined ? {} : { combinado: person.combinado }),
   puntaje: person.puntaje,
   nivel: person.nivel,
   categorias: person.categorias,

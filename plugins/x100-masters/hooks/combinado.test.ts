@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import { b64u, parseLlave, publicaDe } from './cripto'
 import type { Llave } from './cripto'
-import { abreCombinado, armaSobre, clavePublica } from './sobres'
-import type { Contexto, Entrada } from './sobres'
+import { abreCombinado, clavePublica, sellaAporte } from './sobres'
+import type { Contexto } from './sobres'
 import { SCALE_VERSION, buildProfile, emptyDay } from './score'
 import type { DayText, TextLevel, Usage } from './score'
 import { calculaCombinados, combina, mejorTexto, sumaDiasTexto, sumaUso } from './combinado'
@@ -31,19 +31,9 @@ const dayText2 = (): DayText => Object.fromEntries(DIAS.map(key => [key, { crite
 
 const built = () => buildProfile('x@y.com', uso1(), {}, {}, [], '', NOW)
 const ctx = (llave: Llave, empresaId: string, persona: string): Contexto => ({ llave, empresaId, empresa: 'Acme', persona, perfil: true, version: '0.7.0', para: publicaDe(PRIVATE) })
-const entrada = (uso: Usage, texto: Record<string, TextLevel>, dayText: DayText): Entrada => ({
-  nombre: 'Persona',
-  rol: 'user',
-  licencia: null,
-  built: built(),
-  talento: { listo: false, par: null, top: ['builder', 'data'], puntajes: {} },
-  areas: null,
-  consumo: { entrada: 0, salida: 0, cache_leida: 0, cache_escrita: 0, llamadas: 0, dias: 0 },
-  combinado: null,
-  aporte: { uso, texto, dayText },
-})
 const DIA = DIAS[0] as string
-const aporte = (llave: Llave, empresa: string, persona: string, uso: Usage, texto: Record<string, TextLevel>, dayText: DayText) => armaSobre(ctx(llave, empresa, persona), DIA, '', entrada(uso, texto, dayText)).aporte_100x as string
+// 0.10: the envelope no longer carries it; the combine code still opens one sealed the 0.9 way.
+const aporte = (llave: Llave, empresa: string, persona: string, uso: Usage, texto: Record<string, TextLevel>, dayText: DayText) => sellaAporte(ctx(llave, empresa, persona), DIA, { persona, uso, texto, dayText })
 
 const respuesta = (): RespuestaAportes => ({
   perfiles: [

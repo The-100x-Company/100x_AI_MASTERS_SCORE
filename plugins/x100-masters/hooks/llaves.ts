@@ -246,7 +246,20 @@ export async function cuentaActiva($: Reach, reciente = false): Promise<Cuenta> 
   return { org, email }
 }
 
-export const almacenPath = (root: string) => {
+// 0.10 (D1): the name a new organization gets at 100x: `organizationName` of ~/.claude.json (oauthAccount) when it has one, else the
+// email's domain without its TLD («acme.com» → «Acme»). 2 to 60 characters, no control characters nor angle brackets.
+export const nombreOrg = (claudeJson: unknown, dominio: string): string => {
+  const account = asObject(asObject(claudeJson).oauthAccount)
+  const limpia = (value: string) => value.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 60)
+  const given = typeof account.organizationName === 'string' ? limpia(account.organizationName) : ''
+  if (given.length >= 2) return given
+  const label = limpia(dominio.split('.')[0] ?? '')
+  const name = label === '' ? '' : `${label.charAt(0).toUpperCase()}${label.slice(1)}`
+
+  return name.length >= 2 ? name : limpia(dominio)
+}
+
+export const almacenPath =(root: string) => {
   const home = homeOf(root)
   const sep = separatorOf(home)
 
@@ -254,7 +267,10 @@ export const almacenPath = (root: string) => {
 }
 
 export async function leeAlmacen($: Pick<EngineInterface, 'fs' | 'plugin'>): Promise<Almacen> {
-  return almacenDe(await $.fs.read(almacenPath($.plugin.root)).catch(() => ''))
+  // 0.10: a BOM (PowerShell 5.1 `-Encoding utf8`) is not damage here either, as in `leeAlmacenSeguro`.
+  const raw = await $.fs.read(almacenPath($.plugin.root)).catch(() => '')
+
+  return almacenDe(typeof raw === 'string' ? raw.replace(/^﻿/, '') : raw)
 }
 
 export async function escribeAlmacen($: Pick<EngineInterface, 'fs' | 'plugin'>, almacen: Almacen): Promise<void> {
@@ -302,8 +318,11 @@ export async function apartaCorrupto($: Pick<EngineInterface, 'fs' | 'plugin'>):
   } catch {
     // Damaged: set aside below.
   }
+  // 0.10: an earlier `.corrupto` is never overwritten: the next free name is `.corrupto2`, `.corrupto3`...
+  let aparte = `${path}.corrupto`
+  for (let n = 2; n <= 50 && (await $.fs.exists(aparte).catch(() => false)); n++) aparte = `${path}.corrupto${n}`
   try {
-    await $.fs.write(`${path}.corrupto`, raw)
+    await $.fs.write(aparte, raw)
     await escribeAlmacen($, {})
   } catch {
     return false

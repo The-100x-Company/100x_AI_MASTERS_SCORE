@@ -200,3 +200,17 @@ test('the private key never reaches the page', () => {
   const text = all(render(global()))
   for (const needle of [hex, b64, b64.replace(/\+/g, '-').replace(/\//g, '_'), 'X100_SCORE_PRIVATE']) expect(text.includes(needle)).toBe(false)
 })
+
+test('0.10: the portal tab shows the name a copy carries and marks the combined profile; the others stay «Usuario NN»', () => {
+  const base = copias()
+  const named = base.map(copia => (copia.empresa === ORGS[0][0] && copia.seudo === '4'.repeat(32) ? { ...copia, nombre: 'Ana Ruiz', combinado: { puntaje: 90, nivel: 'Transformador', categorias: copia.categorias, cuentas: 2 } } : copia))
+  const acme = equiposGlobal(calculaGlobal(named, HOY)).orgs.find(item => item.id === ORGS[0][0])?.team
+  const ana = acme?.personas.find(person => person.nombre === 'Ana Ruiz') as (typeof acme extends undefined ? never : NonNullable<typeof acme>['personas'][number]) & { nn?: string; nom?: string }
+  expect(ana).toBeDefined()
+  expect(ana.nn).toBe('04')
+  expect(ana.nom).toBe('Ana Ruiz')
+  expect(ana.combinado).toMatchObject({ puntaje: 90, cuentas: 2 })
+  const others = (acme?.personas ?? []).filter(person => person.nombre !== 'Ana Ruiz')
+  expect(others.map(person => person.nombre).sort()).toEqual(['Usuario 01', 'Usuario 02', 'Usuario 03'])
+  expect(others.every(person => !('nom' in person) && !('combinado' in person))).toBe(true)
+})

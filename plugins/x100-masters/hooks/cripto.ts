@@ -180,7 +180,10 @@ export const hexDe = hex
 // the install proves it holds K by MACing what it registers: prueba = HMAC-SHA256(key = ver, msg = persona_k + "|" + clave_publica).
 export const verificador = (llave: Llave): Uint8Array => derive(llave.bytes, 'x100-score/reg')
 export const verificadorHex = (llave: Llave): string => hex(verificador(llave))
-export const pruebaDe = (llave: Llave, personaK: string, clavePublica: string): string => hex(hmac(sha256, verificador(llave), utf8(`${personaK}|${clavePublica}`)))
+// 0.10 (D1): the organization is its key. The server finds the company by this fingerprint of the verifier (never the key):
+// hex(sha256(utf8(verificadorHex(K)))). It is what `x100_masters_registro3` receives as `p_huella`.
+export const huellaOrg = (llave: Llave): string => hex(sha256(utf8(verificadorHex(llave))))
+export const pruebaDe =(llave: Llave, personaK: string, clavePublica: string): string => hex(hmac(sha256, verificador(llave), utf8(`${personaK}|${clavePublica}`)))
 
 // 0.8.1: a local fingerprint of a company key (never the key): the key file remembers with it which keys the server refused for an organization.
 export const huellaDe = (llave: Llave): string => hex(derive(llave.bytes, 'x100-score/huella')).slice(0, 32)

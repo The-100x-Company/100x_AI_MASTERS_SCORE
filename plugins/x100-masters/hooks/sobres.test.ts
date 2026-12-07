@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { abre, abreCon, b64u, parDeInstalacion, parseLlave, publicaDe, seudonimo, sellaC1, sellaPara } from './cripto'
 import type { Llave } from './cripto'
 import { llavesDe } from './llaves'
-import { aadCombinado, aadCopia, aadDe, abreCombinado, armaSobre, armaSobrePasado, clavePublica } from './sobres'
+import { aadCombinado, aadCopia, aadDe, abreCombinado, armaSobre, armaSobreCon, armaSobrePasado, clavePublica } from './sobres'
 import type { Contexto, Entrada } from './sobres'
 import { isCloudLaunch } from './backfill'
 import { ALL_METRICS, CATEGORIES } from './rubric'
@@ -34,7 +34,7 @@ const usage = (): Usage => {
 }
 const built = () => buildProfile('x@y.com', usage(), {}, {}, [{ category: 'valor', text: 'RECOMENDACION-SECRETA', evaluator: 'sonnet', model: 'sonnet', at: '' }], 'RESUMEN-SECRETO', now)
 
-const entrada = (aporte: Entrada['aporte'] = null, combinado: Entrada['combinado'] = null): Entrada => ({
+const entrada = (combinado: Entrada['combinado'] = null): Entrada => ({
   nombre: NOMBRE,
   rol: 'admin',
   licencia: 'premium',
@@ -43,7 +43,6 @@ const entrada = (aporte: Entrada['aporte'] = null, combinado: Entrada['combinado
   areas: null,
   consumo: { entrada: 123456, salida: 654321, cache_leida: 0, cache_escrita: 0, llamadas: 9, dias: 3 },
   combinado,
-  aporte,
 })
 
 test('today\'s envelope: every field opens only with its own AAD, and the server sees no name and no score', () => {
@@ -51,7 +50,7 @@ test('today\'s envelope: every field opens only with its own AAD, and the server
   expect(sobre).toMatchObject({ esquema: 'x100-masters/6', herramienta: 'claude-code', dia: DIA, llave_id: 'k1', version: '0.7.0' })
   expect(sobre.cifrado).toMatch(/^s1\.k1\./)
   expect(sobre.cifrado_admin).toMatch(/^s1\.k1\./)
-  expect(sobre.copia_100x).toMatch(/^p1\./)
+  expect(sobre.copia_100x ?? '').toMatch(/^p1\./)
   expect(sobre.aporte_100x).toBeUndefined()
   const plain = JSON.stringify(sobre)
   for (const secret of [NOMBRE, 'Ximena', 'RESUMEN-SECRETO', 'RECOMENDACION-SECRETA', 'puntaje', 'nombre', 'consumo', '654321']) expect(plain.includes(secret)).toBe(false)
@@ -62,7 +61,9 @@ test('today\'s envelope: every field opens only with its own AAD, and the server
   expect(row.recomendaciones).toBeUndefined()
   expect(row.consumo).toBeUndefined()
   const admin = JSON.parse(abre([K], aad('admin'), sobre.cifrado_admin ?? '') ?? 'null')
-  expect(admin).toMatchObject({ resumen: 'RESUMEN-SECRETO', recomendaciones: [{ categoria: 'valor', texto: 'RECOMENDACION-SECRETA' }], rol: 'admin' })
+  // 0.10 (D7): only the spend and the role; the summary and the advice stay on the computer.
+  expect(Object.keys(admin).sort()).toEqual(['consumo', 'rol'])
+  expect(admin.rol).toBe('admin')
   expect(admin.consumo.salida).toBe(654321)
   // Bound to the field: the admin envelope does not open as the ranking row and the reverse.
   expect(abre([K], aad('cifrado'), sobre.cifrado_admin ?? '')).toBeNull()
@@ -72,7 +73,7 @@ test('today\'s envelope: every field opens only with its own AAD, and the server
 test('100x\'s copy opens with 100x\'s private key and carries no name, summary, advice or spend', () => {
   const sobre = armaSobre(ctx(false), DIA, '2026-11-29T18:00:00Z', entrada())
   const aad = aadCopia(EMPRESA, 'claude-code', DIA)
-  const text = abreCon(X100_PRIVATE, aad, sobre.copia_100x) ?? ''
+  const text = abreCon(X100_PRIVATE, aad, sobre.copia_100x ?? '') ?? ''
   const copia = JSON.parse(text)
   expect(Object.keys(copia).sort()).toEqual(['areas', 'categorias', 'dia', 'niveles', 'nivel', 'org', 'potencial', 'puntaje', 'seudo', 'talento'].sort())
   // Not ready (no talent X-ray, no areas): nothing travels of them, and the real level is what the profile has.
@@ -85,8 +86,8 @@ test('100x\'s copy opens with 100x\'s private key and carries no name, summary, 
   expect(Object.values(copia.niveles as Record<string, number>).every(level => Number.isInteger(level))).toBe(true)
   expect('movil' in copia.niveles).toBe(false)
   // Only 100x opens it: not the company key's own side, nor another AAD.
-  expect(abreCon(new Uint8Array(32).fill(78), aad, sobre.copia_100x)).toBeNull()
-  expect(abreCon(X100_PRIVATE, aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'aporte'), sobre.copia_100x)).toBeNull()
+  expect(abreCon(new Uint8Array(32).fill(78), aad, sobre.copia_100x ?? '')).toBeNull()
+  expect(abreCon(X100_PRIVATE, aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'aporte'), sobre.copia_100x ?? '')).toBeNull()
 })
 
 test('copy /6 carries the real level, the DNA column and Expertise levels per area, and nothing free-form', () => {
@@ -101,7 +102,7 @@ test('copy /6 carries the real level, the DNA column and Expertise levels per ar
   }
   const talento = { listo: true, par: 'El constructor estratega', top: ['builder', 'strategist', 'data'], puntajes: { builder: 100, strategist: 80 } }
   const sobre = armaSobre(ctx(false), DIA, '', { ...entrada(), talento, areas })
-  const text = abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), sobre.copia_100x) ?? ''
+  const text = abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), sobre.copia_100x ?? '') ?? ''
   const copia = JSON.parse(text)
   expect(copia.talento).toEqual({ listo: true, par: 'El constructor estratega', top: ['builder', 'strategist'] })
   expect(Object.keys(copia.areas).sort()).toEqual(['a', 's', 'v'])
@@ -115,18 +116,53 @@ test('copy /6 carries the real level, the DNA column and Expertise levels per ar
   if (built().potential !== null) expect(Object.keys(copia.potencial).sort()).toEqual(['confianza', 'nivel', 'puntaje'])
   // Areas still calculating do not travel.
   const calculando = armaSobre(ctx(false), DIA, '', { ...entrada(), areas: { ...areas, listo: false } })
-  expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), calculando.copia_100x) ?? 'null').areas).toBeNull()
+  expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), calculando.copia_100x ?? '') ?? 'null').areas).toBeNull()
 })
 
-test('the contribution envelope exists only for a person with a profile, and 100x opens it', () => {
-  const aporte = { uso: usage(), texto: { criterios: { level: 3, evaluator: 'haiku' as const, model: 'haiku', at: '' } }, dayText: {} }
-  expect(armaSobre(ctx(false), DIA, '', entrada(aporte)).aporte_100x).toBeUndefined()
-  expect(armaSobre(ctx(true), DIA, '', entrada(null)).aporte_100x).toBeUndefined()
-  const sobre = armaSobre(ctx(true), DIA, '', entrada(aporte))
-  const opened = JSON.parse(abreCon(X100_PRIVATE, aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'aporte'), sobre.aporte_100x ?? '') ?? 'null')
-  expect(opened.persona).toBe(PERSONA)
-  expect(Object.keys(opened.uso).length).toBe(12)
-  expect(opened.texto.criterios.level).toBe(3)
+test('0.10: no envelope carries a contribution for 100x, with or without a profile', () => {
+  expect(armaSobre(ctx(false), DIA, '', entrada()).aporte_100x).toBeUndefined()
+  expect(armaSobre(ctx(true), DIA, '', entrada())).not.toHaveProperty('aporte_100x')
+})
+
+const abreCopia = (sobre: { copia_100x?: string }) => JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), sobre.copia_100x ?? '') ?? 'null')
+const combinadoDe = { puntaje: 88, nivel: 'Transformador', categorias: { herramienta: 90, estructura: 80, sistema: null, valor: 70 }, cuentas: 2 }
+
+test('0.10 (D2): the name travels in the copy only with `nombres` and after the notice; `numeros` is the anonymous copy', () => {
+  const con = (extra: Partial<Contexto>) => armaSobre({ ...ctx(false), ...extra }, DIA, '', entrada())
+  // No choice (an old stored alta) = numeros: today's anonymous copy.
+  expect(abreCopia(con({}))).not.toHaveProperty('nombre')
+  expect(abreCopia(con({ ve: 'numeros', avisado: true }))).not.toHaveProperty('nombre')
+  // `nombres` before the notice: still no name.
+  expect(abreCopia(con({ ve: 'nombres', avisado: false }))).not.toHaveProperty('nombre')
+  expect(abreCopia(con({ ve: 'nombres', avisado: true })).nombre).toBe(NOMBRE)
+  // The past days follow the same rule.
+  const pasado = armaSobrePasado({ ...ctx(false), ve: 'nombres', avisado: true }, '2026-11-20', 'x', NOMBRE, 55)
+  expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', '2026-11-20'), pasado.copia_100x ?? '') ?? 'null').nombre).toBe(NOMBRE)
+  expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', '2026-11-20'), armaSobrePasado({ ...ctx(false), ve: 'nombres', avisado: false }, '2026-11-20', 'x', NOMBRE, 55).copia_100x ?? '') ?? 'null')).not.toHaveProperty('nombre')
+})
+
+test('0.10 (D2): with `nada` there is no copy for 100x at all, today or past, and the company envelope is untouched', () => {
+  const { sobre, claro } = armaSobreCon({ ...ctx(false), ve: 'nada' }, DIA, '', entrada())
+  expect(sobre.copia_100x).toBeUndefined()
+  expect(claro).not.toHaveProperty('copia_100x')
+  expect(sobre.cifrado).toMatch(/^s1\./)
+  expect(sobre.cifrado_admin).toMatch(/^s1\./)
+  expect(armaSobrePasado({ ...ctx(false), ve: 'nada' }, '2026-11-20', 'x', NOMBRE, 55).copia_100x).toBeUndefined()
+  expect(armaSobreCon({ ...ctx(false), ve: 'nada', solo: true }, DIA, '', entrada()).sobre.copia_100x).toBeUndefined()
+})
+
+test('0.10 (D4): the copy carries the combined profile at hand, and nothing of the accounts', () => {
+  const copia = abreCopia(armaSobre(ctx(false), DIA, '', entrada(combinadoDe)))
+  expect(copia.combinado).toEqual(combinadoDe)
+  expect(abreCopia(armaSobre(ctx(false), DIA, '', entrada()))).not.toHaveProperty('combinado')
+})
+
+test('0.10: the plain pieces handed back are exactly what was sealed (what /masters-datos shows)', () => {
+  const { sobre, claro } = armaSobreCon({ ...ctx(false), ve: 'nombres', avisado: true }, DIA, '2026-11-29T18:00:00Z', entrada(combinadoDe))
+  const aad = (campo: string) => aadDe(EMPRESA, PERSONA, 'claude-code', DIA, campo)
+  expect(JSON.parse(abre([K], aad('cifrado'), sobre.cifrado) ?? 'null')).toEqual(JSON.parse(JSON.stringify(claro.cifrado)))
+  expect(JSON.parse(abre([K], aad('admin'), sobre.cifrado_admin ?? '') ?? 'null')).toEqual(JSON.parse(JSON.stringify(claro.cifrado_admin)))
+  expect(abreCopia(sobre)).toEqual(JSON.parse(JSON.stringify(claro.copia_100x)))
 })
 
 test('the same input seals to the same envelope; a different input never reuses a nonce', () => {
@@ -141,7 +177,7 @@ test('a past day carries the name and the score, and the copy the score, nothing
   expect(sobre.cifrado_admin).toBeUndefined()
   expect(sobre.aporte_100x).toBeUndefined()
   expect(JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', '2026-11-20', 'cifrado'), sobre.cifrado) ?? 'null')).toEqual({ nombre: NOMBRE, puntaje: 55, enviado: 'x' })
-  expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', '2026-11-20'), sobre.copia_100x) ?? 'null')).toEqual({ org: 'Acme SA', seudo: seudonimo(K, PERSONA), puntaje: 55, dia: '2026-11-20' })
+  expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', '2026-11-20'), sobre.copia_100x ?? '') ?? 'null')).toEqual({ org: 'Acme SA', seudo: seudonimo(K, PERSONA), puntaje: 55, dia: '2026-11-20' })
 })
 
 test('the combined profile sealed by 100x to the install opens there and nowhere else, and rides in the next envelope', () => {
@@ -160,7 +196,7 @@ test('the combined profile sealed by 100x to the install opens there and nowhere
   expect(abreCombinado(parseLlave(`k1.${b64u(new Uint8Array(32).fill(42))}`)!, EMPRESA, PERSONA, sobre, X100)).toBeNull()
   expect(abreCombinado(K, EMPRESA, PERSONA, null, X100)).toBeNull()
   const combinado = abreCombinado(K, EMPRESA, PERSONA, sobre, X100)!
-  const envelope = armaSobre(ctx(false), DIA, '', entrada(null, combinado))
+  const envelope = armaSobre(ctx(false), DIA, '', entrada(combinado))
   const row = JSON.parse(abre([K], aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'cifrado'), envelope.cifrado) ?? 'null')
   expect(row.combinado).toEqual({ puntaje: 88, nivel: 'Transformador', categorias: claro.categorias, cuentas: 2 })
 })
