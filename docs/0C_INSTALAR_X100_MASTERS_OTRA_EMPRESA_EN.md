@@ -1,20 +1,27 @@
-# Install «AI Score» in another company
+# Install «Tu Claude Score» in another company
 
 Español: [0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md](0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md)
 
-One mod serves every company (the plugin is called `x100-masters`; what people see is «AI Score»). Everything that leaves the computer is encrypted with a **company key** the admin creates: without the key nobody can read it, not even 100x. Each company sees only its own ranking. The interface of the mod is in Spanish.
+One mod serves every company (the plugin is called `x100-masters`; what people see is «Tu Claude Score», formerly «AI Score»). Everything that leaves the computer is encrypted with an **organization key** the admin creates: without the key nobody can read it. Each organization sees only its own ranking. The organization is its key: there is no registration, no domains and no approval from 100x. The interface of the mod is in Spanish.
 
 ## Install INFO (read before installing)
 
 **What is measured.** How each person uses Claude: 41 dimensions in 4 categories (tool, structure, system, value), real level and current level, talent X-ray and business areas. It is computed on each person's computer.
 
-**What leaves the computer, all encrypted with the company key.** Name, score, level, categories, metrics, summary, recommendations, talent, areas, the mod's own consumption, role and license. Nobody with access to the database, 100x included, can read names, scores or texts. Only whoever holds the company key opens them.
+**What leaves the computer, sealed with the organization key.** Name, score, level, categories, metrics, talent, areas and role. Nobody with access to the database can read them. Only whoever holds the organization key opens them. The summary and recommendations never leave the computer.
 
-**What stays in the clear.** Company id, email hash, tool (`claude-code`), dates, mod version and key id. The hash is a code of the email; the email itself never leaves.
+**What stays in the clear.** Organization id, person code (derived from their key; the email never leaves), tool (`claude-code`), dates, mod version and key id.
 
-**Anonymous copy for 100x, always on.** Besides the company's send, the mod sends 100x a copy encrypted with 100x's public key, which only 100x opens. It carries: organization name, a stable pseudonym per person (not reversible without the key), score, categories, level per metric, real level, the DNA column (pair name and its two archetypes, no scores), the expertise level (0 to 5) per business area and subarea, and date. It carries no name, email, summary, recommendations, consumption, per-area occupation or any phrase. It serves to compare organizations, not people. It cannot be turned off.
+**What 100x sees, according to «What does 100x see?».** The mod sends 100x a copy encrypted with 100x's public key, which only 100x opens.
+- **Names and numbers** (default): name, stable pseudonym, score, categories, level per metric, real level, DNA column, expertise per area and, if the person linked accounts, the combined score.
+- **Numbers only:** the same without name («Usuario NN»).
+- **Nothing:** the mod builds no copy.
 
-**Prompts never leave.** Neither their text nor loose phrases. The X-ray phrases and the area evidence stay on the computer.
+For an organization its owner decides, for everyone. A person on their own decides for themselves (`/masters-datos 100x <nombres|numeros|nada>`). It never carries summary, recommendations, consumption, per-area occupation or any phrase.
+
+**Prompts never leave.** Neither their text nor loose phrases. The mod reads up to 60 days of local conversations with the person's own Claude account. The X-ray phrases and the area evidence stay on the computer.
+
+**Each person's control.** They see a notice once. `/masters-datos` shows the last send exactly; `/masters-pausa` stops the sends.
 
 **One key per organization.** A computer can use accounts of two companies: each account encrypts with the key of its own organization, never with the other's.
 
@@ -24,29 +31,28 @@ One mod serves every company (the plugin is called `x100-masters`; what people s
 
 ## Who does what
 
-**Organization admin (once).** The Owner or Primary owner of the Claude organization. Pastes the prompt below in Claude Code and answers a few questions (installation type, domains, accepted individuals). The agent generates the key, builds the Managed settings JSON and leaves three texts ready. The admin saves the key in their password manager, pastes the JSON in claude.ai and sends the registration message to 100x.
+**Organization admin (once).** The Owner, Primary owner or Admin of the Claude organization. Installs with the page or by asking Claude (below) and answers the questions. The agent generates the key, creates the organization with `/masters-llave <key> <nombres|numeros|nada>`, builds the Managed settings JSON and leaves two texts ready. The admin saves the key in their password manager and pastes the JSON in claude.ai. Nothing is sent to 100x.
 
-**Each person (nothing).** If the company uses Claude accounts of the organization, the mod reaches them by itself, with its key, through Managed settings. Delivery **can take a while**: it is checked when Claude Code starts and every hour. If the ranking says the key is missing, paste in the message box the `/masters-llave …` line their admin gave them. Once.
+**Each person (nothing).** If the organization uses Claude accounts of the organization, the mod reaches them by itself, with its key, through Managed settings. Delivery **can take a while**: it is checked when Claude Code starts and every hour. If the ranking says the key is missing, paste in the message box the `/masters-llave …` line their admin gave them. Once. With a personal account, install «Only my account»: no key is needed.
 
-**100x (registers).** Receives the registration message and registers the company (domains, organization id, hashes of the accepted individuals and the key verifier, which is not the key: 0.8). Never receives the key or emails.
+**100x.** Approves and registers nothing. It receives the copy the answers to «What does 100x see?» describe.
 
-## One prompt
+## Two ways to install
 
-It is the only thing to copy and paste. It is the same for the admin and for each person: the agent reads the account of whoever pastes it, **asks with the question module** (options according to their license and role) and then installs with no more questions. The full steps live in [0D_AGENTE_INSTALAR_X100_MASTERS_EN.md](0D_AGENTE_INSTALAR_X100_MASTERS_EN.md).
+Both lead to the same agent and the same questions. The full steps live in [0D_AGENTE_INSTALAR_X100_MASTERS_EN.md](0D_AGENTE_INSTALAR_X100_MASTERS_EN.md).
 
-```text
-Install the mod «AI Score by The 100x Co». Follow the instructions at:
-https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md
-```
+**With the page** (`docs/site/score/index.html`). The person answers 3 questions and the page builds, live, the exact prompt to paste in Claude Code. The prompt tells the agent to read the 0D of the `release` branch and carries the answers already given: the agent does not repeat them. The page sends nothing to any server; its state lives in the URL.
 
-What the agent asks:
+**By asking Claude.** The person types: «Install Tu Claude Score from The-100x-Company/100x_AI_MASTERS_SCORE». The agent reads the 0D and asks the same questions, one by one, with the question module.
 
-1. **Installation type.** **Organization** (recommended if the account is Team or Enterprise and its role is Owner or Primary owner: deploys plugin and key to everyone through Managed settings), **Individual** (recommended for Pro, Max or personal accounts, or members without an owner role: it needs the `/masters-llave …` line from their admin) or **I already have my company's key**.
-2. **Company domains** (Organization only). It suggests the domain of the account email; others can be added.
-3. **Accepted individuals** (Organization only). Emails of people outside those domains (personal accounts, consultants); «None for now» is the first option. They are turned into hashes on that computer; the emails do not leave it.
-4. **Confirmation** with the summary of what it will do.
+The questions (the recommended option comes first):
 
-With **Individual**, the agent installs the plugin and asks the person to paste the `/masters-llave …` line themselves in the message box. The agent does not ask for it in chat nor write it to files. It is best done in a new session, typing `/clear` afterwards: what is typed in a session can stay in its history.
+1. **Who is it for?** **My whole organization** (only for the Owner, Primary owner or Admin of a Team or Enterprise account: deploys plugin and key through Managed settings) or **Only my account**. A member or personal account goes straight to «Only my account».
+2. **What does 100x see?** **Names and numbers**, **Numbers only** or **Nothing**. For the organization the owner decides, for everyone; for «Only my account», the person.
+3. **Do you have another Claude account?** **No**, or **Yes, I want to add it**: `/masters-enlazar` is explained (a code in one account, `/masters-enlazar <code>` in the other; at most 2 accounts; the combined score shows by default).
+4. **Confirm.** A 3-line summary (what is written, what is sent). **Install** or **Cancel**.
+
+With «Only my account» the agent installs the plugin and there is no key. If their organization's admin gave them a `/masters-llave …` line, the person pastes it themselves in the message box. The agent does not ask for it in chat nor write it to files. It is best done in a new session, typing `/clear` afterwards: what is typed in a session can stay in its history.
 
 The key is a company secret: whoever holds it reads the data of all its computers. Forward the line only over a private channel, never in a public channel nor open email.
 
@@ -57,22 +63,9 @@ The key is a company secret: whoever holds it reads the data of all its computer
 - Reading order for the active account: Managed settings of its organization, then what `/masters-llave` saved, and last `env.X100_SCORE_KEY` of `settings.json`, which only counts as the fallback of the first organization that used it. Another organization on the same computer ignores it.
 - The line that is typed stays in the history of that conversation and may reach the model [?: the engine does not let a command's arguments be hidden, and how much of the history the model reads was not verified]. The mod sends it to no evaluation service and does not keep it in its state.
 
-## What 100x does (once per company)
+## What 100x does (0.10)
 
-- Receives from the admin the **registration message** that the agent leaves ready: company name, domains, Claude organization id, hashes of the accepted individuals and the key **verifier** (64 hex the prompt computes on the admin's computer; it is not the key and opens nothing: with it the database checks that whoever registers holds the key). Never receives the key or emails.
-- Registers the company in `x100_masters.empresas` (an agent with the Supabase MCP does it in 1 minute) and loads the accepted hashes in `x100_masters.aceptados`:
-
-```sql
-insert into x100_masters.empresas (nombre, organizacion, dominios)
-values ('<Name>', '<organization uuid>', array['<domain1.com>', '<domain2.com>'])
-returning id;
-
-insert into x100_masters.aceptados (empresa, persona)
-values ('<company id>', '<hash1>'), ('<company id>', '<hash2>');
-```
-
-- To add a domain later: `update x100_masters.empresas set dominios = dominios || array['new.com'] where nombre = '<Name>';`
-- A person joins the ranking if their email is on a company domain or their hash is in `aceptados` (for example, a consultant with another email). Even if they use a personal plan outside the Team.
+Nothing per organization. `/masters-llave <key> <nombres|numeros|nada>` creates the organization, active, at once (name of the Claude organization, no domains or emails). Whoever holds the key joins the ranking; whoever lacks it gets nothing. 100x adjusts `ve_100x` per organization only if the owner asks (SQL at the end of `deploy/sql/0015_x100_masters_abierto.sql`).
 
 ## Recovering the key
 
@@ -86,14 +79,14 @@ The key is `X100_SCORE_KEY`, in the format `k1.` plus 43 characters. 100x **cann
 
 **If the admin changed.** The new Owner copies it from Managed settings; nothing is needed from whoever installed.
 
-**Individual installation without Managed settings.** Copy it from a computer that still has it: in `~/.claude/x100-score-keys.json` (Windows: `%USERPROFILE%\.claude\x100-score-keys.json`), the entry of its organization, field `X100_SCORE_KEY`. On computers installed before 0.7.1 it may be in `~/.claude/settings.json` → `env.X100_SCORE_KEY`. It is handed out with the `/masters-llave <key>` line, over a private channel.
+**Member without Managed settings.** Copy it from a computer that still has it: in `~/.claude/x100-score-keys.json` (Windows: `%USERPROFILE%\.claude\x100-score-keys.json`), the entry of its organization, field `X100_SCORE_KEY`. On computers installed before 0.7.1 it may be in `~/.claude/settings.json` → `env.X100_SCORE_KEY`. It is handed out with the `/masters-llave <key>` line, over a private channel.
 
-**Total loss** (it is nowhere any more). Generate a new key `k2` (paste the prompt again, pick Organization and tell the agent it is replacing a lost key: it uses `k2` and never reuses an id), hand it out as usual and each computer resends its last 60 days with it. **The server's previous history is lost**: what was encrypted with `k1` cannot be opened. Computers keep their own 45-day local history, which is what gets resent.
+**Total loss** (it is nowhere any more). Generate a new key `k2` (install again, pick «My whole organization» and tell the agent it is replacing a lost key: it uses `k2` and never reuses an id), hand it out as usual and each computer resends its last 60 days with it. **The server's previous history is lost**: what was encrypted with `k1` cannot be opened. Computers keep their own 45-day local history, which is what gets resent.
 
 ## What to know about the deployment
 
 - The JSON of `deploy/managed-settings.ism-mods.json` (marketplace and plugin) holds no version nor hash and **never changes**: it points to this repo's `release` branch with automatic updates. The key goes apart, in `env.X100_SCORE_KEY`, and the agent builds it.
-- Requirement: the computer has `git` (the marketplace is downloaded over HTTPS from GitHub; the repo is public, no account). The agent installs it if missing. With Managed settings, a computer without git does not get the mod until it has it.
+- Requirement: the computer has `git` (the marketplace is downloaded over HTTPS from GitHub; the repo is public, no account). Claude Code already needs it, so it exists; the agent neither installs nor offers it. With Managed settings, a computer without git does not get the mod until it has it.
 - claude.ai keeps and distributes the `env` of Managed settings (Team plan), but delivery to each computer **can take a while**: it is checked when Claude Code starts and every hour ([official documentation](https://code.claude.com/docs/en/server-managed-settings)). On a computer that only uses the desktop app it did not arrive after two restarts (about 15 min); it arrived when a `claude` terminal session was opened with `/login` of the organization's account, with no approval dialog. It has not been seen arriving by itself in the app [?]: it can take a while; if the ranking says the key is missing, paste the `/masters-llave …` line.
 - The mod reads the keys of the active account in this order: `~/.claude/remote-settings.json` (what claude.ai delivers), `~/.claude/x100-score-keys.json` (what `/masters-llave` saves) and `~/.claude/settings.json` (only as the fallback of the first organization that used it). Without a key the mod sends nothing; the local panel keeps working and the team tab says the key is missing.
 - Owners and admins see the team Spiderweb and bell after their first send, the one that declares their role. That send arrives when the history sweep ends or when the session closes.
@@ -109,24 +102,23 @@ Without a new version in `plugin.json` nobody updates. Managed settings and the 
 ## What protects the database
 
 - End-to-end encryption: the database stores envelopes encrypted with the company key. Without the key nothing is read.
-- No emails: the database stores the email hash and the domain.
+- No emails: the database stores the person code derived from their key; never the email.
 - Install key: the mod asks for it on its first registration; the database stores only its hash. Without it there is no sending nor reading. It registers only once per person and key.
 - Closed tables, only reviewed functions, with limits per company. A company never receives another's envelopes.
 - The mod's token consumption and the summary and recommendations travel in a separate envelope that the server hands only to whoever declares the owner or admin role.
 
 ## Known limits
 
-- Whoever knows an email can compute its hash. The hash keeps anyone from extracting the email list; it does not hide whether a specific person takes part.
-- The domain and the role (owner or admin) are declared by the mod: the database cannot verify them against Anthropic. Even so, whoever registers without the company key receives envelopes they cannot open.
+- The role (owner or admin) is declared by the mod: the database cannot verify it against Anthropic. Even so, whoever registers without the organization key receives envelopes they cannot open.
 - Whoever holds the company key reads everything of that company. That is why it is handed out only over a private channel and kept in the password manager.
-- 100x receives the anonymous copy described above; it is 100x's only read of a company's data. For the people 100x links in a combined profile (several accounts of one person), 100x also sees their activity counters, never prompts.
+- 100x receives only the copy described in «What 100x sees»; it is its only read of an organization's data.
 - The 0.6.x functions stay alive while any computer has not moved to 0.7.0. Until the plain-text history is deleted, data from before 0.7.0 stays readable in the database.
 
-## Open registration (since 0.9.0)
+## Open registration (0.10)
 
-Anyone can join the score without going through 100x:
+Anyone joins the score without going through 100x:
 
-- **A person on their own.** Install the plugin and it works, with no key. Their score is only theirs (there is no team ranking). 100x receives only the usual anonymous copy (no name, email, summary or recommendations) and an envelope nobody else can open, sealed with a personal key made on their computer. At 100x they show up as «Comunidad».
-- **A company, by self-service.** The Owner or Admin of the Claude organization makes the key as usual (the prompt above) and pastes `/masters-llave <key>` in their account. If their email domain (not a free-mail one) is not registered, the mod asks 100x to register it with the domain, the organization id and the verifier (never the key), and it stays **pending**. Until 100x approves it everyone uses the personal score; once approved, the ranking turns on by itself with the key already handed out.
-- **Someone with the email of a registered company but without its key** uses the personal score until they paste their admin's `/masters-llave …` line.
-- 100x approves or rejects each request by hand (query and commands at the end of `deploy/sql/0013_x100_masters_abierta.sql`) after checking that the requester belongs to that company. Nothing hangs from a pending company: rejecting it is deleting the row.
+- **A person on their own** («Only my account»). Install the plugin and it works, with no key. Their score is only theirs. 100x receives what they decide in «What does 100x see?» (default names and numbers) and an envelope nobody else can open, sealed with a personal key made on their computer. At 100x they show up as «Comunidad».
+- **An organization** («My whole organization»). The Owner, Primary owner or Admin makes the key and pastes `/masters-llave <key> <nombres|numeros|nada>`: the organization is born active, with no approval. The organization is its key.
+- **A member without the key** uses the personal score until they paste their admin's `/masters-llave …` line.
+- **Declared limit:** the server cannot check the role against Anthropic; whoever creates an organization with their own key only gets a ranking of the people who hold that key.

@@ -1,62 +1,78 @@
-# Instrucciones para el agente: instalar «AI Score» (0.7.1)
+# Instrucciones para el agente: instalar «Tu Claude Score» (0.10)
 
 English: [0D_AGENTE_INSTALAR_X100_MASTERS_EN.md](0D_AGENTE_INSTALAR_X100_MASTERS_EN.md)
 
-Claude Code sigue estas instrucciones cuando una persona pega el prompt único de la guía [0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md](0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md). Es **el mismo prompt para todos**: lo que cambia lo decide el agente, con preguntas, según la cuenta de quien lo pega. Hay dos tipos de instalación:
+Claude Code sigue estas instrucciones cuando una persona quiere instalar el mod desde el repositorio público `The-100x-Company/100x_AI_MASTERS_SCORE` (rama `release`). Hay dos entradas, y las dos terminan aquí:
 
-- **Organización**: lo hace el Owner de la organización de Claude. Crea la llave de la empresa y despliega plugin y llave a todos por Managed settings.
-- **Individuo**: lo hace una cuenta personal, un miembro sin rol de owner o un equipo suelto. Instala solo en esa computadora y recibe la llave con la línea `/masters-llave …` que le dio su admin.
+- **Con la página.** La persona contesta las preguntas en `docs/site/score/index.html`, copia el prompt que arma la página y lo pega. Ese prompt trae una sección «Respuestas ya dadas».
+- **Sin la página.** La persona pide «instala Tu Claude Score desde The-100x-Company/100x_AI_MASTERS_SCORE». No trae respuestas: tú haces las mismas preguntas, una por una.
 
-El plugin se llama `x100-masters`; el producto visible se llama «AI Score».
+El plugin se llama `x100-masters`; el producto visible se llama «Tu Claude Score» (antes «AI Score»; el panel puede seguir diciendo «AI Score»).
 
 ## Protocolo de preguntas (obligatorio, antes de tocar nada)
 
-1. **Primero lee, sin preguntar.** De `~/.claude.json` → `oauthAccount`: `emailAddress`, `organizationName`, `organizationUuid`, `organizationRole` y `seatTier`; del tipo de cuenta y plan, los campos que existan (`organizationType`, `billingType`, `userRateLimitTier`) [?: los nombres exactos varían entre versiones; sin organización, la cuenta es personal]. No escribas, instales ni ejecutes nada todavía.
-2. **Pregunta con el módulo de preguntas** (`AskUserQuestion`). Si la superficie no lo tiene, haz las mismas preguntas en texto, con las mismas opciones numeradas. Siempre la opción recomendada primero, con «(Recomendada)» en su etiqueta, según lo que leíste. Una pregunta corta por tema; nunca pidas la llave ni un correo en el chat que no sea de la lista de individuos.
-3. **Después ejecuta sin más preguntas.** Los permisos que pida el propio Claude Code (ejecutar un comando, escribir un archivo) no son preguntas tuyas: la persona los aprueba.
+1. **Primero lee, sin preguntar.** De `~/.claude.json` → `oauthAccount`: `organizationName`, `organizationRole` y `seatTier`; del tipo de cuenta y plan, los campos que existan (`organizationType`, `billingType`, `userRateLimitTier`) [?: los nombres exactos varían entre versiones; sin organización, la cuenta es personal]. No escribas, instales ni ejecutes nada todavía.
+2. **Lee las respuestas ya dadas.** Si la persona pegó un prompt de la página, sus líneas «Respuestas ya dadas» responden las preguntas 1 a 3. **No las preguntes de nuevo.** Pregunta solo lo que falte.
+3. **Pregunta una por una** con el módulo de preguntas (`AskUserQuestion`): una llamada, una pregunta. Si la superficie no lo tiene, haz la misma pregunta en texto, con las mismas opciones numeradas. Siempre la opción recomendada primero, con «(Recomendada)» en su etiqueta. Nunca pidas una llave en el chat.
+4. **Después ejecuta sin más preguntas.** Los permisos que pida el propio Claude Code (ejecutar un comando, escribir un archivo) no son preguntas tuyas: la persona los aprueba.
 
-### Pregunta 1 · Tipo de instalación
+### Pregunta 1 · ¿Para quién?
 
-| Opción | Cuándo es la recomendada | Descripción que se muestra |
+| Opción | Cuándo se ofrece | Descripción que se muestra |
 |---|---|---|
-| **Organización** | La cuenta es Team o Enterprise y `organizationRole` es `owner` o `primary_owner` | Reparte el plugin y la llave a todas las personas de la empresa por Managed settings: nadie más instala nada. |
-| **Individuo** | La cuenta es Pro, Max o personal, o es miembro sin rol de owner | Instala el plugin solo en esta computadora. Necesita la línea `/masters-llave …` que te dio tu admin. |
-| **Ya tengo la llave de mi empresa** | La persona sabe que su empresa ya desplegó la llave (por Managed settings o con la línea) | Instala el plugin si falta y comprueba de dónde lee la llave esta computadora. |
+| **Toda mi organización** (Recomendada) | La cuenta es Team o Enterprise y `organizationRole` es `owner`, `primary_owner` o `admin` | Crea la llave de la organización y reparte plugin y llave a todas las personas por Managed settings. Nadie más instala nada. |
+| **Solo mi cuenta** | Siempre | Instala el plugin solo en esta computadora. No necesita llave. |
 
-Si elige **Organización** y `organizationRole` no es `owner` ni `primary_owner`, dilo en una línea («Managed settings solo los puede cambiar un Owner») y pregunta de nuevo con Individuo recomendada. Si elige **Individuo** o **Ya tengo la llave**, salta a «Individuo» más abajo.
+- **Cuenta de miembro** (sin rol de owner, primary_owner ni admin) o **cuenta personal** (Pro, Max, sin organización): **no hagas la pregunta 1.** Ve directo a «Solo mi cuenta» y dilo en una línea.
+- Si la respuesta ya dada es «Toda mi organización» y la cuenta no tiene ese rol: dilo en una línea («Managed settings solo los puede cambiar un Owner») y sigue con «Solo mi cuenta».
+- Si el rol es `admin` y no `owner`: avisa que pegar el JSON en claude.ai puede requerir a un Owner [?: no verificado].
 
-### Pregunta 2 · Dominios de la empresa (solo Organización)
+### Pregunta 2 · ¿Qué ve 100x?
 
-Selección múltiple. Primera opción: el dominio del correo de la cuenta (lo que va después de `@`), marcada como recomendada. Si hay más dominios que la persona haya mencionado, ofrécelos; el campo «Otro» permite agregar los demás, separados por comas. Una persona entra al ranking si su correo es de uno de estos dominios.
+| Opción | Qué sale hacia 100x |
+|---|---|
+| **Nombres y números** (Recomendada) | Nombre y puntajes, sin resumen ni recomendaciones. |
+| **Solo números** | Puntajes con un seudónimo (Usuario NN), sin nombre. |
+| **Nada** | Nada. El mod no arma ninguna copia para 100x. |
 
-### Pregunta 3 · Individuos aceptados (solo Organización)
+- **Toda mi organización:** el owner decide por todas las personas. El servidor guarda la decisión con la organización. Dilo en la descripción.
+- **Solo mi cuenta:** la persona decide por sí misma y puede cambiarla cuando quiera con `/masters-datos 100x <nombres|numeros|nada>`.
+- **Miembro cuya organización ya tiene llave** (`~/.claude/remote-settings.json` trae `env.X100_SCORE_KEY`): su owner ya decidió. No hagas la pregunta 2 [?: confirmar con 0.10 que el servidor aplica la decisión de la organización a los miembros].
 
-Son las personas **fuera** de esos dominios que sí deben entrar al ranking: cuentas personales (gmail, outlook) y consultores con correo ajeno. Selección múltiple; la primera opción es **«Ninguno por ahora»**; «Otro» recibe los correos separados por comas. Sugiérele preguntar a su equipo quiénes usan Claude con correo personal, y dile que puede agregarlos después (se regenera el mensaje de alta). Los correos se convierten en hashes en esta computadora (paso 5); nunca se envían.
+### Pregunta 3 · ¿Tienes otra cuenta de Claude?
 
-Las preguntas 2 y 3 van en una sola llamada del módulo de preguntas; la 1 va antes, porque de ella depende si hay 2 y 3.
+Opciones: **No** (Recomendada) y **Sí, quiero sumarla**.
 
-### Confirmación final
+Con «Sí», explica en pocas líneas, sin ejecutar nada: en una cuenta se escribe `/masters-enlazar` y muestra un código; en la otra cuenta se pega `/masters-enlazar <código>`. Máximo 2 cuentas. El score combinado se ve por defecto; `/masters-enlazar oculto` lo esconde en esa organización y `/masters-enlazar salir` desenlaza. Esto lo hace la persona cuando termine la instalación. **El código nunca va al chat ni a ningún archivo.**
 
-Una última pregunta con el resumen de lo que va a hacer (tipo, dominios, cantidad de individuos, archivos que va a respaldar y escribir, que la llave nueva se genera aquí y no se muestra). Opciones: «Instalar» (recomendada) y «Cambiar algo». Solo con «Instalar» sigues.
+### Pregunta 4 · Confirmar
 
-## Reglas (valen para los dos tipos)
+Una última pregunta con un resumen de 3 líneas:
 
-- **Una llave es un secreto.** Nunca la muestres en el informe final ni la copies a ningún lugar distinto de los que dice el paso. La única excepción es el archivo local de Organización, que existe para eso.
-- **El agente nunca pide ni escribe la llave de una empresa que ya existe.** Esa llave la pega la persona, ella misma, en el cuadro de mensaje (`/masters-llave …`). No la pidas en el chat, no la escribas en ningún archivo, no la repitas.
+- **Escribe:** qué archivos respalda y escribe (según la ruta) y que la llave nueva se genera aquí y no se muestra.
+- **Envía:** a quién llega qué, según las respuestas 1 y 2 (nombres, números o nada; los prompts nunca salen).
+- **Después:** el aviso que cada persona ve una vez, y los comandos `/masters-datos` y `/masters-pausa`.
+
+Opciones: **Instalar** (Recomendada) y **Cancelar**. Con «Cancelar», no escribas nada y termina. Solo con «Instalar» sigues.
+
+## Reglas (valen para las dos rutas)
+
+- **Una llave es un secreto.** Nunca la muestres en el informe final ni la copies a ningún lugar distinto de los que dice el paso. La única excepción es el archivo local de la ruta Organización, que existe para eso.
+- **El agente nunca pide ni escribe la llave de una organización que ya existe.** Esa llave la pega la persona, ella misma, en el cuadro de mensaje (`/masters-llave …`). No la pidas en el chat, no la escribas en ningún archivo, no la repitas.
 - Nunca muestres el correo de la persona ni envíes mensajes a su nombre.
 - Fusiona siempre: no borres ninguna llave que ya exista en un JSON. Antes de escribir un archivo de configuración, respáldalo con la fecha en el nombre (`<archivo>.respaldo-AAAA-MM-DD`).
 - Ventanas de PowerShell ocultas en Windows (`-WindowStyle Hidden`), salvo cuando la persona debe ver algo.
-- No instales `git` ni ningún otro programa: Claude Code ya lo necesita para funcionar, así que existe. Esta instalación solo escribe la configuración que dicen los pasos.
+- **No instales `git` ni ningún otro programa, ni lo ofrezcas.** Claude Code ya lo necesita para funcionar, así que existe. Esta instalación solo escribe la configuración que dicen los pasos.
 
 ---
 
-## Organización
+## Ruta «Toda mi organización»
 
-Entradas: los **dominios** y los **individuos aceptados** que salieron de las preguntas 2 y 3 (nada más; ya no vienen en el prompt). Solo se llega aquí si la confirmación fue «Instalar».
+Entradas: la respuesta a la pregunta 2 (`<modo>` = `nombres`, `numeros` o `nada`). No hay dominios ni lista de personas: **la organización es su llave**. No hay aprobación de 100x: la organización se crea al instante.
 
-### Paso 1 · Generar la llave de empresa
+### Paso 1 · Generar la llave de la organización
 
-32 bytes del aleatorio del sistema, formato `k1.<base64url>` (`k1` es el id de la llave). Si `~/.claude/remote-settings.json` ya trae `env.X100_SCORE_KEY` (la empresa ya tenía una), esta es una **rotación**: el id es el siguiente (`k2`, `k3`…) y la llave anterior pasa a `env.X100_SCORE_KEY_PREV` en el paso 3. Si el admin dice que repone una llave perdida, usa `k2` (o el siguiente) aunque `remote-settings.json` no traiga ninguna: nunca repitas un id ya usado. Dilo en el informe.
+32 bytes del aleatorio del sistema, formato `k1.<base64url>` (`k1` es el id de la llave). Si `~/.claude/remote-settings.json` ya trae `env.X100_SCORE_KEY` (la organización ya tenía una), esta es una **rotación**: el id es el siguiente (`k2`, `k3`…) y la llave anterior pasa a `env.X100_SCORE_KEY_PREV` en el paso 3. Si el admin dice que repone una llave perdida, usa `k2` (o el siguiente) aunque `remote-settings.json` no traiga ninguna: nunca repitas un id ya usado. Dilo en el informe.
 
 Windows PowerShell 5.1 (ventana oculta):
 
@@ -93,7 +109,7 @@ Parte del contenido que claude.ai ya entrega (`~/.claude/remote-settings.json`) 
 2. `enabledPlugins["x100-masters@ism-mods"]` = `true`.
 3. `env.X100_SCORE_KEY` = la llave del paso 1. En una rotación, `env.X100_SCORE_KEY_PREV` = la que estaba. Si ya existe `env`, conserva sus otras variables.
 
-Resultado (la llave real solo aparece en el archivo del paso 5):
+Resultado (la llave real solo aparece en el archivo del paso 4):
 
 ```json
 {
@@ -110,108 +126,51 @@ Resultado (la llave real solo aparece en el archivo del paso 5):
 
 Valida que sea JSON válido antes de seguir.
 
-### Paso 4 · Hashes de los individuos aceptados
+### Paso 4 · Dejar dos textos listos en un archivo local
 
-Cada correo se convierte en esta misma computadora: se pasa a minúsculas, se quitan los espacios, se antepone `x100-masters:` y se calcula SHA-256 en hexadecimal minúsculo. Es el mismo código de persona que usa el mod; no hay otra forma de calcularlo. Los correos no salen de esta computadora ni se guardan en ningún archivo.
-
-Windows PowerShell 5.1:
-
-```powershell
-$sha = [System.Security.Cryptography.SHA256]::Create()
-$correo = 'persona@otro.com'   # uno por vez
-$bytes = [Text.Encoding]::UTF8.GetBytes('x100-masters:' + $correo.Trim().ToLower().Replace(' ',''))
-($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') }) -join ''
-```
-
-macOS y Linux:
-
-```bash
-correo='persona@otro.com'   # uno por vez
-printf '%s' "x100-masters:$(printf '%s' "$correo" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" | openssl dgst -sha256 | awk '{print $NF}'
-```
-
-Si no hay individuos aceptados, salta este paso y deja la lista vacía.
-
-### Paso 4b · Verificador de la llave (0.8)
-
-La base solo entrega un token a quien demuestra tener la llave de la empresa. Para eso 100x guarda un **verificador**, que se
-calcula en esta computadora y va en el mensaje de alta. **No es la llave** y con él no se abre nada: es
-`hex(HKDF-SHA256(llave, sal vacía, info "x100-score/reg", 32 bytes))`. Si es una rotación, calcula el de la llave nueva (100x
-deja los dos durante la rotación).
-
-Windows PowerShell 5.1:
-
-```powershell
-$llave = '<LLAVE>'   # k1.…
-$b64 = $llave.Substring($llave.IndexOf('.') + 1).Replace('-', '+').Replace('_', '/')
-while ($b64.Length % 4) { $b64 += '=' }
-$k = [Convert]::FromBase64String($b64)
-$prk = (New-Object System.Security.Cryptography.HMACSHA256 (,[byte[]]::new(32))).ComputeHash($k)
-$info = [byte[]]([Text.Encoding]::ASCII.GetBytes('x100-score/reg') + [byte]1)
-$ver = (New-Object System.Security.Cryptography.HMACSHA256 (,$prk)).ComputeHash($info)
-($ver | ForEach-Object { $_.ToString('x2') }) -join ''
-```
-
-macOS y Linux:
-
-```bash
-llave='<LLAVE>'   # k1.…
-b64=$(printf '%s' "${llave#*.}" | tr '_-' '/+'); while [ $(( ${#b64} % 4 )) -ne 0 ]; do b64="$b64="; done
-prk=$(printf '%s' "$b64" | openssl base64 -d -A | openssl dgst -sha256 -mac HMAC -macopt hexkey:$(printf '0%.0s' $(seq 64)) | awk '{print $NF}')
-printf 'x100-score/reg\001' | openssl dgst -sha256 -mac HMAC -macopt hexkey:"$prk" | awk '{print $NF}'
-```
-
-Son 64 caracteres hexadecimales. No escribas la llave en el historial de la consola si puedes evitarlo (pégala en la variable y
-borra la variable al terminar).
-
-### Paso 5 · Dejar tres textos listos en un archivo local
-
-Escribe `~/.claude/ai-score-alta-<AAAA-MM-DD>.txt` con estas tres secciones. Es el único archivo que contiene la llave: no está en ninguna carpeta sincronizada ni en un repo.
+Escribe `~/.claude/ai-score-alta-<AAAA-MM-DD>.txt` con estas dos secciones. Es el único archivo que contiene la llave: no está en ninguna carpeta sincronizada ni en un repo.
 
 **Sección 1 · JSON para pegar en claude.ai.** El del paso 3, con la llave real.
 
-**Sección 2 · Mensaje de alta para 100x.** Nunca lleva la llave ni correos; sí el verificador del paso 4b (no es la llave):
+**Sección 2 · Las líneas de `/masters-llave`**, con la llave real:
 
 ```text
-Alta AI Score · Empresa: <organizationName> · Organización: <organizationUuid> ·
-Dominios: <Dominios> · Individuos aceptados (hash): <hash1, hash2 | ninguno> ·
-Verificador <id de la llave, k1>: <64 hex del paso 4b>
+/masters-llave <LLAVE> <modo>     (para el admin: crea la organización)
+/masters-llave <LLAVE>            (para quien no recibió la llave por Managed settings)
 ```
 
-**Sección 3 · La línea para el equipo**, para quien no recibió la llave por Managed settings (cuenta personal, otro equipo, ranking que dice que falta la llave). Una sola línea, con la llave real:
+Con esta frase debajo: «Pega la segunda línea tal cual en el cuadro de mensaje de Claude Code, solo si el ranking dice que falta la llave; lo demás es automático». La persona decide a quién y por qué canal la envía. La línea es el secreto de la organización: solo por canal privado.
 
-```text
-/masters-llave <LLAVE>
-```
+### Paso 5 · Crear la organización
 
-con esta frase debajo: «Pégala tal cual en el cuadro de mensaje de Claude Code, solo si el ranking de AI Score dice que falta la llave; lo demás es automático». No envíes ninguno de los tres textos: la persona decide a quién y por qué canal. La línea es el secreto de la empresa: solo por canal privado.
+Ejecuta `/masters-llave <LLAVE> <modo>` en esta cuenta. El mod llama a `x100_masters_alta_org` (solo con rol owner, primary_owner o admin): crea la organización **activa** con el nombre `organizationName` de `~/.claude.json` y la decisión `<modo>` de la pregunta 2. Si el entorno no te deja ejecutar el comando, deja la línea en el archivo del paso 4 y pide al admin pegarla él mismo. Responde «Llave k1 guardada para <organización>»; con «Llave no válida» avisa y no sigas. Nadie de 100x aprueba nada.
 
-### Paso 6 · Pedirle al admin tres cosas
+### Paso 6 · Pedirle al admin dos cosas
 
 1. Guardar la llave en su gestor de contraseñas **ahora**, antes de pegar el JSON. Si se pierde, los datos ya enviados quedan ilegibles para siempre (ver «Recuperar la llave» en 0C).
-2. Pegar el JSON de la sección 1 en claude.ai › Organization settings › Claude Code › Managed settings › Manage › Update settings, y guardar. Hazlo tú en el navegador si tienes uno conectado; si no, entrégale el JSON listo para pegar.
-3. Enviar el mensaje de alta (sección 2) a 100x y guardar la línea (sección 3) para quien la necesite. Después, borrar el archivo del paso 5.
+2. Pegar el JSON de la sección 1 en claude.ai › Organization settings › Claude Code › Managed settings › Manage › Update settings, y guardar. Hazlo tú en el navegador si tienes uno conectado; si no, entrégale el JSON listo para pegar. Después, borrar el archivo del paso 4.
 
 ### Paso 7 · Verificar
 
 claude.ai conserva y reparte el `env` de Managed settings (plan Team), pero **la bajada a cada equipo puede tardar**: Claude Code la consulta al arrancar y cada hora (https://code.claude.com/docs/en/server-managed-settings). Ejemplo verificado: en un equipo que solo usa el app de escritorio no bajó tras dos reinicios (unos 15 min); bajó al abrir una sesión de terminal `claude` con `/login` de la cuenta de la organización, sin diálogo de aprobación. En el app de escritorio no se ha visto bajar sola [?]. Por eso:
 
 - Pídele reiniciar Claude Code y lee `~/.claude/remote-settings.json`. Si trae `env.X100_SCORE_KEY` (solo comprueba que existe y mide 46 caracteres; no la muestres): listo en esta computadora.
-- Si no la trae, **no es un fallo**: dilo así: «puede tardar; si el ranking dice que falta la llave, pega la línea». Para esta computadora, la persona puede abrir una sesión de terminal `claude` con la cuenta de la organización, o pegar ella misma la línea de la sección 3. No escribas la llave en `settings.json` ni en ningún otro archivo.
+- Si no la trae, **no es un fallo**: dilo así: «puede tardar; si el ranking dice que falta la llave, pega la línea». No escribas la llave en `settings.json` ni en ningún otro archivo.
 - `/masters-llave` sin argumento dice de dónde lee la llave esa computadora (Managed settings, este equipo, `settings.json` o ninguna).
 
-### Informe final de Organización (máximo 6 líneas)
+Cierra con la pregunta 3 si la respuesta fue «Sí» (explicación de `/masters-enlazar`).
 
-Dominios, individuos aceptados (cantidad), si es llave nueva o rotación y su id, respaldos hechos, si `remote-settings.json` trajo la llave o falta que baje, y lo que le queda al admin: guardar la llave, pegar el JSON, enviar el mensaje de alta a 100x y repartir la línea. Sin la llave.
+### Informe final de «Toda mi organización» (máximo 5 líneas)
+
+Respuesta de «¿Qué ve 100x?», llave nueva o rotación y su id, respaldos hechos, si `remote-settings.json` trajo la llave o falta que baje, y lo que le queda al admin: guardar la llave, pegar el JSON y repartir la línea. Sin la llave.
 
 ---
 
-## Individuo
+## Ruta «Solo mi cuenta»
 
-Se llega aquí con «Individuo» o «Ya tengo la llave de mi empresa», tras la confirmación. **No hay llave que escribir: la pega la persona.**
+Se llega aquí por la pregunta 1, o directo si la cuenta es de miembro o personal. **No hay llave que escribir.**
 
-1. **Sin instalar programas.** Ver «Reglas».
-2. **Marketplace y plugin con el CLI del app.** Corre:
+1. **Marketplace y plugin con el CLI del app.** Corre:
 
    ```text
    claude plugin marketplace add The-100x-Company/100x_AI_MASTERS_SCORE#release
@@ -219,21 +178,18 @@ Se llega aquí con «Individuo» o «Ya tengo la llave de mi empresa», tras la 
    ```
 
    Si el comando `claude` no existe o falla, fusiona en `~/.claude/settings.json` (con respaldo) las llaves `extraKnownMarketplaces` y `enabledPlugins` del archivo https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/deploy/managed-settings.ism-mods.json (sin `env`) y dilo.
-3. **Recargar.** Corre `/reload-plugins` si puedes; si no, pídele reiniciar Claude Code.
-4. **La llave, la pone la persona.** Dile, en pocas líneas: «Pega ahora en el cuadro de mensaje la línea `/masters-llave …` que te dio tu admin. Hazlo en una sesión nueva y escribe `/clear` después: lo que escribes en una sesión puede quedar en su historial». **No la pidas en el chat, no la escribas tú, no la guardes en archivos.** Si la persona eligió «Ya tengo la llave de mi empresa» y cree que ya está desplegada, pídele escribir `/masters-llave` sin nada más: responde de dónde lee la llave esta computadora; si dice «Sin llave», debe pegar la línea.
-5. **Verificar.** Pídele escribir `/masters`: debe abrir el panel de AI Score y mostrar «Mi nivel». Tras pegar la línea, `/masters-llave` responde «Llave k1 guardada para <empresa>»; con «Esta cuenta no pertenece a una empresa registrada» debe avisarle a su admin. Sin la llave el panel funciona pero no envía nada; el panel del equipo lo dice. Una computadora con cuentas de dos empresas guarda una llave por organización: cada cuenta usa la de su empresa.
+2. **Recargar.** Corre `/reload-plugins` si puedes; si no, pídele reiniciar Claude Code.
+3. **Lo que ve 100x.** Con «Nombres y números» no hay nada que hacer (es lo normal). Con otra opción, pídele escribir `/masters-datos 100x <numeros|nada>` (valores del diseño §11), o ejecútalo tú si el entorno lo permite.
+4. **Llave de una organización.** Si su admin le dio una línea `/masters-llave …`, la pega la persona, ella misma, en una sesión nueva, y escribe `/clear` después. **No la pidas en el chat, no la escribas tú, no la guardes en archivos.** Sin esa línea el score es solo suyo.
+5. **Verificar.** Pídele escribir `/masters`: debe abrir el panel y mostrar «Mi nivel».
+6. **Otra cuenta.** Con «Sí» en la pregunta 3, explícale `/masters-enlazar` (pregunta 3).
 
-### Informe final de Individuo (máximo 4 líneas)
+### Informe final de «Solo mi cuenta» (máximo 4 líneas)
 
-Si el CLI instaló el plugin o se usó el respaldo por settings, archivo cambiado y su respaldo (si lo hubo), y que falta que pegue la línea `/masters-llave …` (o que ya está). Sin la llave.
+Si el CLI instaló el plugin o se usó el respaldo por settings, archivo cambiado y su respaldo (si lo hubo), y la decisión de «¿Qué ve 100x?». Sin llave.
 
 ---
 
-## Privacidad (dísela a la persona en una línea)
+## Qué sale y qué controla la persona (dísela en una línea)
 
-El mod nunca envía prompts. Todo lo que envía sale cifrado con la llave de la empresa: ni la base ni 100x pueden leer nombres, puntajes ni textos. Aparte, 100x recibe una copia anónima (organización, seudónimo, puntaje, categorías, niveles por métrica, nivel real, ADN y nivel de expertise por área de negocio); sin nombre, correo, resumen, recomendaciones ni consumo.
-
-## Desde 0.9.0: la llave ya no es obligatoria para usar AI Score
-
-- **Individuo sin empresa o sin llave:** instala el plugin y listo. No le pidas ninguna llave ni le pegues `/masters-llave`. Dile que su score es solo suyo, que 100x recibe la copia anónima y que, si su empresa usa ranking, puede pegar después la línea `/masters-llave …` de su admin.
-- **Organización:** el flujo no cambia (generas la llave, armas el JSON y el mensaje de alta). Además, si el admin pega `/masters-llave <llave>` en su cuenta y su dominio aún no está dado de alta, el propio mod pide el alta a 100x (queda por confirmar hasta que 100x la apruebe). Dile que mientras tanto todos usan el score personal.
+Los prompts nunca salen. El resumen y las recomendaciones tampoco. El mod lee hasta 60 días de conversaciones locales con la propia cuenta de Claude. Lo que sale va sellado con la llave de la organización; 100x ve nombres y números, solo números o nada, según la pregunta 2. Cada persona ve un aviso una vez. `/masters-datos` muestra el último envío tal como salió; `/masters-pausa` detiene los envíos.

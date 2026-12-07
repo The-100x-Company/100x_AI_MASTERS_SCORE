@@ -1,66 +1,78 @@
-# Agent instructions: install «AI Score» (0.7.1)
+# Agent instructions: install «Tu Claude Score» (0.10)
 
 Español: [0D_AGENTE_INSTALAR_X100_MASTERS.md](0D_AGENTE_INSTALAR_X100_MASTERS.md)
 
-Claude Code follows these instructions when a person pastes the single prompt of the guide [0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md](0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md). It is **the same prompt for everyone**: what changes is decided by the agent, with questions, according to the account of whoever pastes it. There are two kinds of installation:
+Claude Code follows these instructions when a person wants to install the mod from the public repository `The-100x-Company/100x_AI_MASTERS_SCORE` (branch `release`). There are two entry points, and both end here:
 
-- **Organization**: done by the Owner of the Claude organization. It creates the company key and deploys plugin and key to everyone through Managed settings.
-- **Individual**: done by a personal account, a member without an owner role or a loose computer. It installs on that computer only and receives the key through the `/masters-llave …` line its admin gave it.
+- **With the page.** The person answers the questions in `docs/site/score/index.html`, copies the prompt the page builds and pastes it. That prompt carries an «Already answered» section.
+- **Without the page.** The person asks «install Tu Claude Score from The-100x-Company/100x_AI_MASTERS_SCORE». It carries no answers: you ask the same questions, one by one.
 
-The plugin is called `x100-masters`; the visible product is called «AI Score».
+The plugin is called `x100-masters`; the visible product is called «Tu Claude Score» (formerly «AI Score»; the panel may still say «AI Score»).
 
 ## Question protocol (mandatory, before touching anything)
 
-1. **Read first, without asking.** From `~/.claude.json` → `oauthAccount`: `emailAddress`, `organizationName`, `organizationUuid`, `organizationRole` and `seatTier`; for account type and plan, whatever fields exist (`organizationType`, `billingType`, `userRateLimitTier`) [?: exact names vary between versions; with no organization the account is personal]. Do not write, install or run anything yet.
-2. **Ask with the question module** (`AskUserQuestion`). If the surface does not have it, ask the same questions in text, with the same numbered options. The recommended option always first, with «(Recommended)» in its label, according to what you read. One short question per topic; never ask for the key, nor for an email that is not on the individuals list, in chat.
-3. **Then run without further questions.** Permission prompts from Claude Code itself (run a command, write a file) are not your questions: the person approves them.
+1. **Read first, without asking.** From `~/.claude.json` → `oauthAccount`: `organizationName`, `organizationRole` and `seatTier`; for account type and plan, whatever fields exist (`organizationType`, `billingType`, `userRateLimitTier`) [?: exact names vary between versions; with no organization the account is personal]. Do not write, install or run anything yet.
+2. **Read the answers already given.** If the person pasted a prompt from the page, its «Already answered» lines answer questions 1 to 3. **Do not ask them again.** Ask only what is missing.
+3. **Ask one by one** with the question module (`AskUserQuestion`): one call, one question. If the surface does not have it, ask the same question in text, with the same numbered options. The recommended option always first, with «(Recommended)» in its label. Never ask for a key in chat.
+4. **Then run without further questions.** Permission prompts from Claude Code itself (run a command, write a file) are not your questions: the person approves them.
 
-### Question 1 · Installation type
+### Question 1 · Who is it for?
 
-| Option | When it is the recommended one | Description shown |
+| Option | When it is offered | Description shown |
 |---|---|---|
-| **Organization** | The account is Team or Enterprise and `organizationRole` is `owner` or `primary_owner` | Deploys the plugin and the key to everyone in the company through Managed settings: nobody else installs anything. |
-| **Individual** | The account is Pro, Max or personal, or a member without an owner role | Installs the plugin on this computer only. It needs the `/masters-llave …` line your admin gave you. |
-| **I already have my company's key** | The person knows their company already deployed the key (through Managed settings or with the line) | Installs the plugin if missing and checks where this computer reads the key from. |
+| **My whole organization** (Recommended) | The account is Team or Enterprise and `organizationRole` is `owner`, `primary_owner` or `admin` | Creates the organization key and deploys plugin and key to everyone through Managed settings. Nobody else installs anything. |
+| **Only my account** | Always | Installs the plugin on this computer only. It needs no key. |
 
-If they pick **Organization** and `organizationRole` is neither `owner` nor `primary_owner`, say so in one line («Managed settings can only be changed by an Owner») and ask again with Individual recommended. If they pick **Individual** or **I already have the key**, skip to «Individual» below.
+- **Member account** (no owner, primary_owner or admin role) or **personal account** (Pro, Max, no organization): **do not ask question 1.** Go straight to «Only my account» and say so in one line.
+- If the answer already given is «My whole organization» and the account lacks that role: say so in one line («Managed settings can only be changed by an Owner») and continue with «Only my account».
+- If the role is `admin` and not `owner`: warn that pasting the JSON in claude.ai may need an Owner [?: not verified].
 
-### Question 2 · Company domains (Organization only)
+### Question 2 · What does 100x see?
 
-Multi-select. First option: the domain of the account email (what follows `@`), marked as recommended. If the person mentioned more domains, offer them; the «Other» field lets them add the rest, comma-separated. A person joins the ranking if their email is on one of these domains.
+| Option | What leaves toward 100x |
+|---|---|
+| **Names and numbers** (Recommended) | Name and scores, with no summary or recommendations. |
+| **Numbers only** | Scores under a pseudonym (Usuario NN), no name. |
+| **Nothing** | Nothing. The mod builds no copy for 100x. |
 
-### Question 3 · Accepted individuals (Organization only)
+- **My whole organization:** the owner decides for everyone. The server keeps the decision with the organization. Say so in the description.
+- **Only my account:** the person decides for themselves and can change it any time with `/masters-datos 100x <nombres|numeros|nada>`.
+- **Member whose organization already has a key** (`~/.claude/remote-settings.json` carries `env.X100_SCORE_KEY`): their owner already decided. Do not ask question 2 [?: confirm with 0.10 that the server applies the organization's decision to members].
 
-People **outside** those domains who must join the ranking: personal accounts (gmail, outlook) and consultants with another email. Multi-select; the first option is **«None for now»**; «Other» takes the emails, comma-separated. Suggest asking their team who uses Claude with a personal email, and tell them they can add them later (the registration message is regenerated). The emails are turned into hashes on this computer (step 4); they are never sent.
+### Question 3 · Do you have another Claude account?
 
-Questions 2 and 3 go in a single call of the question module; 1 goes before, because whether 2 and 3 exist depends on it.
+Options: **No** (Recommended) and **Yes, I want to add it**.
 
-### Final confirmation
+With «Yes», explain in a few lines, running nothing: in one account type `/masters-enlazar` and it shows a code; in the other account paste `/masters-enlazar <code>`. At most 2 accounts. The combined score shows by default; `/masters-enlazar oculto` hides it in that organization and `/masters-enlazar salir` unlinks. The person does this once the installation ends. **The code never goes to chat or to any file.**
 
-One last question with the summary of what it will do (type, domains, number of individuals, files it will back up and write, that the new key is generated here and not shown). Options: «Install» (recommended) and «Change something». Only with «Install» do you continue.
+### Question 4 · Confirm
 
-## Rules (apply to both kinds)
+One last question with a 3-line summary:
 
-- **A key is a secret.** Never show it in the final report and never copy it anywhere other than where the step says. The only exception is the local file of Organization, which exists for that.
-- **The agent never asks for nor writes the key of an existing company.** That key is pasted by the person, themselves, in the message box (`/masters-llave …`). Do not ask for it in chat, do not write it to any file, do not repeat it.
+- **Writes:** which files it backs up and writes (per route) and that the new key is generated here and not shown.
+- **Sends:** what reaches whom, according to answers 1 and 2 (names, numbers or nothing; prompts never leave).
+- **Afterwards:** the notice every person sees once, and the commands `/masters-datos` and `/masters-pausa`.
+
+Options: **Install** (Recommended) and **Cancel**. With «Cancel», write nothing and stop. Only with «Install» do you continue.
+
+## Rules (apply to both routes)
+
+- **A key is a secret.** Never show it in the final report and never copy it anywhere other than where the step says. The only exception is the local file of the Organization route, which exists for that.
+- **The agent never asks for nor writes the key of an existing organization.** That key is pasted by the person, themselves, in the message box (`/masters-llave …`). Do not ask for it in chat, do not write it to any file, do not repeat it.
 - Never show the person's email and do not send messages on their behalf.
 - Always merge: do not delete any key that already exists in a JSON. Before writing a configuration file, back it up with the date in the name (`<file>.backup-YYYY-MM-DD`).
 - Hidden PowerShell windows on Windows (`-WindowStyle Hidden`), except when the person must see something.
-- The mod needs `git` (it downloads the marketplace over HTTPS from GitHub; the repo is public). Run `git --version`. If it does not answer, say so in one line and install it without asking:
-  - Windows: `winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements`, then open a new terminal or reload `PATH`.
-  - macOS: `brew install git` if Homebrew exists; if not, `xcode-select --install` (that system window does need the person to click «Install»).
-  - Linux: `sudo apt-get install -y git`, or the distribution's package manager.
-  - If it fails, say so with the exact error and continue: the mod turns on once git exists.
+- **Do not install `git` nor any other program, and do not offer to.** Claude Code already needs it to run, so it exists. This installation only writes the configuration the steps describe.
 
 ---
 
-## Organization
+## Route «My whole organization»
 
-Inputs: the **domains** and the **accepted individuals** that came out of questions 2 and 3 (nothing else; they no longer come in the prompt). You only get here if the confirmation was «Install».
+Inputs: the answer to question 2 (`<mode>` = `nombres`, `numeros` or `nada`). There are no domains and no list of people: **the organization is its key**. There is no approval from 100x: the organization is created at once.
 
-### Step 1 · Generate the company key
+### Step 1 · Generate the organization key
 
-32 bytes from the system's random source, format `k1.<base64url>` (`k1` is the key id). If `~/.claude/remote-settings.json` already carries `env.X100_SCORE_KEY` (the company already had one), this is a **rotation**: the id is the next one (`k2`, `k3`…) and the previous key goes to `env.X100_SCORE_KEY_PREV` in step 3. If the admin says they are replacing a lost key, use `k2` (or the next one) even if `remote-settings.json` carries none: never reuse an id. Say so in the report.
+32 bytes from the system's random source, format `k1.<base64url>` (`k1` is the key id). If `~/.claude/remote-settings.json` already carries `env.X100_SCORE_KEY` (the organization already had one), this is a **rotation**: the id is the next one (`k2`, `k3`…) and the previous key goes to `env.X100_SCORE_KEY_PREV` in step 3. If the admin says they are replacing a lost key, use `k2` (or the next one) even if `remote-settings.json` carries none: never reuse an id. Say so in the report.
 
 Windows PowerShell 5.1 (hidden window):
 
@@ -97,7 +109,7 @@ Start from the content claude.ai already delivers (`~/.claude/remote-settings.js
 2. `enabledPlugins["x100-masters@ism-mods"]` = `true`.
 3. `env.X100_SCORE_KEY` = the key from step 1. In a rotation, `env.X100_SCORE_KEY_PREV` = the one that was there. If `env` already exists, keep its other variables.
 
-Result (the real key appears only in the file of step 5):
+Result (the real key appears only in the file of step 4):
 
 ```json
 {
@@ -114,108 +126,51 @@ Result (the real key appears only in the file of step 5):
 
 Check it is valid JSON before continuing.
 
-### Step 4 · Hashes of the accepted individuals
+### Step 4 · Leave two texts ready in a local file
 
-Each email is converted on this very computer: lowercase it, strip the spaces, prepend `x100-masters:` and compute SHA-256 in lowercase hexadecimal. It is the same person code the mod uses; there is no other way to compute it. The emails neither leave this computer nor go into any file.
-
-Windows PowerShell 5.1:
-
-```powershell
-$sha = [System.Security.Cryptography.SHA256]::Create()
-$correo = 'persona@otro.com'   # one at a time
-$bytes = [Text.Encoding]::UTF8.GetBytes('x100-masters:' + $correo.Trim().ToLower().Replace(' ',''))
-($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') }) -join ''
-```
-
-macOS and Linux:
-
-```bash
-correo='persona@otro.com'   # one at a time
-printf '%s' "x100-masters:$(printf '%s' "$correo" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" | openssl dgst -sha256 | awk '{print $NF}'
-```
-
-If there are no accepted individuals, skip this step and leave the list empty.
-
-### Step 4b · Key verifier (0.8)
-
-The database hands a token only to whoever proves they hold the company key. For that, 100x keeps a **verifier**, computed on
-this computer and sent in the registration message. **It is not the key** and opens nothing: it is
-`hex(HKDF-SHA256(key, empty salt, info "x100-score/reg", 32 bytes))`. On a rotation, compute the one of the new key (100x keeps
-both during the rotation).
-
-Windows PowerShell 5.1:
-
-```powershell
-$llave = '<KEY>'   # k1.…
-$b64 = $llave.Substring($llave.IndexOf('.') + 1).Replace('-', '+').Replace('_', '/')
-while ($b64.Length % 4) { $b64 += '=' }
-$k = [Convert]::FromBase64String($b64)
-$prk = (New-Object System.Security.Cryptography.HMACSHA256 (,[byte[]]::new(32))).ComputeHash($k)
-$info = [byte[]]([Text.Encoding]::ASCII.GetBytes('x100-score/reg') + [byte]1)
-$ver = (New-Object System.Security.Cryptography.HMACSHA256 (,$prk)).ComputeHash($info)
-($ver | ForEach-Object { $_.ToString('x2') }) -join ''
-```
-
-macOS and Linux:
-
-```bash
-llave='<KEY>'   # k1.…
-b64=$(printf '%s' "${llave#*.}" | tr '_-' '/+'); while [ $(( ${#b64} % 4 )) -ne 0 ]; do b64="$b64="; done
-prk=$(printf '%s' "$b64" | openssl base64 -d -A | openssl dgst -sha256 -mac HMAC -macopt hexkey:$(printf '0%.0s' $(seq 64)) | awk '{print $NF}')
-printf 'x100-score/reg\001' | openssl dgst -sha256 -mac HMAC -macopt hexkey:"$prk" | awk '{print $NF}'
-```
-
-It is 64 hexadecimal characters. Avoid leaving the key in the shell history when you can (paste it into the variable and remove
-the variable when done).
-
-### Step 5 · Leave three texts ready in a local file
-
-Write `~/.claude/ai-score-alta-<YYYY-MM-DD>.txt` with these three sections. It is the only file that holds the key: it is not in any synced folder or repo.
+Write `~/.claude/ai-score-alta-<YYYY-MM-DD>.txt` with these two sections. It is the only file that holds the key: it is not in any synced folder or repo.
 
 **Section 1 · JSON to paste into claude.ai.** The one from step 3, with the real key.
 
-**Section 2 · Registration message for 100x.** It never carries the key or emails; it does carry the verifier of step 4b (not the key):
+**Section 2 · The `/masters-llave` lines**, with the real key:
 
 ```text
-Alta AI Score · Company: <organizationName> · Organization: <organizationUuid> ·
-Domains: <Domains> · Accepted individuals (hash): <hash1, hash2 | none> ·
-Verifier <key id, k1>: <64 hex from step 4b>
+/masters-llave <KEY> <mode>     (for the admin: creates the organization)
+/masters-llave <KEY>            (for whoever did not receive the key through Managed settings)
 ```
 
-**Section 3 · The line for the team**, for whoever did not receive the key through Managed settings (personal account, another computer, a ranking that says the key is missing). A single line, with the real key:
+With this sentence under it: «Paste the second line as is in Claude Code's message box, only if the ranking says the key is missing; everything else is automatic». The person decides to whom and over which channel they send it. The line is the organization's secret: private channel only.
 
-```text
-/masters-llave <KEY>
-```
+### Step 5 · Create the organization
 
-with this sentence under it: «Paste it as is in Claude Code's message box, only if the AI Score ranking says the key is missing; everything else is automatic». Do not send any of the three texts: the person decides to whom and over which channel. The line is the company's secret: private channel only.
+Run `/masters-llave <KEY> <mode>` in this account. The mod calls `x100_masters_alta_org` (only with owner, primary_owner or admin role): it creates the organization **active**, named after `organizationName` from `~/.claude.json`, with the `<mode>` decision from question 2. If the environment does not let you run the command, leave the line in the file of step 4 and ask the admin to paste it themselves. It answers «Llave k1 guardada para <organization>»; with «Llave no válida» say so and stop. Nobody at 100x approves anything.
 
-### Step 6 · Ask the admin for three things
+### Step 6 · Ask the admin for two things
 
 1. Save the key in their password manager **now**, before pasting the JSON. If it is lost, the data already sent stays unreadable forever (see «Recovering the key» in 0C).
-2. Paste the JSON of section 1 in claude.ai › Organization settings › Claude Code › Managed settings › Manage › Update settings, and save. Do it yourself in the browser if one is connected; if not, hand over the JSON ready to paste.
-3. Send the registration message (section 2) to 100x and keep the line (section 3) for whoever needs it. Then delete the file of step 5.
+2. Paste the JSON of section 1 in claude.ai › Organization settings › Claude Code › Managed settings › Manage › Update settings, and save. Do it yourself in the browser if one is connected; if not, hand over the JSON ready to paste. Then delete the file of step 4.
 
 ### Step 7 · Verify
 
 claude.ai keeps and distributes the `env` of Managed settings (Team plan), but **delivery to each computer can take a while**: Claude Code asks for it at startup and every hour (https://code.claude.com/docs/en/server-managed-settings). Verified example: on a computer that only uses the desktop app it did not arrive after two restarts (about 15 min); it arrived when a `claude` terminal session was opened with `/login` of the organization's account, with no approval dialog. It has not been seen arriving by itself in the desktop app [?]. So:
 
 - Ask them to restart Claude Code and read `~/.claude/remote-settings.json`. If it carries `env.X100_SCORE_KEY` (only check it exists and is 46 characters long; do not show it): done on this computer.
-- If it does not, **it is not a failure**: say it that way: «it can take a while; if the ranking says the key is missing, paste the line». For this computer the person can open a `claude` terminal session with the organization's account, or paste the line of section 3 themselves. Do not write the key to `settings.json` or to any other file.
+- If it does not, **it is not a failure**: say it that way: «it can take a while; if the ranking says the key is missing, paste the line». Do not write the key to `settings.json` or to any other file.
 - `/masters-llave` with no argument says where that computer reads the key from (Managed settings, this computer, `settings.json` or none).
 
-### Final report for Organization (at most 6 lines)
+Close with question 3 if the answer was «Yes» (explanation of `/masters-enlazar`).
 
-Domains, accepted individuals (count), whether it is a new key or a rotation and its id, backups made, whether `remote-settings.json` carried the key or it still has to arrive, git (it was there, installed or failed), and what is left for the admin: save the key, paste the JSON, send the registration message to 100x and hand out the line. No key.
+### Final report for «My whole organization» (at most 5 lines)
+
+Answer to «What does 100x see?», whether the key is new or a rotation and its id, backups made, whether `remote-settings.json` carried the key or it still has to arrive, and what is left for the admin: save the key, paste the JSON and hand out the line. No key.
 
 ---
 
-## Individual
+## Route «Only my account»
 
-You get here with «Individual» or «I already have my company's key», after the confirmation. **There is no key to write: the person pastes it.**
+You get here through question 1, or directly if the account is a member or personal one. **There is no key to write.**
 
-1. **Git.** See «Rules».
-2. **Marketplace and plugin with the app's CLI.** Run:
+1. **Marketplace and plugin with the app's CLI.** Run:
 
    ```text
    claude plugin marketplace add The-100x-Company/100x_AI_MASTERS_SCORE#release
@@ -223,21 +178,18 @@ You get here with «Individual» or «I already have my company's key», after t
    ```
 
    If the `claude` command does not exist or fails, merge into `~/.claude/settings.json` (with backup) the `extraKnownMarketplaces` and `enabledPlugins` keys of https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/deploy/managed-settings.ism-mods.json (without `env`) and say so.
-3. **Reload.** Run `/reload-plugins` if you can; if not, ask them to restart Claude Code.
-4. **The person puts the key in.** Tell them, in a few lines: «Now paste in the message box the `/masters-llave …` line your admin gave you. Do it in a new session and type `/clear` afterwards: what you type in a session can stay in its history». **Do not ask for it in chat, do not type it yourself, do not save it in files.** If the person chose «I already have my company's key» and believes it is already deployed, ask them to type `/masters-llave` with nothing else: it answers where this computer reads the key from; if it says «Sin llave», they must paste the line.
-5. **Verify.** Ask them to type `/masters`: it must open the AI Score panel and show «Mi nivel». After pasting the line, `/masters-llave` answers «Llave k1 guardada para <company>»; with «Esta cuenta no pertenece a una empresa registrada» they must tell their admin. Without the key the panel works but sends nothing; the team panel says so. A computer with accounts of two companies keeps one key per organization: each account uses its own company's.
+2. **Reload.** Run `/reload-plugins` if you can; if not, ask them to restart Claude Code.
+3. **What 100x sees.** With «Names and numbers» there is nothing to do (it is the default). With another option, ask them to type `/masters-datos 100x <numeros|nada>` (values from design §11), or run it yourself if the environment allows.
+4. **An organization's key.** If their admin gave them a `/masters-llave …` line, the person pastes it, themselves, in a new session, and types `/clear` afterwards. **Do not ask for it in chat, do not type it yourself, do not save it in files.** Without that line the score is only theirs.
+5. **Verify.** Ask them to type `/masters`: it must open the panel and show «Mi nivel».
+6. **Another account.** With «Yes» in question 3, explain `/masters-enlazar` (question 3).
 
-### Final report for Individual (at most 4 lines)
+### Final report for «Only my account» (at most 4 lines)
 
-Whether the CLI installed the plugin or the settings fallback was used, git, file changed and its backup (if any), and that the person still has to paste the `/masters-llave …` line (or that it is already there). No key.
+Whether the CLI installed the plugin or the settings fallback was used, file changed and its backup (if any), and the «What does 100x see?» decision. No key.
 
 ---
 
-## Privacy (tell the person in one line)
+## What leaves and what the person controls (tell the person in one line)
 
-The mod never sends prompts. Everything it sends leaves encrypted with the company key: neither the database nor 100x can read names, scores or texts. Separately, 100x receives an anonymous copy (organization, pseudonym, score, categories, level per metric, real level, DNA and expertise level per business area); no name, email, summary, recommendations or consumption.
-
-## Since 0.9.0: the key is no longer required to use AI Score
-
-- **An Individual with no company or no key:** install the plugin and that is it. Do not ask for any key or paste `/masters-llave`. Tell them their score is only theirs, that 100x receives the anonymous copy and that, if their company has a ranking, they can paste their admin's `/masters-llave …` line later.
-- **Organization:** the flow does not change (you make the key, build the JSON and the registration message). Also, if the admin pastes `/masters-llave <key>` in their account and their domain is not registered yet, the mod itself asks 100x to register it (pending until 100x approves it). Tell them everyone uses the personal score meanwhile.
+Prompts never leave. The summary and recommendations do not either. The mod reads up to 60 days of local conversations with the person's own Claude account. What leaves is sealed with the organization key; 100x sees names and numbers, numbers only or nothing, according to question 2. Every person sees a notice once. `/masters-datos` shows the last send exactly as it left; `/masters-pausa` stops the sends.
