@@ -63,10 +63,10 @@ Sin verificar: todo en el app real (dos cuentas, `/masters-llave`, persona sola,
   (`git push` de etiquetas y `gh release` bloqueados). `release` ya está movido.
 - ISMO: pegar `deploy/managed-settings.ismo.json` en claude.ai de ISMO con la llave de `ISM_SCORE_KEY`. Mientras tanto, en la cuenta de ISMO:
   sesión nueva, `/masters-llave <valor de ISM_SCORE_KEY>`, luego `/clear` (resultado sin verificar).
-- WarnerBros y 2R Travel ya no necesitan alta a mano: el admin pega `/masters-llave` y llega la solicitud pendiente; solo hay que aprobarla.
+- dos empresas cliente ya no necesitan alta a mano: el admin pega `/masters-llave` y llega la solicitud pendiente; solo hay que aprobarla.
 - Quitar `X100_SCORE_PRIVATE` del `env` de Managed settings y de `settings.json` de 100x (ya vive en `x100-score-keys.json`).
 - TMGRAM: reiniciar el app para que tome la nueva versión.
-- Copiar `docs/clientes/` y los JSON a Drive (`J:\My Drive`).
+- Copiar `J:\My Drive\0A_100X\01_CLIENTES\10 Score Prompts Instalacion\ (fuera del repo) ` y los JSON a Drive (`J:\My Drive`).
 - Borrados que solo corre Tomás, con confirmación: la limpieza comentada al final de `deploy/sql/0012_…` y `0011`.
 - Tarea programada `x100-masters-080-corrida` y los worktrees de `.claude/worktrees/` en su máquina: ya no hacen falta.
 

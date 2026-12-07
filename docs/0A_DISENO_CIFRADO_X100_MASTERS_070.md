@@ -318,15 +318,25 @@ van dentro del cifrado. El almacén y el store se migran en su lugar. Nadie borr
 **D1 · La organización es su llave.** `huella = hex(sha256(utf8(verificadorHex(K))))`; el servidor guarda `empresas.huellas` (una por
 verificador). Alta: `x100_masters_registro3(p_persona = persona_k, p_clave_publica, p_prueba, p_huella)`: sin dominio, sin id de organización y
 sin correo. Responde como `registro2` más `ve_100x` y `combina`. Si responde `empresa: null`, el mod prueba `registro2` (camino 0.9) y después la
-comunidad. Organización nueva: `/masters-llave <llave> [nombres|numeros|nada]` con rol owner, primary_owner o admin llama
+comunidad. Organización nueva: `/masters-llave <llave> [todo|organizacion|anonimo]` con rol owner, primary_owner o admin llama
 `x100_masters_alta_org(p_nombre, p_verificador, p_ve_100x)`, que la crea **activa** (nombre = `organizationName` de `~/.claude.json`; si no hay,
 el dominio sin TLD). Quien no tiene la llave no obtiene nada: no hay aprobación de 100x. Admin = rol declarado (`equipo2`); la tabla `admins`
 solo vale para altas por `registro2`.
 
-**D2 · Qué ve 100x.** `empresas.ve_100x` ∈ `nada | numeros | nombres`; lo nuevo nace en `nombres`, lo que existía queda en `numeros` hasta el OK
-de Tomás por empresa. Persona sola: decide ella (`/masters-datos 100x <opción>`, por defecto `nombres`). La copia (`copia_100x`, esquema /6)
-suma, opcionales: `nombre` (solo con `nombres` y aviso D8 ya mostrado) y `combinado: { puntaje, nivel, categorias, cuentas }` (D4). Con `nada`
-el mod no arma copia y el servidor la descarta. El tab 100x muestra `nombre` cuando viene; si no, «Usuario NN».
+**D2 + D17 + D18 · Qué ve 100x.** `empresas.ve_100x`, tres niveles: `anonimo` (ni la organización ni los miembros, solo puntajes: la copia
+va sin `org` y `global` no entrega empresa ni nombre), `organizacion` (la organización y los puntajes; nada de los miembros: la copia va sin
+`nombre`) y `todo` (además el `nombre` de cada persona). Por defecto `todo`; las empresas que ya existían también pasan a `todo` (D17,
+autorizado por Tomás). D18: el `nombre` sale solo después de que la persona vio una vez el aviso D8. Persona sola: decide ella
+(`/masters-datos 100x anonimo|todo`, por defecto `todo`; `organizacion` equivale a `anonimo` en «Comunidad»). La copia (`copia_100x`,
+esquema /6) suma, opcionales, `nombre` y `combinado: { puntaje, nivel, categorias, cuentas }` (D4). El tab 100x muestra `nombre` cuando viene;
+si no, «Usuario NN»; filas sin empresa se agrupan como «Anónimas». **Límite declarado:** la base guarda el uuid de empresa de cada sobre
+para enrutar; `anonimo` lo oculta en lo que lee 100x por el mod, no a quien opera la base.
+
+**D21 · Admins y visores.** Admin = owner, primary_owner o admin de Claude (rol que declara el mod). Además, un owner o admin fija con
+`/masters-visores correo1 correo2 …` una lista de visores de toda la organización (por ejemplo, la directora de RH). El mod convierte cada
+correo en su persona_k (HMAC con la llave de la organización del sha256 del correo, §9 S5) y llama `x100_masters_visores(p_llave, p_rol,
+p_personas)`, que reemplaza la lista (vacía = borrar, máximo 200). `equipo2` da vista de admin a los visores. Ni el correo ni un hash
+comparable entre empresas sale del equipo; el mod no guarda los correos.
 
 **D3–D6 · Cuentas enlazadas.** Llave personal de enlace `P` (32 bytes): `HKDF(sha256(K de la cuenta ‖ persona_k ‖ id de instalación ‖ 48
 Math.random ‖ hora), "x100-score/enlace")`. Código = `e1.<b64u(P)>`; `/masters-enlazar` lo muestra (`isTextDisplayOnly`), `/masters-enlazar

@@ -25,7 +25,7 @@ Para el agente que continúa sin contexto. Léelo completo antes de tocar nada. 
 | Contrato de cifrado | `docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md` (§9 = seguridad 0.8) |
 | Plan de la 0.8.0 | `docs/0A_PLAN_X100_MASTERS_080.md` |
 | Comentarios de Tomás | `docs/0A_CHECKLIST_X100_MASTERS.md`: pásala a CADA subagente de interfaz o un hook lo bloquea |
-| Instalación | `docs/0C_…` (humano), `docs/0D_…` (agente), `docs/clientes/` (prompts por cliente), `deploy/managed-settings.*.json` |
+| Instalación | `docs/0C_…` (humano), `docs/0D_…` (agente), `J:\My Drive\0A_100X\01_CLIENTES\10 Score Prompts Instalacion\ (fuera del repo) ` (prompts por cliente), `deploy/managed-settings.*.json` |
 | Secretos | Bitwarden Secrets Manager, proyecto `100x Integrations`: `X100_SCORE_KEY`, `X100_SCORE_PRIVATE`, `ISM_SCORE_KEY` |
 
 ## 2. Qué trae la 0.8.0 (publicado)
@@ -97,14 +97,14 @@ Hoy ninguna organización ni persona entra sin que 100x cargue su verificador. T
 
 - ISMO: pegar `deploy/managed-settings.ismo.json` en claude.ai de ISMO con la llave de `ISM_SCORE_KEY`. Su verificador
   ya está cargado. Quedan 4 filas `/5` de ISMO que ya no se muestran.
-- WarnerBros y 2R Travel: no existen en `x100_masters.empresas`. Se dan de alta cuando llegue su mensaje de alta con
+- dos empresas cliente: no existen en `x100_masters.empresas`. Se dan de alta cuando llegue su mensaje de alta con
   dominio y verificador (`insert` en `empresas` con `dominios` y `verificadores`).
-- Felipe Escalera (ISMO) y Holman Jimenez (100x): prompts en `docs/clientes/04_…` y `05_…`. Si su correo no es del
+- una persona de ISMO y una persona de 100x: prompts en `J:\My Drive\0A_100X\01_CLIENTES\10 Score Prompts Instalacion\ (fuera del repo) 04_…` y `05_…`. Si su correo no es del
   dominio, van a `aceptados` por sha256 y repiten `/masters-llave`.
 - Quitar `X100_SCORE_PRIVATE` del `env` de Managed settings y de `settings.json` de 100x (ya vive en
   `x100-score-keys.json`).
 - TMGRAM: reiniciar el app para que tome la 0.8.0.
-- Copiar `docs/clientes/` y los JSON a Drive (`J:\My Drive`): `J:` no estaba montada en BST.
+- Copiar `J:\My Drive\0A_100X\01_CLIENTES\10 Score Prompts Instalacion\ (fuera del repo) ` y los JSON a Drive (`J:\My Drive`): `J:` no estaba montada en BST.
 - Borrados que solo corre Tomás, con confirmación: limpieza comentada al final de `deploy/sql/0012_…` (filas con persona
   en claro) y `0011` (histórico en claro de ISMO, 1 324 envíos).
 - Tarea programada `x100-masters-080-corrida`: quedó pausada; ya no hace falta.

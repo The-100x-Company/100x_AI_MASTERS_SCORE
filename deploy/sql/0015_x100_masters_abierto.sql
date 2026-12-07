@@ -9,9 +9,12 @@
 --   · D1 · La organización es su llave. empresas.huellas = sha256 de cada verificador. x100_masters_registro3 encuentra la empresa por
 --     esa huella, sin dominio, sin id de organización de Claude y sin correo. x100_masters_alta_org crea la empresa ya activa: quien no
 --     tiene la llave no obtiene nada, así que no hace falta la aprobación de 100x.
---   · D2 · empresas.ve_100x ('nada' | 'numeros' | 'nombres'): lo que 100x puede leer. Por defecto 'nombres' para lo nuevo. Las empresas
---     que ya existen pasan a 'numeros' (se instalaron con la copia anónima declarada); 100x cambia cada una con su OK. Con 'nada',
---     envia descarta la copia para 100x.
+--   · D2 + D17 · empresas.ve_100x, tres niveles de lo que 100x puede leer: 'anonimo' (ni la organización ni los miembros: solo
+--     puntajes; global no entrega empresa ni nombre), 'organizacion' (la organización y los puntajes, nada de los miembros) y 'todo'
+--     (también el nombre de cada persona, después de que vio el aviso D8). Por defecto 'todo'; las empresas que ya existen también
+--     pasan a 'todo' (D17: autorizado por Tomás, admin de ISMO). Lo que va dentro de la copia lo decide el mod; el servidor no la abre.
+--   · D21 · Visores: un owner o admin de Claude da a una lista de personas la vista de admin de toda la organización. La lista viaja
+--     como persona_k (HMAC con la llave de la organización del sha256 del correo): ni el correo ni un hash comparable entre empresas.
 --   · D3–D6 · Enlace de cuentas de una misma persona. El servidor solo guarda a qué grupo (32 hex, derivado en el equipo de una llave
 --     personal) pertenece cada cuenta, y un resumen sellado con esa llave por cuenta. El combinado se calcula en los equipos de la
 --     persona. Máximo de cuentas por grupo: parámetro 'max_cuentas' (2). empresas.bloquea_combinado: la organización lo puede bloquear.
@@ -59,10 +62,10 @@ $$;
 
 alter table x100_masters.empresas
   add column if not exists huellas text[] not null default '{}',
-  add column if not exists ve_100x text not null default 'nombres',
+  add column if not exists ve_100x text not null default 'todo',
   add column if not exists bloquea_combinado boolean not null default false;
 alter table x100_masters.empresas drop constraint if exists empresas_ve_100x_valido;
-alter table x100_masters.empresas add constraint empresas_ve_100x_valido check (ve_100x in ('nada', 'numeros', 'nombres'));
+alter table x100_masters.empresas add constraint empresas_ve_100x_valido check (ve_100x in ('anonimo', 'organizacion', 'todo'));
 create index if not exists empresas_huellas on x100_masters.empresas using gin (huellas);
 
 create or replace function x100_masters.huella(p_verificador text) returns text
@@ -70,10 +73,10 @@ language sql immutable set search_path = '' as $$
   select encode(extensions.digest(lower(p_verificador), 'sha256'), 'hex');
 $$;
 
--- Las que ya existen: huellas de sus verificadores y copia anónima (lo que se les declaró al instalar).
+-- Las que ya existen: huellas de sus verificadores y nivel 'todo' (D17).
 update x100_masters.empresas e
   set huellas = coalesce((select array_agg(x100_masters.huella(v)) from unnest(e.verificadores) v), '{}');
-update x100_masters.empresas set ve_100x = 'numeros' where not interna and not comunidad;
+update x100_masters.empresas set ve_100x = 'todo';
 
 -- ─── Personas retiradas de «Comunidad» (D14) ─────────────────────────────────────────────────────────────────
 
@@ -84,6 +87,16 @@ create table if not exists x100_masters.retiradas (
   primary key (empresa, persona)
 );
 alter table x100_masters.retiradas enable row level security;
+
+-- ─── Visores de toda la organización (D21) ──────────────────────────────────────────────────────────────────
+
+create table if not exists x100_masters.visores (
+  empresa uuid not null,
+  persona text not null check (persona ~ '^[0-9a-f]{64}$'),
+  creado timestamptz not null default now(),
+  primary key (empresa, persona)
+);
+alter table x100_masters.visores enable row level security;
 
 -- ─── Grupos de cuentas de una persona (D3–D6) ───────────────────────────────────────────────────────────────
 
@@ -151,7 +164,7 @@ $$;
 
 -- ─── alta_org: la organización nace activa con su llave (D1, D2) ─────────────────────────────────────────────
 
-create or replace function public.x100_masters_alta_org(p_nombre text, p_verificador text, p_ve_100x text default 'nombres')
+create or replace function public.x100_masters_alta_org(p_nombre text, p_verificador text, p_ve_100x text default 'todo')
 returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -161,7 +174,7 @@ declare
 begin
   if length(v_nombre) < 2 or length(v_nombre) > 60 then raise exception 'nombre no válido'; end if;
   if coalesce(p_verificador, '') !~ '^[0-9a-f]{64}$' then raise exception 'verificador no válido'; end if;
-  if coalesce(p_ve_100x, '') not in ('nada', 'numeros', 'nombres') then raise exception 've_100x no válido'; end if;
+  if coalesce(p_ve_100x, '') not in ('anonimo', 'organizacion', 'todo') then raise exception 've_100x no válido'; end if;
   v_huella := x100_masters.huella(p_verificador);
   select e.id into v_id from x100_masters.empresas e where e.huellas @> array[v_huella];
   if found then return jsonb_build_object('estado', 'existe', 'empresa_id', v_id); end if;
@@ -268,7 +281,7 @@ begin
 end;
 $$;
 
--- ─── envia (0012) + D2: con 've_100x = nada' la copia para 100x no se guarda ─────────────────────────────────
+-- ─── envia: igual que 0012 (se vuelve a crear para dejar la 0015 completa; no cambia nada) ──────────────────────
 
 create or replace function public.x100_masters_envia(p_llave text, p_sobres jsonb)
 returns jsonb
@@ -277,7 +290,6 @@ declare
   v_persona text;
   v_empresa uuid;
   v_perfil boolean;
-  v_copia boolean;
   v_s jsonb;
   v_dia date;
   v_herr text;
@@ -291,7 +303,6 @@ begin
   if jsonb_array_length(p_sobres) > 60 then raise exception 'demasiados sobres'; end if;
   select l.perfil is not null into v_perfil
   from x100_masters.llaves l where l.llave = encode(extensions.digest(p_llave, 'sha256'), 'hex');
-  select e.ve_100x <> 'nada' into v_copia from x100_masters.empresas e where e.id = v_empresa;
 
   for v_s in select value from jsonb_array_elements(p_sobres) loop
     if jsonb_typeof(v_s) is distinct from 'object' then raise exception 'sobre no válido'; end if;
@@ -322,7 +333,7 @@ begin
     values (v_empresa, v_persona, v_herr, v_dia, left(v_s->>'esquema', 32), left(v_s->>'version', 32), v_llave_id, v_enviado,
             date_trunc('day', now()),
             v_s->>'cifrado', v_s->>'cifrado_admin',
-            case when v_copia then v_s->>'copia_100x' end,
+            v_s->>'copia_100x',
             case when v_perfil then v_s->>'aporte_100x' end)
     on conflict (empresa, persona, herramienta, dia) do update set
       esquema = excluded.esquema, version = excluded.version, llave_id = excluded.llave_id,
@@ -349,8 +360,10 @@ declare
 begin
   select k.o_persona, k.o_empresa into v_persona, v_empresa from x100_masters.llave_valida(p_llave, 'lectura') k;
   select * into v_e from x100_masters.empresas e where e.id = v_empresa;
+  -- D21: admin = owner o admin de Claude (rol declarado), admin fijado en el alta (0.9) o visor de la organización.
   v_admin := not v_e.comunidad and (coalesce(p_rol in ('owner', 'primary_owner', 'admin'), false)
-    or coalesce((select l.admin from x100_masters.llaves l where l.llave = encode(extensions.digest(p_llave, 'sha256'), 'hex')), false));
+    or coalesce((select l.admin from x100_masters.llaves l where l.llave = encode(extensions.digest(p_llave, 'sha256'), 'hex')), false)
+    or exists (select 1 from x100_masters.visores v where v.empresa = v_empresa and v.persona = v_persona));
 
   return jsonb_build_object(
     'empresa', v_e.nombre,
@@ -387,8 +400,11 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform x100_masters.llave_interna(p_llave, p_interna);
   return jsonb_build_object('filas', (
+    -- D17 nivel 'anonimo': 100x no recibe ni la empresa ni su nombre, solo la copia (que el mod arma sin organización).
     select coalesce(jsonb_agg(jsonb_build_object(
-      'empresa', u.empresa, 'nombre', e.nombre, 'herramienta', u.herramienta, 'dia', u.dia, 'copia_100x', u.copia_100x)
+      'empresa', case when e.ve_100x = 'anonimo' then null else u.empresa end,
+      'nombre', case when e.ve_100x = 'anonimo' then null else e.nombre end,
+      'herramienta', u.herramienta, 'dia', u.dia, 'copia_100x', u.copia_100x)
       order by u.dia desc, u.empresa), '[]'::jsonb)
     from (
       (select distinct on (s.empresa, s.persona, s.herramienta) s.empresa, s.herramienta, s.dia, s.copia_100x
@@ -422,6 +438,31 @@ begin
   insert into x100_masters.retiradas (empresa, persona) values (v_empresa, v_persona) on conflict do nothing;
   update x100_masters.llaves set revocada = true where empresa = v_empresa and persona = v_persona and not revocada;
   return jsonb_build_object('retirada', true);
+end;
+$$;
+
+-- ─── D21: un owner o admin de Claude fija la lista de visores (persona_k de cada correo, calculada en su equipo) ─────
+-- Reemplaza la lista completa; una lista vacía la borra. Mismo modelo de confianza que equipo2: el rol lo declara el mod.
+
+create or replace function public.x100_masters_visores(p_llave text, p_rol text, p_personas jsonb)
+returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_persona text;
+  v_empresa uuid;
+  v_p jsonb;
+begin
+  select k.o_persona, k.o_empresa into v_persona, v_empresa from x100_masters.llave_valida(p_llave, 'envio') k;
+  if exists (select 1 from x100_masters.empresas e where e.id = v_empresa and e.comunidad) then raise exception 'no es de una organización'; end if;
+  if coalesce(p_rol, '') not in ('owner', 'primary_owner', 'admin') then raise exception 'solo owner o admin'; end if;
+  if jsonb_typeof(p_personas) is distinct from 'array' or jsonb_array_length(p_personas) > 200 then raise exception 'lista no válida'; end if;
+  for v_p in select value from jsonb_array_elements(p_personas) loop
+    if jsonb_typeof(v_p) is distinct from 'string' or (v_p #>> '{}') !~ '^[0-9a-f]{64}$' then raise exception 'lista no válida'; end if;
+  end loop;
+  delete from x100_masters.visores v where v.empresa = v_empresa;
+  insert into x100_masters.visores (empresa, persona)
+  select distinct v_empresa, value #>> '{}' from jsonb_array_elements(p_personas);
+  return jsonb_build_object('visores', (select count(*) from x100_masters.visores v where v.empresa = v_empresa));
 end;
 $$;
 
@@ -525,6 +566,7 @@ revoke all on function public.x100_masters_enlaza(text, text) from public;
 revoke all on function public.x100_masters_desenlaza(text) from public;
 revoke all on function public.x100_masters_resumen(text, text, text) from public;
 revoke all on function public.x100_masters_grupo(text) from public;
+revoke all on function public.x100_masters_visores(text, text, jsonb) from public;
 grant execute on function public.x100_masters_registro3(text, text, text, text) to anon, authenticated;
 grant execute on function public.x100_masters_alta_org(text, text, text) to anon, authenticated;
 grant execute on function public.x100_masters_registro2(text, text, text, text, text, text) to anon, authenticated;
@@ -537,12 +579,13 @@ grant execute on function public.x100_masters_enlaza(text, text) to anon, authen
 grant execute on function public.x100_masters_desenlaza(text) to anon, authenticated;
 grant execute on function public.x100_masters_resumen(text, text, text) to anon, authenticated;
 grant execute on function public.x100_masters_grupo(text) to anon, authenticated;
+grant execute on function public.x100_masters_visores(text, text, jsonb) to anon, authenticated;
 
 commit;
 
 -- ─── Ajustes de 100x, solo con el OK de Tomás (ids, nunca nombres, en este repo público) ─────────────────────────
 -- Qué ve 100x de una empresa (D2, D16):
---   update x100_masters.empresas set ve_100x = 'nombres' where id = '<empresa uuid>';
+--   update x100_masters.empresas set ve_100x = 'organizacion' where id = '<empresa uuid>';
 -- Bloquear el combinado en una empresa (D5):
 --   update x100_masters.empresas set bloquea_combinado = true where id = '<empresa uuid>';
 -- Tope de personas o de cuentas enlazadas (D5, D12):
@@ -559,8 +602,9 @@ commit;
 -- drop function if exists public.x100_masters_desenlaza(text);
 -- drop function if exists public.x100_masters_resumen(text, text, text);
 -- drop function if exists public.x100_masters_grupo(text);
+-- drop function if exists public.x100_masters_visores(text, text, jsonb);
 -- drop function if exists x100_masters.cupo_ok(uuid, text);
 -- drop function if exists x100_masters.parametro(text, integer);
--- drop table if exists x100_masters.resumenes, x100_masters.enlaces, x100_masters.retiradas, x100_masters.parametros;
+-- drop table if exists x100_masters.resumenes, x100_masters.enlaces, x100_masters.retiradas, x100_masters.visores, x100_masters.parametros;
 -- alter table x100_masters.empresas drop column if exists huellas, drop column if exists ve_100x, drop column if exists bloquea_combinado;
 -- commit;

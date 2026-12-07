@@ -77,11 +77,11 @@ escrito aquí, y lo que no pueda cerrar lo deja en el reporte final. Meta: a las
 10. **Clientes: dejar todo listo para instalar.**
     - **ISMO:** generar su llave (`k1.…`, 32 bytes del sistema), guardarla en Bitwarden como `ISM_SCORE_KEY`
       con nota completa (mismo formato que `X100_SCORE_KEY`), y dejar el JSON de Managed settings listo.
-    - **Prompts corporativos (Organización)** para ISMO, WarnerBros y 2R Travel: un archivo por empresa, listo
+    - **Prompts corporativos (Organización)** para ISMO y dos empresas cliente: un archivo por empresa, listo
       para copiar y pegar, en `J:\My Drive` (carpeta según nomenclatura). Sin llaves dentro: el prompt la genera
-      en el equipo del admin (ISMO usa la ya generada: indicar que se toma de Bitwarden). WarnerBros y 2R Travel
+      en el equipo del admin (ISMO usa la ya generada: indicar que se toma de Bitwarden). dos empresas cliente
       no existen en `x100_masters.empresas`: el alta se hace cuando vuelva su «mensaje de alta».
-    - **Prompts individuales (Individuo)** para Felipe Escalera (ISMO) y Holman Jimenez (100x): texto listo,
+    - **Prompts individuales (Individuo)** para una persona de ISMO y una persona de 100x: texto listo,
       con el paso «pega la línea `/masters-llave …`»; la línea con la llave NO va en el archivo: se indica el
       secreto de Bitwarden del que Tomás la copia. Si sus correos no son del dominio de la empresa, hay que
       darlos de alta en `aceptados` por hash: pedir el correo a Tomás en el reporte.
