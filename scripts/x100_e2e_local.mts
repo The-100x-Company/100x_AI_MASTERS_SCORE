@@ -620,8 +620,9 @@ await step('11', async () => {
   ok('11 registro3 en la empresa con ve_100x = anonimo lo devuelve', r3n.ve_100x === 'anonimo')
 
   // ── envia: copia_100x según ve_100x (D2) ──
-  const sobreDe = (llave: any, t: any, correo: string, nombre: string, k: number) => S.armaSobre(ctxDe(llave, t.empresa_id, t.empresa, correo, false), hoy, AHORA, entradaDe(k, nombre))
-  const sN = sobreDe(KN0, r3n, 'persona.nada@org.test', 'Persona Nada', 0)
+  const sobreDe = (llave: any, t: any, correo: string, nombre: string, k: number, ve?: string) => S.armaSobre({ ...ctxDe(llave, t.empresa_id, t.empresa, correo, false), ...(ve === undefined ? {} : { ve }) }, hoy, AHORA, entradaDe(k, nombre))
+  // D17: the `anonimo` organization's copy is sealed by the client with an EMPTY company in the AAD (the server's `global` returns empresa = null).
+  const sN = sobreDe(KN0, r3n, 'persona.nada@org.test', 'Persona Nada', 0, 'anonimo')
   ok('11 (control) el sobre que arma el cliente trae copia_100x', typeof sN.copia_100x === 'string')
   r = await envia(r3n.llave, [sN])
   ok('11 envia en una empresa con ve_100x = anonimo guarda el sobre', r.ok && r.v.guardados === 1, errTxt(r))
@@ -640,7 +641,9 @@ await step('11', async () => {
   const anon = fs.filter(f => f.empresa === null)
   ok('11 global: la empresa con ve_100x = anonimo llega con empresa=null y nombre=null (con su copia); la de todo conserva empresa y nombre', anon.length === 1 && anon[0].nombre === null && anon[0].copia_100x === cN.copia_100x && !fs.some(f => f.empresa === aoN.empresa_id) && fs.some(f => f.empresa === ao.empresa_id && f.nombre === 'Org Abierta') && fs.filter(f => f.empresa !== null).every(f => typeof f.nombre === 'string'), JSON.stringify(anon).slice(0, 160))
   const filaAnon = { ...anon[0], copia_100x: C.sellaPara(PARA, new Uint8Array(32).fill(9), S.aadCopia('', 'claude-code', anon[0].dia), JSON.stringify({ org: '', seudo: 'anon-1', puntaje: 50, nivel: 'x', categorias: {}, niveles: {}, dia: anon[0].dia })) }
-  ok('11 global: una fila anonima se abre en el cliente si la copia se selló sin id de empresa (AAD vacío); la sellada con el id (cliente actual) se omite', G.abreFilas(PRIV, [filaAnon]).copias.length === 1 && G.abreFilas(PRIV, anon).omitidas === 1)
+  ok('11 global: la copia anonima que arma el cliente (AAD vacío) se abre tal como la entrega el servidor, sin organización ni nombre', G.abreFilas(PRIV, anon).copias.length === 1 && G.abreFilas(PRIV, anon).omitidas === 0 && G.abreFilas(PRIV, anon).copias[0].org === '' && G.abreFilas(PRIV, anon).copias[0].nombre === undefined)
+  ok('11 global: una copia anonima sellada con el id de la empresa en el AAD no se abre', G.abreFilas(PRIV, [{ ...anon[0], copia_100x: C.sellaPara(PARA, new Uint8Array(32).fill(9), S.aadCopia(aoN.empresa_id, 'claude-code', anon[0].dia), '{}') }]).omitidas === 1)
+  ok('11 global: una fila anonima sellada a mano con AAD vacío también se abre', G.abreFilas(PRIV, [filaAnon]).copias.length === 1)
   ok('11 global: el nombre de la empresa anonima no aparece en ningún campo', !JSON.stringify(fs).includes('Org Anonima'))
 
   // ── equipo2 ──
@@ -850,7 +853,7 @@ await step('11', async () => {
   const e9 = must(await rpc('x100_masters_equipo2', { p_llave: f9.llave }), 'equipo2 0.9')
   ok('11 0.9.x: equipo2 sigue abriendo con K de la empresa', E.construyeEquipo(e9, [K_A]).abiertas >= 1 && e9.empresa === 'Cliente A')
   const g9 = must(await rpc('x100_masters_global', { p_llave: tokens.i1 as string, p_interna: SECRETO }), 'global 0.9')
-  ok('11 0.9.x: global sigue abriéndose con la privada de 100x', g9.filas.length > 0 && G.abreFilas(PRIV, g9.filas.filter((f: any) => f.empresa !== null)).omitidas === 0 && G.abreFilas(PRIV, g9.filas.filter((f: any) => f.empresa === null)).omitidas === 1)
+  ok('11 0.9.x: global sigue abriéndose con la privada de 100x', g9.filas.length > 0 && G.abreFilas(PRIV, g9.filas.filter((f: any) => f.empresa !== null)).omitidas === 0 && G.abreFilas(PRIV, g9.filas.filter((f: any) => f.empresa === null)).omitidas === 0)
   const eqViejo = E.construyeEquipo(must(await rpc('x100_masters_equipo2', { p_llave: tokens.a2 as string }), 'equipo2 a2'), [K_A])
   ok('11 0.9.x: los sobres enviados antes de 0015 se siguen abriendo', eqViejo.abiertas >= 3, String(eqViejo.abiertas))
   r = await rpc('x100_masters_registro3', { p_persona: pkS })

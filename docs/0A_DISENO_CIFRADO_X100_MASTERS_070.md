@@ -329,7 +329,15 @@ va sin `org` y `global` no entrega empresa ni nombre), `organizacion` (la organi
 autorizado por Tomás). D18: el `nombre` sale solo después de que la persona vio una vez el aviso D8. Persona sola: decide ella
 (`/masters-datos 100x anonimo|todo`, por defecto `todo`; `organizacion` equivale a `anonimo` en «Comunidad»). La copia (`copia_100x`,
 esquema /6) suma, opcionales, `nombre` y `combinado: { puntaje, nivel, categorias, cuentas }` (D4). El tab 100x muestra `nombre` cuando viene;
-si no, «Usuario NN»; filas sin empresa se agrupan como «Anónimas». **Límite declarado:** la base guarda el uuid de empresa de cada sobre
+si no, «Usuario NN»; filas sin empresa se agrupan como «Anónimas».
+**Todos los niveles envían `copia_100x`** (ya no existe «sin copia»). Nombres en el mod: `todo`, `organizacion`, `anonimo` (en español «todo»,
+«organización», «anónimo»; al teclear se acepta con o sin acentos). Sin valor, `todo`. Lectura de lo guardado por la 0.9.x o la 0.10 temprana
+(D15, sin reinstalar ni borrar): `nombres` → `todo`, `numeros` → `organizacion`, `nada` → `anonimo`; el alta guardada y la respuesta del
+servidor pasan por la misma tabla. **Regla de AAD de `anonimo`:** `global` devuelve `empresa = null` para una organización anónima, así que
+la copia se sella con la empresa **vacía** en el AAD (`aadCopia('', herramienta, dia)`), `org` va `''` y no lleva `nombre`; la pestaña 100x
+abre esas filas con la empresa vacía y las agrupa en «Anónimas» (id `''`). Una copia de `anonimo` sellada con el id de la empresa no abre.
+Excepción: la persona sola (`/masters-datos 100x anonimo|todo`) es la fila de «Comunidad», que el servidor devuelve con su id, por lo que su
+AAD conserva el id aunque elija `anonimo` (sin `org` ni `nombre`; `organizacion` equivale a `anonimo` ahí). **Límite declarado:** la base guarda el uuid de empresa de cada sobre
 para enrutar; `anonimo` lo oculta en lo que lee 100x por el mod, no a quien opera la base.
 
 **D21 · Admins y visores.** Admin = owner, primary_owner o admin de Claude (rol que declara el mod). Además, un owner o admin fija con
@@ -337,6 +345,11 @@ para enrutar; `anonimo` lo oculta en lo que lee 100x por el mod, no a quien oper
 correo en su persona_k (HMAC con la llave de la organización del sha256 del correo, §9 S5) y llama `x100_masters_visores(p_llave, p_rol,
 p_personas)`, que reemplaza la lista (vacía = borrar, máximo 200). `equipo2` da vista de admin a los visores. Ni el correo ni un hash
 comparable entre empresas sale del equipo; el mod no guarda los correos.
+Comando: `/masters-visores correo1 correo2 …` (separados por espacios, comas o punto y coma; minúsculas, sin repetidos, máximo 200), solo
+con rol owner, primary_owner o admin y llave de organización (no «Comunidad»). `/masters-visores ninguno` vacía la lista; sin argumentos
+muestra solo cuántos fijó este equipo por última vez (el servidor no expone la lista; el mod guarda solo ese número). Un correo no válido
+se rechaza completo, sin llamar al servidor. La respuesta muestra cada correo enmascarado («r•••@e•••.com»); la línea tecleada nunca llega
+a la evaluación de prompts (`cleanPromptText`) y no se guarda ni se registra ningún correo. Código: `hooks/visores.ts`.
 
 **D3–D6 · Cuentas enlazadas.** Llave personal de enlace `P` (32 bytes): `HKDF(sha256(K de la cuenta ‖ persona_k ‖ id de instalación ‖ 48
 Math.random ‖ hora), "x100-score/enlace")`. Código = `e1.<b64u(P)>`; `/masters-enlazar` lo muestra (`isTextDisplayOnly`), `/masters-enlazar
@@ -344,7 +357,10 @@ e1.…` lo usa en la otra cuenta, `/masters-enlazar salir` desenlaza, `oculto | 
 defecto visible). `P` se guarda en la entrada de la organización del almacén (`enlace`). `grupo = hex(HKDF(P, "x100-score/grupo"))[0..32]`.
 RPC: `enlaza(p_llave, p_grupo)` (máximo `parametros.max_cuentas`, hoy 2; «grupo lleno»), `desenlaza(p_llave)`, `resumen(p_llave, p_dia, p_sobre)`
 con `sobre = sella(P, "<grupo>|<empresa>|<persona_k>|resumen", { uso, texto, dayText })` y `grupo(p_llave)` → `{ grupo, max, cuentas: [{
-empresa, persona, yo, dia, sobre }] }`. Cada envío: sube su resumen, abre los del grupo con `P`, combina (regla §6: uso sumado, mejor nivel de
+empresa, persona, yo, dia, sobre }] }`. **Desviaciones ya en el código (`enlace.ts`, `cicloEnlace` en `register.tsx`):** el resumen cubre los
+últimos 45 días (`DIAS_RESUMEN = 45`; el servidor entrega resúmenes de hasta 60) y el ciclo de enlace (unirse, subir resumen, leer el grupo)
+corre como máximo **una vez por hora** (`ENLACE_HORA`; la primera vez de inmediato; un fallo espera a la siguiente hora y nunca bloquea el
+envío normal), no en cada envío. En cada ciclo: sube su resumen, abre los del grupo con `P`, combina (regla §6: uso sumado, mejor nivel de
 texto, `buildProfile`) y pone `combinado` en su `cifrado` y en la copia, salvo que la organización lo bloquee (`combina: false`) o la cuenta
 esté en `oculto`. 100x ya no combina: la 0.10 deja de mandar `aporte_100x`, no llama `aportes`/`combina` e ignora `combinado` de `equipo2`.
 **Límite declarado:** el motor no tiene aleatorio seguro; `P` depende sobre todo de `K`, que nadie fuera de la organización tiene. El código

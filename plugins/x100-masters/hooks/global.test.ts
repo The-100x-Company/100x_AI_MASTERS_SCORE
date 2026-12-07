@@ -171,3 +171,27 @@ test('0.10: the tab shows the name a copy carries instead of «Usuario NN», and
   // A name that is not text is ignored.
   expect(construyeGlobal({ filas: [conExtras({ nombre: 7 })] }, PRIVATE, HOY).organizaciones[0]?.personas[0]?.nombre).toBeUndefined()
 })
+
+// 0.10 (D17): the server hands back `empresa: null` and `nombre: null` for an `anonimo` organization; its copies are sealed with an empty
+// company in the AAD, and every such row groups under one «Anónimas» organization.
+const anonima = (seudo: string, puntaje: number, dia = '2026-11-28'): FilaGlobal => ({
+  empresa: null,
+  nombre: null,
+  herramienta: 'claude-code',
+  dia,
+  copia_100x: sellaPara(publicaDe(PRIVATE), SEED, aadCopia('', 'claude-code', dia), JSON.stringify({ org: '', seudo, puntaje, nivel: levelName(puntaje), categorias: { herramienta: puntaje, estructura: null, sistema: null, valor: null }, niveles: {}, dia })),
+})
+
+test('0.10 (D17): rows with no company open with an empty AAD and group under «Anónimas»; the named organizations stay apart', () => {
+  const global = construyeGlobal({ filas: [anonima(SEUDO.c, 40), anonima(SEUDO.d, 80), ...rows().filter(row => row.empresa === EB)] }, PRIVATE, HOY)
+  expect(global.omitidas).toBe(0)
+  const anonimas = global.organizaciones.find(org => org.id === '')
+  expect(anonimas?.org).toBe('Anónimas')
+  expect(anonimas).toMatchObject({ activos: 2, mejor: 80, media: 60 })
+  expect(anonimas?.personas.map(persona => persona.usuario)).toEqual(['Usuario 01', 'Usuario 02'])
+  expect(global.organizaciones.find(org => org.id === EB)?.org).toBe('Beta')
+  expect(global.organizaciones.length).toBe(2)
+  // A copy sealed for a real company does not open when the server says there is none.
+  const cruzada: FilaGlobal = { ...fila({ empresa: EA, org: 'Acme', seudo: SEUDO.a, dia: '2026-11-28', puntaje: 60 }), empresa: null, nombre: null }
+  expect(construyeGlobal({ filas: [cruzada] }, PRIVATE, HOY)).toMatchObject({ omitidas: 1, organizaciones: [] })
+})

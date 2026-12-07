@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { abre, abreCon, b64u, parDeInstalacion, parseLlave, publicaDe, seudonimo, sellaC1, sellaPara } from './cripto'
 import type { Llave } from './cripto'
 import { llavesDe } from './llaves'
-import { aadCombinado, aadCopia, aadDe, abreCombinado, armaSobre, armaSobreCon, armaSobrePasado, clavePublica } from './sobres'
+import { aadCombinado, aadCopia, aadDe, abreCombinado, armaSobre, armaSobreCon, armaSobrePasado, clavePublica, empresaCopia, esVe, veDe } from './sobres'
 import type { Contexto, Entrada } from './sobres'
 import { isCloudLaunch } from './backfill'
 import { ALL_METRICS, CATEGORIES } from './rubric'
@@ -127,28 +127,55 @@ test('0.10: no envelope carries a contribution for 100x, with or without a profi
 const abreCopia = (sobre: { copia_100x?: string }) => JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), sobre.copia_100x ?? '') ?? 'null')
 const combinadoDe = { puntaje: 88, nivel: 'Transformador', categorias: { herramienta: 90, estructura: 80, sistema: null, valor: 70 }, cuentas: 2 }
 
-test('0.10 (D2): the name travels in the copy only with `nombres` and after the notice; `numeros` is the anonymous copy', () => {
+test('0.10 (D2, D17): `todo` (the default) carries the organization and, after the notice, the name; `organizacion` carries no name', () => {
   const con = (extra: Partial<Contexto>) => armaSobre({ ...ctx(false), ...extra }, DIA, '', entrada())
-  // No choice (an old stored alta) = numeros: today's anonymous copy.
+  // No choice = todo: the organization, and no name until the notice was seen.
+  expect(abreCopia(con({})).org).toBe('Acme SA')
   expect(abreCopia(con({}))).not.toHaveProperty('nombre')
-  expect(abreCopia(con({ ve: 'numeros', avisado: true }))).not.toHaveProperty('nombre')
-  // `nombres` before the notice: still no name.
-  expect(abreCopia(con({ ve: 'nombres', avisado: false }))).not.toHaveProperty('nombre')
-  expect(abreCopia(con({ ve: 'nombres', avisado: true })).nombre).toBe(NOMBRE)
+  expect(abreCopia(con({ ve: 'todo', avisado: false }))).not.toHaveProperty('nombre')
+  expect(abreCopia(con({ avisado: true })).nombre).toBe(NOMBRE)
+  expect(abreCopia(con({ ve: 'todo', avisado: true })).nombre).toBe(NOMBRE)
+  const org = abreCopia(con({ ve: 'organizacion', avisado: true }))
+  expect(org.org).toBe('Acme SA')
+  expect(org).not.toHaveProperty('nombre')
   // The past days follow the same rule.
-  const pasado = armaSobrePasado({ ...ctx(false), ve: 'nombres', avisado: true }, '2026-11-20', 'x', NOMBRE, 55)
+  const pasado = armaSobrePasado({ ...ctx(false), ve: 'todo', avisado: true }, '2026-11-20', 'x', NOMBRE, 55)
   expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', '2026-11-20'), pasado.copia_100x ?? '') ?? 'null').nombre).toBe(NOMBRE)
-  expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', '2026-11-20'), armaSobrePasado({ ...ctx(false), ve: 'nombres', avisado: false }, '2026-11-20', 'x', NOMBRE, 55).copia_100x ?? '') ?? 'null')).not.toHaveProperty('nombre')
+  expect(JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', '2026-11-20'), armaSobrePasado({ ...ctx(false), ve: 'todo', avisado: false }, '2026-11-20', 'x', NOMBRE, 55).copia_100x ?? '') ?? 'null')).not.toHaveProperty('nombre')
 })
 
-test('0.10 (D2): with `nada` there is no copy for 100x at all, today or past, and the company envelope is untouched', () => {
-  const { sobre, claro } = armaSobreCon({ ...ctx(false), ve: 'nada' }, DIA, '', entrada())
-  expect(sobre.copia_100x).toBeUndefined()
-  expect(claro).not.toHaveProperty('copia_100x')
+test('0.10 (D17): `anonimo` seals the copy with an EMPTY company in the AAD, with no organization and no name; every level sends a copy', () => {
+  const { sobre, claro } = armaSobreCon({ ...ctx(false), ve: 'anonimo', avisado: true }, DIA, '', entrada())
+  // It does not open with the company id; it opens with an empty one.
+  expect(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), sobre.copia_100x ?? '')).toBeNull()
+  const copia = JSON.parse(abreCon(X100_PRIVATE, aadCopia('', 'claude-code', DIA), sobre.copia_100x ?? '') ?? 'null')
+  expect(copia.org).toBe('')
+  expect(copia).not.toHaveProperty('nombre')
+  expect(copia).toEqual(JSON.parse(JSON.stringify(claro.copia_100x)))
+  expect(JSON.stringify(copia)).not.toContain('Acme')
   expect(sobre.cifrado).toMatch(/^s1\./)
   expect(sobre.cifrado_admin).toMatch(/^s1\./)
-  expect(armaSobrePasado({ ...ctx(false), ve: 'nada' }, '2026-11-20', 'x', NOMBRE, 55).copia_100x).toBeUndefined()
-  expect(armaSobreCon({ ...ctx(false), ve: 'nada', solo: true }, DIA, '', entrada()).sobre.copia_100x).toBeUndefined()
+  // The past days too.
+  const pasado = armaSobrePasado({ ...ctx(false), ve: 'anonimo', avisado: true }, '2026-11-20', 'x', NOMBRE, 55)
+  const pasada = JSON.parse(abreCon(X100_PRIVATE, aadCopia('', 'claude-code', '2026-11-20'), pasado.copia_100x ?? '') ?? 'null')
+  expect(pasada.org).toBe('')
+  expect(pasada).not.toHaveProperty('nombre')
+  // A person on their own is the community's row, which the server hands back with its id: the AAD keeps it.
+  const solo = armaSobreCon({ ...ctx(false), ve: 'anonimo', solo: true }, DIA, '', entrada()).sobre
+  expect(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), solo.copia_100x ?? '')).not.toBeNull()
+  expect(empresaCopia({ empresaId: EMPRESA, ve: 'anonimo' })).toBe('')
+  expect(empresaCopia({ empresaId: EMPRESA, ve: 'organizacion' })).toBe(EMPRESA)
+})
+
+test('0.10 (D15): the old stored words read as the new levels', () => {
+  expect(veDe('nombres')).toBe('todo')
+  expect(veDe('numeros')).toBe('organizacion')
+  expect(veDe('nada')).toBe('anonimo')
+  expect(veDe('todo')).toBe('todo')
+  expect(veDe('anonimo')).toBe('anonimo')
+  expect(veDe('toString')).toBeUndefined()
+  expect(veDe(undefined)).toBeUndefined()
+  expect(esVe('nombres')).toBe(false)
 })
 
 test('0.10 (D4): the copy carries the combined profile at hand, and nothing of the accounts', () => {
@@ -158,7 +185,7 @@ test('0.10 (D4): the copy carries the combined profile at hand, and nothing of t
 })
 
 test('0.10: the plain pieces handed back are exactly what was sealed (what /masters-datos shows)', () => {
-  const { sobre, claro } = armaSobreCon({ ...ctx(false), ve: 'nombres', avisado: true }, DIA, '2026-11-29T18:00:00Z', entrada(combinadoDe))
+  const { sobre, claro } = armaSobreCon({ ...ctx(false), ve: 'todo', avisado: true }, DIA, '2026-11-29T18:00:00Z', entrada(combinadoDe))
   const aad = (campo: string) => aadDe(EMPRESA, PERSONA, 'claude-code', DIA, campo)
   expect(JSON.parse(abre([K], aad('cifrado'), sobre.cifrado) ?? 'null')).toEqual(JSON.parse(JSON.stringify(claro.cifrado)))
   expect(JSON.parse(abre([K], aad('admin'), sobre.cifrado_admin ?? '') ?? 'null')).toEqual(JSON.parse(JSON.stringify(claro.cifrado_admin)))

@@ -65,7 +65,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
     if (/registro_solo/.test(e.url)) return reply({ llave: 'tok-solo', empresa: 'Comunidad', empresa_id: COMUNIDAD, ranking: null, perfil: false, interna: false, solo: true })
     // 0.10: `r3` = the server has registro3 (`activa`: finds the company; `nula`: no company with that key); absent or `falta`: 0015 is not applied.
     if (/x100_masters_registro3/.test(e.url)) {
-      if (options.r3 === 'activa') return reply({ llave: 'tok-r3', empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false, ve_100x: options.ve ?? 'nombres', combina: true })
+      if (options.r3 === 'activa') return reply({ llave: 'tok-r3', empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false, ve_100x: options.ve ?? 'todo', combina: true })
       if (options.r3 === 'nula') return reply({ empresa: null })
 
       return { value: { ok: false, status: 404, text: '{"code":"PGRST202","message":"Could not find the function public.x100_masters_registro3 in the schema cache"}', headers: {} } } as never
@@ -394,6 +394,7 @@ test('0.9.2: while the sweep is still open (another session holds it), a send ca
 type Ultimo = { dia: string; ve: string; solo: boolean; claro: { cifrado: Record<string, unknown>; cifrado_admin?: Record<string, unknown>; copia_100x?: Record<string, unknown> } }
 
 test('0.10 (D1): registration by fingerprint: the alta keeps what 100x sees and whether accounts combine; registro2 is not asked', async ($, on) => {
+  // A server that still answers with a 0.9.x word (`numeros`): the alta keeps the new level (`organizacion`).
   const h = harness($, on, { key: true, r3: 'activa', ve: 'numeros' })
   await h.tenPrompts()
   await wait(() => h.sobres.length > 0)
@@ -402,7 +403,7 @@ test('0.10 (D1): registration by fingerprint: the alta keeps what 100x sees and 
   expect(r3.p_persona).toBe(PK)
   expect(r3.p_huella).toBe(huellaOrg(parseLlave(KEY_TEXT)!))
   expect(Object.keys(r3).sort()).toEqual(['p_clave_publica', 'p_huella', 'p_persona', 'p_prueba'])
-  expect(h.mem.get('alta')).toMatchObject({ empresa: 'Acme SA', llave: 'tok-r3', ve_100x: 'numeros', combina: true })
+  expect(h.mem.get('alta')).toMatchObject({ empresa: 'Acme SA', llave: 'tok-r3', ve_100x: 'organizacion', combina: true })
   expect(JSON.parse(h.calls.find(call => /x100_masters_envia/.test(call.url))?.body ?? '{}').p_llave).toBe('tok-r3')
 })
 
@@ -414,17 +415,36 @@ test('0.10 (D1): registro3 without a company (`empresa: null`) goes on to regist
   expect(h.calls.some(call => /registro2/.test(call.url))).toBe(true)
 })
 
-test('0.10 (D1): a server without registro3 (404, PGRST202) registers through registro2 unchanged; an old alta has no choice and is `numeros`', async ($, on) => {
+test('0.10 (D1): a server without registro3 (404, PGRST202) registers through registro2 unchanged; an old alta has no choice and is `todo`', async ($, on) => {
   const h = harness($, on, { key: true })
   await h.tenPrompts()
   await wait(() => h.sobres.length > 0)
   expect(h.mem.get('alta')).toMatchObject({ empresa: 'Acme SA', llave: 'tok-123' })
   expect((h.mem.get('alta') as { ve_100x?: string }).ve_100x).toBeUndefined()
-  expect((h.mem.get('ultimoEnvio') as Ultimo).ve).toBe('numeros')
+  expect((h.mem.get('ultimoEnvio') as Ultimo).ve).toBe('todo')
 })
 
-test('0.10 (D8, D2): the notice is shown once; the name leaves in the copy only from the next send, and only with `nombres`', async ($, on) => {
-  const h = harness($, on, { key: true, r3: 'activa', ve: 'nombres' })
+const altaVieja = (ve: string) => ({ llave: 'tok-viejo', empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false, kid: 'k1', persona: PERSONA, personaK: PK, at: Date.now(), ve_100x: ve, combina: true })
+
+test('0.10 (D15): an alta stored by 0.9.x or early 0.10 with `nombres` keeps working as `todo`', async ($, on) => {
+  const h = harness($, on, { key: true, store: [['alta', altaVieja('nombres')], ['avisoVisto', 1]] })
+  await h.tenPrompts()
+  await wait(() => h.mem.get('ultimoEnvio') !== undefined)
+  expect((h.mem.get('ultimoEnvio') as Ultimo).ve).toBe('todo')
+  expect((h.mem.get('ultimoEnvio') as Ultimo).claro.copia_100x?.org).toBe('Acme SA')
+})
+
+test('0.10 (D15): an alta stored with `nada` keeps working as `anonimo` (and now sends the copy, with no organization)', async ($, on) => {
+  const h = harness($, on, { key: true, store: [['alta', altaVieja('nada')], ['avisoVisto', 1]] })
+  await h.tenPrompts()
+  await wait(() => h.mem.get('ultimoEnvio') !== undefined)
+  expect((h.mem.get('ultimoEnvio') as Ultimo).ve).toBe('anonimo')
+  expect((h.mem.get('ultimoEnvio') as Ultimo).claro.copia_100x?.org).toBe('')
+  expect(h.sobres.every(sobre => /^p1\./.test(sobre.copia_100x ?? ''))).toBe(true)
+})
+
+test('0.10 (D8, D2): the notice is shown once; the name leaves in the copy only from the next send, and only with `todo`', async ($, on) => {
+  const h = harness($, on, { key: true, r3: 'activa', ve: 'todo' })
   await h.tenPrompts()
   await wait(() => h.mem.get('ultimoEnvio') !== undefined)
   expect(h.toasts.length).toBe(1)
@@ -440,40 +460,43 @@ test('0.10 (D8, D2): the notice is shown once; the name leaves in the copy only 
   expect(h.toasts.length).toBe(1)
 })
 
-test('0.10 (D2): `numeros` never carries the name', async ($, on) => {
-  const numeros = harness($, on, { key: true, r3: 'activa', ve: 'numeros', store: [['avisoVisto', 1]] })
-  await numeros.tenPrompts()
-  await wait(() => numeros.mem.get('ultimoEnvio') !== undefined)
-  expect((numeros.mem.get('ultimoEnvio') as Ultimo).claro.copia_100x).not.toHaveProperty('nombre')
-  expect(numeros.sobres.every(sobre => /^p1\./.test(sobre.copia_100x ?? ''))).toBe(true)
-  expect(numeros.toasts.length).toBe(0)
+test('0.10 (D2): `organizacion` carries the organization and never the name', async ($, on) => {
+  const org = harness($, on, { key: true, r3: 'activa', ve: 'organizacion', store: [['avisoVisto', 1]] })
+  await org.tenPrompts()
+  await wait(() => org.mem.get('ultimoEnvio') !== undefined)
+  expect((org.mem.get('ultimoEnvio') as Ultimo).claro.copia_100x).not.toHaveProperty('nombre')
+  expect((org.mem.get('ultimoEnvio') as Ultimo).claro.copia_100x?.org).toBe('Acme SA')
+  expect(org.sobres.every(sobre => /^p1\./.test(sobre.copia_100x ?? ''))).toBe(true)
+  expect(org.toasts.length).toBe(0)
 })
 
-test('0.10 (D2): with `nada` no envelope carries a copy', async ($, on) => {
-  const h = harness($, on, { key: true, r3: 'activa', ve: 'nada', store: [['avisoVisto', 1]] })
+test('0.10 (D17): with `anonimo` every envelope still carries a copy, with no organization and no name', async ($, on) => {
+  const h = harness($, on, { key: true, r3: 'activa', ve: 'anonimo', store: [['avisoVisto', 1]] })
   await h.tenPrompts()
   await wait(() => h.sobres.length > 0)
-  expect(h.sobres.every(sobre => sobre.copia_100x === undefined && /^s1\./.test(sobre.cifrado))).toBe(true)
-  expect((h.mem.get('ultimoEnvio') as Ultimo).claro).not.toHaveProperty('copia_100x')
+  expect(h.sobres.every(sobre => /^p1\./.test(sobre.copia_100x ?? '') && /^s1\./.test(sobre.cifrado))).toBe(true)
+  const copia = (h.mem.get('ultimoEnvio') as Ultimo).claro.copia_100x
+  expect(copia?.org).toBe('')
+  expect(copia).not.toHaveProperty('nombre')
 })
 
 test('0.10: the ranking answer carries the organization choice and the stored alta follows it', async ($, on) => {
-  const h = harness($, on, { key: true, r3: 'activa', ve: 'numeros' })
+  const h = harness($, on, { key: true, r3: 'activa', ve: 'organizacion' })
   await h.openPanel()
   await wait(() => h.mem.get('team') !== undefined)
-  expect(h.mem.get('alta')).toMatchObject({ ve_100x: 'numeros', combina: true })
+  expect(h.mem.get('alta')).toMatchObject({ ve_100x: 'organizacion', combina: true })
 })
 
 test('0.10: /masters-datos shows the last send in plain, as it left, and what 100x sees; /masters-pausa stops the sends', async ($, on) => {
   mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
-  const h = harness($, on, { key: true, r3: 'activa', ve: 'numeros', store: [['avisoVisto', 1]] })
+  const h = harness($, on, { key: true, r3: 'activa', ve: 'organizacion', store: [['avisoVisto', 1]] })
   const none = await h.comando('masters-datos', '')
   expect(none.text).toMatch(/Todavía no hay un envío/)
   await h.tenPrompts()
   await wait(() => h.mem.get('ultimoEnvio') !== undefined)
   const shown = (await h.comando('masters-datos', '')) as { text: string; isTextDisplayOnly?: boolean }
   expect(shown.isTextDisplayOnly).toBe(true)
-  expect(shown.text).toMatch(/100x ve: números\./)
+  expect(shown.text).toMatch(/100x ve: organización\./)
   const json = shown.text.slice(shown.text.indexOf('{'), shown.text.lastIndexOf('}') + 1)
   const parsed = JSON.parse(json) as { cifrado: { nombre: string }; cifrado_admin: Record<string, unknown>; copia_100x: Record<string, unknown> }
   expect(parsed.cifrado.nombre).toBe('Ana Ruiz')
@@ -494,20 +517,25 @@ test('0.10: /masters-datos shows the last send in plain, as it left, and what 10
   expect(h.mem.get('pausa')).toBe(false)
 })
 
-test('0.10: a person on their own chooses what 100x sees (`nombres` by default); `nada` sends no copy', async ($, on) => {
+test('0.10: a person on their own chooses what 100x sees (`todo` by default); `anonimo` sends the copy with no organization and no name; accents are optional', async ($, on) => {
   mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const h = harness($, on, { key: false, store: [['avisoVisto', 1]] })
   expect(((await h.comando('masters-datos', '100x poco')) as { text: string }).text).toMatch(/Escribe/)
   await h.tenPrompts()
   await wait(() => h.mem.get('ultimoEnvio') !== undefined)
-  expect((h.mem.get('ultimoEnvio') as Ultimo).ve).toBe('nombres')
+  expect((h.mem.get('ultimoEnvio') as Ultimo).ve).toBe('todo')
   expect((h.mem.get('ultimoEnvio') as Ultimo).solo).toBe(true)
-  expect(((await h.comando('masters-datos', '100x nada')) as { text: string }).text).toBe('100x ve ahora: nada.')
-  expect(h.mem.get('ve100x')).toBe('nada')
+  expect(((await h.comando('masters-datos', '100x nada')) as { text: string }).text).toMatch(/Escribe/)
+  expect(((await h.comando('masters-datos', '100x Anónimo')) as { text: string }).text).toBe('100x ve ahora: anónimo.')
+  expect(h.mem.get('ve100x')).toBe('anonimo')
   const before = h.sobres.length
   await h.tenPrompts()
   await wait(() => h.sobres.length > before)
-  expect(h.sobres.slice(before).every(sobre => sobre.copia_100x === undefined)).toBe(true)
+  expect(h.sobres.slice(before).every(sobre => /^p1\./.test(sobre.copia_100x ?? ''))).toBe(true)
+  expect(((h.mem.get('ultimoEnvio') as Ultimo).claro.copia_100x ?? {}).org).toBe('')
+  // The old stored word of 0.9.x reads as the new level.
+  h.mem.set('ve100x', 'nombres')
+  expect(((await h.comando('masters-datos', '')) as { text: string }).text).toMatch(/100x ve: todo\./)
 })
 
 const SOLO_VIEJO = { llave: 'tok-solo-viejo', empresa: 'Comunidad', empresa_id: COMUNIDAD, personaK: PK, kid: 'k1', persona: PERSONA, perfil: false, interna: false, at: 1 }

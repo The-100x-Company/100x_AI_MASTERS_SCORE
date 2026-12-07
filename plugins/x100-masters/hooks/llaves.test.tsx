@@ -4,6 +4,7 @@ import { b64u, huellaDe, parseLlave, personaK, verificadorHex } from './cripto'
 import { personaOf } from './hash'
 import { almacenDe, conAjena, conLlave, llavesDe, nombreOrg, sinAjena } from './llaves'
 import { cleanPromptText } from './prompt-text'
+import { personasVisores } from './visores'
 
 // Keys per organization (0.7.1) and the `/masters-llave` command. Every key is made for the test.
 const kText = (n: number, id = 'k1') => `${id}.${b64u(new Uint8Array(32).fill(n))}`
@@ -164,6 +165,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
     if (/alta_organizacion/.test(e.url)) return reply({ estado: options.orgEstado ?? 'pendiente', empresa_id: EMPRESA })
     if (/registro_solo/.test(e.url)) return reply({ llave: 'tok-solo', empresa: 'Comunidad', empresa_id: '00000000-0000-4000-8000-0000000000dd', ranking: null, perfil: false, interna: false, solo: true })
     if (/x100_masters_envia/.test(e.url)) return reply({ guardados: 1 })
+    if (/x100_masters_visores/.test(e.url)) return reply({ visores: (JSON.parse(body) as { p_personas: string[] }).p_personas.length })
     if (/equipo2/.test(e.url)) return reply({ empresa: 'Acme SA', empresa_id: EMPRESA, admin: false, corte: '2026-11-29T10:00:00Z', filas: [], combinado: null })
 
     return { deny: 'unexpected' }
@@ -171,7 +173,9 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
   const command = (args: string) => $.command.run({ command: 'masters-llave', args } as Parameters<typeof $.command.run>[0])
   const everything = () => JSON.stringify([...mem.entries()]) + calls.map(call => call.body).join('') + writes.filter(write => !/x100-score-keys\.json$/.test(write.path)).map(write => write.text).join('')
 
-  return { mem, files, writes, calls, toasts, registers: () => registers, command, everything, openPanel: () => $.command.run({ command: 'masters', args: '' } as Parameters<typeof $.command.run>[0]) }
+  const comando = (name: string, args: string) => $.command.run({ command: name, args } as Parameters<typeof $.command.run>[0])
+
+  return { mem, files, writes, calls, toasts, registers: () => registers, command, comando, everything, openPanel: () => $.command.run({ command: 'masters', args: '' } as Parameters<typeof $.command.run>[0]) }
 }
 
 const keysFile = (h: ReturnType<typeof harness>) => JSON.parse(h.files.get('x100-score-keys.json') ?? '{}') as Record<string, { X100_SCORE_KEY?: string; X100_SCORE_KEY_PREV?: string }>
@@ -579,32 +583,75 @@ test('0.10: the name of a new organization is the Claude organization name, else
 test('0.10: an admin who pastes the key of an unknown organization creates it: name, verifier and what 100x sees; the key is kept and the alta follows', async ($, on) => {
   mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const h = harness($, on, nueva({ nuevo: true, files: [['.claude.json', conNombre]] }))
-  const said = (await h.command(`${K3} nada`)).text as string
-  expect(said).toBe('Llave k1 guardada. Mi Empresa SA quedó dada de alta en 100x. 100x ve: nada.')
+  const said = (await h.command(`${K3} Anónimo`)).text as string
+  expect(said).toBe('Llave k1 guardada. Mi Empresa SA quedó dada de alta en 100x. 100x ve: anónimo.')
   const ask = h.calls.find(call => /x100_masters_alta_org$/.test(call.url))
-  expect(JSON.parse(ask?.body ?? '{}')).toEqual({ p_nombre: 'Mi Empresa SA', p_verificador: verificadorHex(parseLlave(K3)!), p_ve_100x: 'nada' })
+  expect(JSON.parse(ask?.body ?? '{}')).toEqual({ p_nombre: 'Mi Empresa SA', p_verificador: verificadorHex(parseLlave(K3)!), p_ve_100x: 'anonimo' })
   expect(h.calls.some(call => /alta_organizacion/.test(call.url))).toBe(false)
   expect(keysFile(h)['org-nueva-0001']).toEqual({ X100_SCORE_KEY: K3 })
   // The registration was asked by fingerprint, before and after the alta; the answer's choice is kept in the alta.
   const r3 = h.calls.filter(call => /x100_masters_registro3/.test(call.url))
   expect(r3.length).toBe(2)
   expect(Object.keys(JSON.parse(r3[0]?.body ?? '{}')).sort()).toEqual(['p_clave_publica', 'p_huella', 'p_persona', 'p_prueba'])
-  expect(h.mem.get('alta')).toMatchObject({ empresa: 'Acme SA', ve_100x: 'nombres', combina: true })
+  // The server's answer still speaks the 0.9.x word `nombres`: the alta stores the new level.
+  expect(h.mem.get('alta')).toMatchObject({ empresa: 'Acme SA', ve_100x: 'todo', combina: true })
   expect(h.calls.map(call => call.body).join('').includes(b64u(new Uint8Array(32).fill(3)))).toBe(false)
 })
 
-test('0.10: without a choice the organization is created with `nombres`, and the name falls back to the domain', async ($, on) => {
+test('0.10: without a choice the organization is created with `todo`, and the name falls back to the domain', async ($, on) => {
   mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const h = harness($, on, nueva({ nuevo: true }))
   expect((await h.command(K3)).text).toMatch(/Empresanueva quedó dada de alta/)
-  expect(JSON.parse(h.calls.find(call => /x100_masters_alta_org$/.test(call.url))?.body ?? '{}')).toMatchObject({ p_nombre: 'Empresanueva', p_ve_100x: 'nombres' })
+  expect(JSON.parse(h.calls.find(call => /x100_masters_alta_org$/.test(call.url))?.body ?? '{}')).toMatchObject({ p_nombre: 'Empresanueva', p_ve_100x: 'todo' })
 })
 
 test('0.10: a word after the key that is not a choice is refused before anything is asked; a member who is not admin creates nothing', async ($, on) => {
   mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const h = harness($, on, nueva({ nuevo: true }))
-  expect((await h.command(`${K3} todos`)).text).toBe('Después de la llave escribe nombres, numeros o nada.')
+  expect((await h.command(`${K3} todos`)).text).toBe('Después de la llave escribe todo, organización o anónimo.')
+  expect((await h.command(`${K3} nada`)).text).toBe('Después de la llave escribe todo, organización o anónimo.')
   expect(h.calls.length).toBe(0)
+})
+
+test('0.10 (D21): /masters-visores sends only persona_k of each email, masks them in the answer and stores no email', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, nueva({ nuevo: true, files: [['.claude.json', conNombre]] }))
+  await h.command(K3)
+  const mails = ['Rosa.Mena@empresanueva.test', 'dir.rh@empresanueva.test']
+  const said = (await h.comando('masters-visores', `${mails[0]}, ${mails[1]} ${mails[0]!.toLowerCase()}`)) as { text: string; isTextDisplayOnly?: boolean }
+  expect(said.isTextDisplayOnly).toBe(true)
+  expect(said.text).toBe('Visores fijados: 2 (r•••@e•••.test, d•••@e•••.test). Reemplaza la lista anterior.')
+  const ask = h.calls.find(call => /x100_masters_visores$/.test(call.url))
+  const body = JSON.parse(ask?.body ?? '{}') as { p_llave: string; p_rol: string; p_personas: string[] }
+  expect(body.p_rol).toBe('owner')
+  expect(body.p_personas).toEqual(personasVisores(parseLlave(K3)!, mails))
+  expect(body.p_personas.length).toBe(2)
+  expect(body.p_personas.every(persona => /^[0-9a-f]{64}$/.test(persona))).toBe(true)
+  // The same persona_k the client computes for that person when they register.
+  expect(body.p_personas).toContain(personaK(parseLlave(K3)!, personaOf('rosa.mena@empresanueva.test')))
+  expect(Object.keys(body).sort()).toEqual(['p_llave', 'p_personas', 'p_rol'])
+  // No email travels, is stored or is kept anywhere in the mod.
+  expect(ask?.body.toLowerCase().includes('empresanueva')).toBe(false)
+  expect(h.everything().toLowerCase().includes('rosa.mena')).toBe(false)
+  expect(h.everything().toLowerCase().includes('dir.rh')).toBe(false)
+  // No argument: the count only.
+  expect(((await h.comando('masters-visores', '')) as { text: string }).text).toBe('Visores: 2.')
+  // A word that is not an email changes nothing.
+  const before = h.calls.filter(call => /visores/.test(call.url)).length
+  expect(((await h.comando('masters-visores', 'hola.com')) as { text: string }).text).toMatch(/Correo no válido: h•••@x•••\.x/)
+  expect(h.calls.filter(call => /visores/.test(call.url)).length).toBe(before)
+  // `ninguno` empties the list.
+  expect(((await h.comando('masters-visores', 'ninguno')) as { text: string }).text).toBe('Lista de visores vacía.')
+  expect(JSON.parse(h.calls.filter(call => /x100_masters_visores$/.test(call.url)).at(-1)?.body ?? '{}').p_personas).toEqual([])
+})
+
+test('0.10 (D21): a member who is not owner or admin cannot set viewers', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { email: 'luz.paz@acme.com', org: 'org-acme' })
+  await h.command(K1)
+  await wait(() => h.mem.get('alta') !== undefined)
+  expect(((await h.comando('masters-visores', 'otra@acme.com')) as { text: string }).text).toBe('Solo un owner o admin de Claude fija los visores.')
+  expect(h.calls.some(call => /visores/.test(call.url))).toBe(false)
 })
 
 test('0.10: a member who is not admin creates nothing', async ($, on) => {

@@ -5,6 +5,7 @@ export const global: Textos['global'] = {
   ranking100x: '100x Ranking',
   rankingOrg: '{org} Ranking',
   usuario: 'User {n}',
+  anonimas: 'Anonymous',
   mediaDiaria: 'Daily average, last 30 days',
   evolucion: 'Average per day',
   escala: 'scale {x}',
