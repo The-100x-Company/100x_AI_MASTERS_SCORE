@@ -12,6 +12,8 @@ sigue viva para hotfixes mientras 2R se instala).
 
 ## 2. Preguntas abiertas (con respuesta sugerida)
 
+**Cerradas:** Tomás las decidió como D17–D21 (2026-12-07). D17 cambió los valores: `anonimo` / `organizacion` / `todo`, todas las empresas en `todo`. La tabla queda como registro.
+
 | # | Pregunta | Sugerida |
 |---|---|---|
 | P1 | D2 en empresas que ya existen: se instalaron con la «copia anónima» declarada. 0015 las deja en `numeros`. ¿ISMO pasa a `nombres`? | Dejar ISMO en `numeros` hasta que su owner lo acepte; 100x y 2R en `nombres` (D16) |

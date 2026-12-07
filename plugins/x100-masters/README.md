@@ -17,10 +17,19 @@ Mide qué tan bien usa Claude cada persona y envía los puntajes cifrados en la 
 - **Alta con prueba de llave (0.8):** la base solo entrega un token a quien demuestra tener la llave de la empresa; 100x guarda un verificador de esa llave. Contrato: [`docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md`](../../docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md), sección 9.
 - El servidor entrega filas cifradas y el mod las abre con la llave y arma el equipo.
 - Móvil y nube salen «sin medir» si no hay ningún día con dato en este equipo.
+- **Alta por llave (0.10):** la organización es su llave; el dominio ya no decide. Nivel de lo que ve 100x por organización: `todo` (por defecto), `organizacion` o `anonimo`. Contrato: sección 11 del mismo documento.
+
+## Comandos
+
+- `/masters-llave <llave> [todo|organizacion|anonimo]`: guarda la llave de la organización y, en el alta, el nivel de 100x.
+- `/masters-visores <correos>`: owner o admin de Claude; personas que ven toda la organización. Los correos no se guardan.
+- `/masters-enlazar`: une hasta 2 cuentas de la misma persona en un puntaje combinado (`salir`, `oculto`, `visible`).
+- `/masters-datos`: qué sale del equipo y a quién; `/masters-datos 100x anonimo|todo` para una persona sola.
+- `/masters-pausa`: detiene y reanuda el envío.
 
 ## Idiomas
 
-Español (fuente y respaldo) e inglés. Portugués y francés: próximamente. Ver [`hooks/i18n/0A_LEEME.md`](hooks/i18n/0A_LEEME.md).
+Español (fuente y respaldo) e inglés; el portal cambia de idioma con el selector de banderas arriba a la derecha. Portugués y francés: próximamente. Ver [`hooks/i18n/0A_LEEME.md`](hooks/i18n/0A_LEEME.md).
 
 ## En pantalla
 
