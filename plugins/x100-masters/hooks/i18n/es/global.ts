@@ -3,6 +3,7 @@ export const global = {
   ranking100x: 'Ranking 100x',
   rankingOrg: 'Ranking {org}',
   usuario: 'Usuario {n}',
+  anonimas: 'Anónimas',
   mediaDiaria: 'Media diaria, últimos 30 días',
   evolucion: 'Evolución de la media por día',
   escala: 'escala {x}',

@@ -13,7 +13,8 @@ import type { CopiaPotencial, CopiaTalento } from './sobres'
 
 // A row of `x100_masters_global`: `empresa` is the company's uuid, the person never comes.
 // 0.8 (S3): `nombre` is the company's name as the server registered it (`empresas.nombre`); the name inside the copy is not trusted.
-export type FilaGlobal = { empresa: string; nombre?: string | null; herramienta?: string; dia: string; copia_100x: string; version?: string }
+// 0.10 (D17): for an `anonimo` organization the server sends `empresa` and `nombre` as null; the copy was sealed with an empty company.
+export type FilaGlobal = { empresa: string | null; nombre?: string | null; herramienta?: string; dia: string; copia_100x: string; version?: string }
 export type RespuestaGlobal = { filas?: FilaGlobal[] }
 
 // What a copy carries once opened (sobres.ts `Copia`), plus the company's uuid it came under. A copy /5 has no real level,
@@ -88,12 +89,13 @@ export const abreFilas = (privada: Uint8Array, filas: readonly FilaGlobal[], mem
   let omitidas = 0
   for (const fila of filas) {
     const dia = String(fila.dia ?? '').slice(0, 10)
-    const aad = aadCopia(String(fila.empresa ?? ''), fila.herramienta ?? HERRAMIENTA, dia)
+    const empresa = typeof fila.empresa === 'string' ? fila.empresa : ''
+    const aad = aadCopia(empresa, fila.herramienta ?? HERRAMIENTA, dia)
     const key = `${aad}\n${fila.copia_100x}`
     let copia = memo.get(key)
     if (copia === undefined) {
       const text = typeof fila.copia_100x === 'string' ? abreCon(privada, aad, fila.copia_100x) : null
-      copia = text === null ? null : parseCopia(text, String(fila.empresa), dia)
+      copia = text === null ? null : parseCopia(text, empresa, dia)
       memo.set(key, copia)
     }
     // 0.8: the organization's name is the server's, never the one sealed by whoever holds that company's key.
@@ -217,7 +219,8 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
     const org = [...rows].sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0)).map(row => row.org).filter(name => name !== '').pop()
     organizaciones.push({
       id,
-      org: org ?? id,
+      // 0.10: the rows of every `anonimo` organization come with no company (id ''): they group under «Anónimas».
+      org: id === '' ? t().global.anonimas : (org ?? id),
       activos: active.length,
       media: mean(scores),
       mediana: median(scores),

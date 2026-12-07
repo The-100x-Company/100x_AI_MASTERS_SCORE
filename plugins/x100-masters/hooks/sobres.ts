@@ -37,9 +37,13 @@ export type Cifrado = {
 // Only owners and admins of the company get this one back from the server. 0.10 (D7): it carries only the spend and the role; the
 // summary and the advice stay on the person's computer (the reader tolerates them when an older install still sends them).
 export type CifradoAdmin = { consumo: Consumo; rol: string; resumen?: string; recomendaciones?: { categoria: Category; texto: string }[] }
-// 0.10 (D2): what 100x sees of a person: `nada` (no copy at all), `numeros` (the anonymous copy) or `nombres` (the copy with the name).
-export type Ve = 'nada' | 'numeros' | 'nombres'
-export const esVe = (value: unknown): value is Ve => value === 'nada' || value === 'numeros' || value === 'nombres'
+// 0.10 (D2, D17): what 100x sees: `anonimo` (no organization, no name: only scores), `organizacion` (the organization and the scores,
+// no name) or `todo` (also the person's name, after the notice). Every level sends the copy. Default `todo`.
+export type Ve = 'anonimo' | 'organizacion' | 'todo'
+export const esVe = (value: unknown): value is Ve => value === 'anonimo' || value === 'organizacion' || value === 'todo'
+// What 0.9.x and early 0.10 stored (`nombres`, `numeros`, `nada`) reads as the new level (D15: no reinstall, no data deleted).
+const VE_VIEJO: Record<string, Ve> = { nombres: 'todo', numeros: 'organizacion', nada: 'anonimo' }
+export const veDe = (value: unknown): Ve | undefined => (esVe(value) ? value : typeof value === 'string' && Object.hasOwn(VE_VIEJO, value) ? VE_VIEJO[value] : undefined)
 // What 100x's copy carries (schema /6): nothing that names the person or says what they wrote. `potencial` = the real
 // level (score, tier name, confidence); `talento` = the DNA column (ready, pair name, the two archetype ids; no scores,
 // no text); `areas` = Expertise levels 0-5 per parent area and subarea (no Ocupación, no evidence, no phrases). Each of
@@ -60,7 +64,7 @@ export type Sobre = {
   enviado: string
   cifrado: string
   cifrado_admin?: string
-  // 0.10: absent when 100x sees nothing of the person (`ve` = nada).
+  // 0.10: every level of `ve` sends it.
   copia_100x?: string
 }
 
@@ -68,7 +72,7 @@ export type Sobre = {
 // 0.8: `persona` is persona_k (cripto.ts `personaK`): it binds every AAD and the pseudonym. `abierta` is the plain sha256 of the email,
 // which travels only inside the contribution sealed for 100x (100x needs it to join the accounts of one person).
 // `para`: 100x's public key; only tests pass another one (the real private half is not in the repo).
-// 0.10: `ve` = what 100x sees (absent = `numeros`, today's anonymous copy); `avisado` = the person already saw the notice (D8), which
+// 0.10: `ve` = what 100x sees (absent = `todo`); `avisado` = the person already saw the notice (D8), which
 // opens the name in the copy. `abierta` and `perfil` are no longer used: 0.10 sends no contribution for 100x's combine job.
 export type Contexto = { llave: Llave; empresaId: string; empresa: string; persona: string; abierta?: string; perfil: boolean; version: string; para?: Uint8Array; solo?: boolean; ve?: Ve; avisado?: boolean }
 
@@ -77,6 +81,9 @@ export const aadDe = (empresaId: string, persona: string, herramienta: string, d
 export const aadCombinado = (empresaId: string, persona: string) => `${empresaId}|${persona}|combinado`
 // 100x's copy is bound to what `x100_masters_global` hands back: company, tool and day, never the person.
 export const aadCopia = (empresaId: string, herramienta: string, dia: string) => `${empresaId}|${herramienta}|${dia}|copia`
+// 0.10 (D17): the server's `global` returns `empresa = null` for an `anonimo` organization, so that copy is sealed with an EMPTY company
+// in the AAD. A person on their own (`solo`) is the community's row: the server hands back its id, so the AAD keeps it.
+export const empresaCopia = (ctx: { empresaId: string; ve?: Ve; solo?: boolean }): string => (ctx.ve === 'anonimo' && ctx.solo !== true ? '' : ctx.empresaId)
 
 export type Entrada = {
   nombre: string
@@ -91,8 +98,10 @@ export type Entrada = {
 
 const rounded = (level: number | null) => (level === null ? null : Math.round(level))
 
-// 0.10: the name travels in the copy only when the person's choice (or the organization's) is `nombres` and the notice was shown.
-const conNombre = (ctx: Contexto) => ctx.ve === 'nombres' && ctx.avisado === true
+// 0.10: the name travels in the copy only when the person's choice (or the organization's) is `todo` (the default) and the notice was shown.
+const conNombre = (ctx: Contexto) => (ctx.ve ?? 'todo') === 'todo' && ctx.avisado === true
+// The organization's name travels in the copy at `organizacion` and `todo`; `anonimo` sends none.
+const orgCopia = (ctx: Contexto) => (ctx.ve === 'anonimo' ? '' : ctx.empresa)
 
 // What 100x's copy carries (esquema /6): no email, no text; the name only under `nombres` after the notice (0.10).
 const copiaDe = (ctx: Contexto, dia: string, entrada: Entrada): Copia => {
@@ -104,7 +113,7 @@ const copiaDe = (ctx: Contexto, dia: string, entrada: Entrada): Copia => {
   }
 
   return {
-    org: ctx.empresa,
+    org: orgCopia(ctx),
     seudo: seudonimo(ctx.llave, ctx.persona),
     puntaje: built.score,
     nivel: built.tier,
@@ -120,7 +129,7 @@ const copiaDe = (ctx: Contexto, dia: string, entrada: Entrada): Copia => {
 }
 
 // The plain pieces of an envelope, exactly what is sealed: what the company reads (`cifrado`), what its admins read (`cifrado_admin`)
-// and what 100x reads (`copia_100x`, absent with `nada`). `/masters-datos` shows them as they left.
+// and what 100x reads (`copia_100x`). `/masters-datos` shows them as they left.
 export type Claro = { cifrado: unknown; cifrado_admin?: unknown; copia_100x?: unknown }
 
 // Today's envelope, complete. 0.9.0 `ctx.solo` (a person with no company): the sealed fields are minimal (nobody else reads them)
@@ -128,16 +137,16 @@ export type Claro = { cifrado: unknown; cifrado_admin?: unknown; copia_100x?: un
 export const armaSobreCon = (ctx: Contexto, dia: string, enviado: string, entrada: Entrada): { sobre: Sobre; claro: Claro } => {
   const { built } = entrada
   const aad = (campo: string) => aadDe(ctx.empresaId, ctx.persona, HERRAMIENTA, dia, campo)
-  // 0.10 (D2): with `nada` there is no copy at all.
-  const copia = ctx.ve === 'nada' ? null : copiaDe(ctx, dia, entrada)
-  const sellaCopia = (): { copia_100x?: string } => (copia === null ? {} : { copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aadCopia(ctx.empresaId, HERRAMIENTA, dia), JSON.stringify(copia)) })
+  // 0.10 (D17): every level sends the copy; `anonimo` seals it with an empty company in the AAD.
+  const copia = copiaDe(ctx, dia, entrada)
+  const sellaCopia = (): { copia_100x: string } => ({ copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aadCopia(empresaCopia(ctx), HERRAMIENTA, dia), JSON.stringify(copia)) })
   const marco = { esquema: ESQUEMA, version: ctx.version, herramienta: HERRAMIENTA, dia, llave_id: ctx.llave.id, enviado: enviado.slice(0, 10) }
   if (ctx.solo === true) {
     const minimo = { nombre: '', puntaje: built.score, enviado }
 
     return {
       sobre: { ...marco, cifrado: sella(ctx.llave, aad('cifrado'), JSON.stringify(minimo)), ...sellaCopia() },
-      claro: { cifrado: minimo, ...(copia === null ? {} : { copia_100x: copia }) },
+      claro: { cifrado: minimo, copia_100x: copia },
     }
   }
   const cifrado: Cifrado = {
@@ -165,7 +174,7 @@ export const armaSobreCon = (ctx: Contexto, dia: string, enviado: string, entrad
     ...sellaCopia(),
   }
 
-  return { sobre, claro: { cifrado, cifrado_admin: admin, ...(copia === null ? {} : { copia_100x: copia }) } }
+  return { sobre, claro: { cifrado, cifrado_admin: admin, copia_100x: copia } }
 }
 
 export const armaSobre = (ctx: Contexto, dia: string, enviado: string, entrada: Entrada): Sobre => armaSobreCon(ctx, dia, enviado, entrada).sobre
@@ -188,7 +197,7 @@ export const armaSobrePasado = (ctx: Contexto, dia: string, enviado: string, nom
     enviado: enviado.slice(0, 10),
     // 0.9.1 (CR7): a person on their own («Comunidad») sends no name, as in today's envelope.
     cifrado: sella(ctx.llave, aad('cifrado'), JSON.stringify({ nombre: ctx.solo === true ? '' : nombre, puntaje, enviado })),
-    ...(ctx.ve === 'nada' ? {} : { copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aadCopia(ctx.empresaId, HERRAMIENTA, dia), JSON.stringify({ org: ctx.empresa, seudo: seudonimo(ctx.llave, ctx.persona), puntaje, dia, ...(conNombre(ctx) && nombre.trim() !== '' ? { nombre: nombre.trim().slice(0, 60) } : {}) })) }),
+    copia_100x: sellaPara(ctx.para ?? deB64u(X100_PUBLIC), semillaDe(ctx.llave), aadCopia(empresaCopia(ctx), HERRAMIENTA, dia), JSON.stringify({ org: orgCopia(ctx), seudo: seudonimo(ctx.llave, ctx.persona), puntaje, dia, ...(conNombre(ctx) && nombre.trim() !== '' ? { nombre: nombre.trim().slice(0, 60) } : {}) })),
   }
 }
 

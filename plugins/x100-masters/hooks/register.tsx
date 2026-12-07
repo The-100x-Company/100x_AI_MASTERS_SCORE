@@ -16,7 +16,8 @@ import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
 import { apartaCorrupto, cambiaAlmacen, conAjena, conEnlace, conLlave, conOculto, cuentaActiva, enlaceDe, homeOf, leeAlmacen, leeClaudeJson, llaves, llaveSolo, nombreOrg, origenTexto, separatorOf, sinAjena } from './llaves'
 import type { Llaves } from './llaves'
-import { armaSobreCon, armaSobrePasado, clavePublica, ESQUEMA, esVe } from './sobres'
+import { armaSobreCon, armaSobrePasado, clavePublica, ESQUEMA, esVe, veDe } from './sobres'
+import { enmascara, MAX_VISORES, parseVisores, personasVisores } from './visores'
 import type { Claro, Combinado, Contexto, Sobre, Ve } from './sobres'
 import { abreOtros, codigoDe, combinaGrupo, DIAS_RESUMEN, generaEnlace, grupoDe, parseCodigo, sellaResumen } from './enlace'
 import type { RespuestaGrupo, Resumen } from './enlace'
@@ -70,6 +71,8 @@ const RETIRA_SOLO_ENDPOINT = `${BASE}/x100_masters_retira_solo`
 const ENLAZA_ENDPOINT = `${BASE}/x100_masters_enlaza`
 const DESENLAZA_ENDPOINT = `${BASE}/x100_masters_desenlaza`
 const RESUMEN_ENDPOINT = `${BASE}/x100_masters_resumen`
+// 0.10 (D21): the viewers of a whole organization.
+const VISORES_ENDPOINT = `${BASE}/x100_masters_visores`
 const GRUPO_ENDPOINT = `${BASE}/x100_masters_grupo`
 const PUBLISHABLE_KEY = 'sb_publishable_BBepv64edBJZsgY90-ZZOQ_V0j81N55'
 const HEADERS = { 'content-type': 'application/json', apikey: PUBLISHABLE_KEY }
@@ -315,7 +318,8 @@ const guardaAlta = async ($: EngineInterface, who: Who, key: Llave, pk: string, 
   if (typeof answer.ranking === 'string') next.ranking = answer.ranking
   next.perfil = answer.perfil === true
   next.interna = answer.interna === true
-  if (esVe(answer.ve_100x)) next.ve_100x = answer.ve_100x
+  const veAnswer = veDe(answer.ve_100x)
+  if (veAnswer !== undefined) next.ve_100x = veAnswer
   if (typeof answer.combina === 'boolean') next.combina = answer.combina
   if (typeof answer.empresa === 'string') await $.store.set('empresaVista', answer.empresa)
   await $.store.set('alta', next)
@@ -495,13 +499,14 @@ const post = ($: EngineInterface, token: string, sobres: readonly Sobre[]): Prom
     .catch((): Outcome => 'retry')
 
 // 0.10 (D2): what 100x sees of a person on their own: a local choice kept in the mod store, `nombres` by default. A company member does
-// not choose: the organization does (its alta carries `ve_100x`; absent = `numeros`, today's anonymous copy).
+// not choose: the organization does (its alta carries `ve_100x`; absent = `todo`, D2). Values stored by 0.9.x or early 0.10
+// (`nombres`, `numeros`, `nada`) read as the new levels. On their own, `organizacion` is the same as `anonimo` («Comunidad» is the only organization).
 const veLocal = async ($: EngineInterface): Promise<Ve> => {
-  const kept = await load<unknown>($, 've100x', null)
+  const kept = veDe(await load<unknown>($, 've100x', null)) ?? 'todo'
 
-  return esVe(kept) ? kept : 'nombres'
+  return kept === 'organizacion' ? 'anonimo' : kept
 }
-const veEfectivo = async ($: EngineInterface, alta: Alta | null, solo: boolean): Promise<Ve> => (solo ? veLocal($) : (alta?.ve_100x ?? 'numeros'))
+const veEfectivo = async ($: EngineInterface, alta: Alta | null, solo: boolean): Promise<Ve> => (solo ? veLocal($) : (veDe(alta?.ve_100x) ?? 'todo'))
 
 // 0.10 (D8): the notice, once per install (`avisoVisto` in the mod store): what is sent, to whom, and the two commands. It uses the
 // toast the mod already uses for one-off messages. No click is asked.
@@ -790,7 +795,7 @@ const fetchTeam = async ($: EngineInterface): Promise<Team | null> => {
   const empresaId = answer.empresa_id ?? alta.empresa_id
   // 0.10: the organization's current choice (D2) and whether it lets accounts combine; the stored alta follows it. The combined profile
   // of the answer (`combinado`, calculated by 100x in 0.9) is ignored: 100x no longer combines.
-  const veNuevo = esVe(answer.ve_100x) ? answer.ve_100x : undefined
+  const veNuevo = veDe(answer.ve_100x)
   const combinaNuevo = typeof answer.combina === 'boolean' ? answer.combina : undefined
   if ((veNuevo !== undefined && veNuevo !== alta.ve_100x) || (combinaNuevo !== undefined && combinaNuevo !== alta.combina)) {
     const fresh: Alta = { ...alta, ...(veNuevo === undefined ? {} : { ve_100x: veNuevo }), ...(combinaNuevo === undefined ? {} : { combina: combinaNuevo }) }
@@ -1397,13 +1402,21 @@ const altaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, typed:
   return fmt(t().panel.llave.creada, { id: key.id, empresa, ve: t().panel.ve[ve] })
 }
 
-// `<llave> [nombres|numeros|nada]`: the second word is the choice of what 100x sees, used only when the key creates the organization.
+// A typed level, with or without accents or capitals: «organización», «Anónimo», «todo». Anything else: undefined. (The old words
+// `nombres`, `numeros` and `nada` are not accepted as input any more; they only read from what was stored.)
+const veTecleado = (text: string): Ve | undefined => {
+  const word = text.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/^[`'"“”‘’]+|[`'"“”‘’]+$/g, '')
+
+  return word === 'anonimo' || word === 'anonimos' || word === 'anonymous' ? 'anonimo' : word === 'organizacion' || word === 'organization' ? 'organizacion' : word === 'todo' || word === 'all' ? 'todo' : undefined
+}
+
+// `<llave> [todo|organizacion|anonimo]`: the second word is the choice of what 100x sees, used only when the key creates the organization.
 const argsLlave = (args: string): { typed: string; ve: Ve | 'invalida' } => {
   const parts = args.trim().split(/\s+/).filter(part => part !== '')
   const strip = (text: string) => text.replace(/^[`'"“”‘’]+|[`'"“”‘’]+$/g, '').trim()
-  const choice = strip(parts[1] ?? '').toLowerCase().replace('números', 'numeros')
+  const choice = veTecleado(parts[1] ?? '')
 
-  return { typed: strip(parts[0] ?? ''), ve: parts.length === 1 ? 'nombres' : parts.length === 2 && esVe(choice) ? choice : 'invalida' }
+  return { typed: strip(parts[0] ?? ''), ve: parts.length === 1 ? 'todo' : parts.length === 2 && choice !== undefined ? choice : 'invalida' }
 }
 
 // The line the person sees after `/masters-llave`. Never the key's value.
@@ -1453,15 +1466,17 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
 }
 
 // 0.10: `/masters-datos`: the last envelope exactly as it left (the plain pieces that were sealed) and what 100x sees. With
-// `100x nombres|numeros|nada` a person on their own changes the local choice; a company member is told the organization decides.
+// `100x anonimo|todo` a person on their own changes the local choice; a company member is told the organization decides.
 const datosCommand = async ($: EngineInterface, args: string): Promise<string> => {
   const parts = args.trim().toLowerCase().split(/\s+/).filter(part => part !== '')
   const alta = await load<Alta>($, 'alta', { at: 0 })
   const miembro = typeof alta.empresa === 'string' && alta.llave !== undefined
   if (parts[0] === '100x') {
     if (miembro) return t().panel.datos.laOrganizacionDecide
-    const choice = (parts[1] ?? '').replace('números', 'numeros')
-    if (parts.length !== 2 || !esVe(choice)) return t().panel.datos.invalida
+    // On their own: `anonimo` or `todo`; `organizacion` is the same as `anonimo` there.
+    const typed = veTecleado(parts[1] ?? '')
+    if (parts.length !== 2 || typed === undefined) return t().panel.datos.invalida
+    const choice: Ve = typed === 'organizacion' ? 'anonimo' : typed
     await $.store.set('ve100x', choice)
 
     return fmt(t().panel.datos.cambiada, { ve: t().panel.ve[choice] })
@@ -1502,6 +1517,32 @@ const instalacionDe = async ($: EngineInterface): Promise<string> => {
   } catch {
     return ''
   }
+}
+
+// 0.10 (D21): `/masters-visores correo1 correo2 …`. Only an owner or admin of an organization (not «Comunidad»). Each email becomes its
+// persona_k under the organization's key on this computer; only those leave, the list replaces the server's. No email is stored or
+// logged: the mod store keeps only how many were set, and the answer shows them masked. No argument: the count of the last list.
+const visoresCommand = async ($: EngineInterface, args: string): Promise<string> => {
+  const e = t().panel.visores
+  const parsed = parseVisores(args)
+  const { who, key, alta, solo } = await activa($)
+  if (solo || key === null || alta?.llave === undefined || alta.personaK === undefined) return e.sinOrganizacion
+  if (!ROLES_ADMIN.has(who.rol)) return e.soloAdmin
+  if (parsed.modo === 'cuenta') {
+    const kept = await load<{ n: number } | null>($, 'visores', null)
+
+    return kept === null ? e.sinLista : fmt(e.cuenta, { n: kept.n })
+  }
+  if (parsed.modo === 'fija' && parsed.invalidos.length > 0) return fmt(e.invalidos, { lista: parsed.invalidos.join(', ') })
+  const correos = parsed.modo === 'fija' ? parsed.correos : []
+  if (correos.length > MAX_VISORES) return fmt(e.demasiados, { max: MAX_VISORES })
+  const personas = personasVisores(key, correos)
+  const answer = await rpc($, VISORES_ENDPOINT, { p_llave: alta.llave, p_rol: who.rol, p_personas: personas })
+  if (!answer.ok) return answer.motivo === 'falta' ? e.sinServidor : answer.motivo === 'red' ? e.sinConexion : e.noSalio
+  const n = objeto(answer.data) && typeof answer.data.visores === 'number' ? answer.data.visores : personas.length
+  await $.store.set('visores', { n })
+
+  return n === 0 ? e.vacia : fmt(e.fijada, { n, lista: correos.map(enmascara).join(', ') })
 }
 
 // `/masters-enlazar`: no argument creates the link key if it is missing and shows its code; `e1.<code>` joins the group of that code;
@@ -1594,6 +1635,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'masters-datos', description: t().panel.comando.datos, argumentHint: t().panel.comando.pistaDatos })
     await $.command.register({ name: 'masters-pausa', description: t().panel.comando.pausa, argumentHint: t().panel.comando.pistaPausa })
     await $.command.register({ name: 'masters-enlazar', description: t().panel.comando.enlazar, argumentHint: t().panel.comando.pistaEnlazar })
+    await $.command.register({ name: 'masters-visores', description: t().panel.comando.visores, argumentHint: t().panel.comando.pistaVisores })
     await touchDay($, day => {
       day.sessions += 1
     })
@@ -1644,6 +1686,13 @@ export const register: Register = on => {
     await asegura($)
 
     return { text: await enlazarCommand($, e.args ?? ''), isTextDisplayOnly: true }
+  })
+
+  // 0.10 (D21): answers by itself (no `next`) and for the person's eyes only; `cleanPromptText` masks the emails of the line.
+  on('command.run', { command: 'masters-visores' }, async ($, e) => {
+    await asegura($)
+
+    return { text: await visoresCommand($, e.args ?? ''), isTextDisplayOnly: true }
   })
 
   // Observe only: the prompt goes on untouched.

@@ -22,7 +22,8 @@ const TAGS_ONLY = /<\/?pasted_content(?:\s[^>]*)?>/gi
 const KEY_SHAPE = /\bk\d{1,3}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g
 // 0.10: the same for the link code of the account link (`e1.` + 43 characters) and the `/masters-enlazar` line.
 const LINK_SHAPE = /\be1\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g
-const KEY_COMMAND = /^\s*\/masters-(?:llave|enlazar)(?:\s|$)/
+// 0.10: and the `/masters-visores` line, which carries emails.
+const KEY_COMMAND = /^\s*\/masters-(?:llave|enlazar|visores)(?:\s|$)/
 
 export const cleanPromptText = (text: string): string => {
   if (KEY_COMMAND.test(text)) return ''
