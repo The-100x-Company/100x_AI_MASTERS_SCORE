@@ -14,6 +14,9 @@ export const panel = {
   banda: {
     titulo: 'Mi AI Score',
     consejo: 'Tip: {texto}',
+    // 0.10.1: solo owners y admins de una instalación por zip (claude.ai), cuando hay una versión publicada más nueva.
+    actualiza: '⬆ AI Score {version}: sube el zip nuevo',
+    actualizaToast: 'Hay una versión nueva de Tu AI Score ({version}). Pide el zip a The 100x Co y súbelo en claude.ai › Organization settings › Plugins, con el mismo nombre: llega a todos en su siguiente sesión.',
   },
   x100: {
     organizaciones: 'Organizaciones',

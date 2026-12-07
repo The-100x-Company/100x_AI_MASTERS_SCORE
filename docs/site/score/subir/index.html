@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es-MX" data-tema="oscuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tu Claude Score · Activar en tu organización</title>
+<meta name="description" content="Cuatro pasos para activar Tu Claude Score en toda tu organización de Claude, sin instalar nada.">
+<meta name="x100-dsg" content="X100.DSG/X100/v3.4.1/2026-10-03">
+<meta name="color-scheme" content="dark light">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Host+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --f-text:"Host Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"Geist Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --ease:cubic-bezier(.16,1,.30,1);
+  --e1:4px; --e2:8px; --e3:12px; --e4:16px; --e5:24px; --e6:32px;
+  --r-md:4px; --r-lg:8px;
+}
+:root[data-tema="oscuro"]{
+  --papel:#0D0E11; --elevado:#15171A; --elevado2:#1F2123;
+  --tinta:#E6E8EA; --suave:#A9ADB1; --debil:#84888E;
+  --linea:#24272A; --fuerte:#676B70;
+  --primario:#6D92D6; --secundario:#92B2EB; --aviso:#E3B25A; --ok:#5BB19B;
+}
+:root[data-tema="claro"]{
+  --papel:#F7F7F5; --elevado:#FEFDFC; --elevado2:#FFFFFF;
+  --tinta:#1A1815; --suave:#524F4B; --debil:#6E6B66;
+  --linea:#DAD9D6; --fuerte:#888681;
+  --primario:#002771; --secundario:#0B3A8F; --aviso:#8B661B; --ok:#247261;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--papel);color:var(--tinta);font-family:var(--f-text);font-size:16px;line-height:1.5;overflow-x:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--secundario);outline-offset:2px}
+.wrap{max-width:1040px;margin:0 auto;padding:var(--e4)}
+@media(min-width:720px){.wrap{padding:var(--e6) var(--e5)}}
+header{display:flex;align-items:center;justify-content:space-between;gap:var(--e3);margin-bottom:var(--e4)}
+.marca{font-family:var(--f-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--suave);display:flex;align-items:center;gap:var(--e2)}
+.marca i{width:6px;height:6px;border-radius:50%;background:var(--primario);display:inline-block}
+.idioma{display:inline-flex;border:1px solid var(--fuerte);border-radius:var(--r-lg);overflow:hidden}
+.idioma button{background:transparent;border:0;min-height:40px;min-width:44px;padding:0 var(--e3);font-size:13px;color:var(--suave)}
+.idioma button[aria-pressed="true"]{background:var(--elevado2);color:var(--tinta);font-weight:600}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.15;margin:0 0 var(--e2);font-weight:600;letter-spacing:-.01em}
+.sub{color:var(--suave);margin:0 0 var(--e5)}
+.pasos{list-style:none;margin:0;padding:0;display:grid;gap:var(--e3);counter-reset:p}
+@media(min-width:900px){.pasos{grid-template-columns:repeat(4,1fr)}}
+.paso{counter-increment:p;background:var(--elevado);border:1px solid var(--linea);border-radius:var(--r-lg);padding:var(--e4);display:flex;flex-direction:column;gap:var(--e2)}
+.paso h2{font-size:18px;margin:0;display:flex;align-items:center;gap:var(--e2);font-weight:600}
+.paso h2::before{content:counter(p);font-family:var(--f-mono);font-size:13px;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--primario);color:var(--papel);flex:none}
+.ruta{font-size:14px;color:var(--suave);margin:0}
+.ruta b{color:var(--tinta);font-weight:600;white-space:nowrap}
+.archivo{font-family:var(--f-mono);font-size:12.5px;background:var(--elevado2);border:1px solid var(--linea);border-radius:var(--r-md);padding:var(--e1) var(--e2);overflow-wrap:anywhere}
+code{font-family:var(--f-mono);font-size:13px}
+.cmd{display:flex;align-items:center;gap:var(--e2)}
+.cmd code{flex:1;background:var(--elevado2);border:1px solid var(--linea);border-radius:var(--r-md);padding:var(--e2)}
+.copia{min-height:40px;min-width:40px;border:1px solid var(--fuerte);border-radius:var(--r-lg);background:transparent;display:inline-flex;align-items:center;justify-content:center}
+.copia svg{width:18px;height:18px}
+.ok{color:var(--ok)}
+details{margin-top:var(--e5);border-top:1px solid var(--linea);padding-top:var(--e3)}
+summary{cursor:pointer;color:var(--suave);font-size:14px}
+details ul{margin:var(--e2) 0 0;padding-left:var(--e5);color:var(--suave);font-size:14px}
+details li{margin:var(--e1) 0}
+.globo{position:relative;display:inline-flex}
+.globo>button{width:22px;height:22px;border-radius:50%;border:1px solid var(--fuerte);background:transparent;font-size:12px;line-height:1;padding:0;color:var(--suave)}
+.globo>span{display:none;position:absolute;z-index:5;top:28px;left:50%;transform:translateX(-50%);width:min(280px,80vw);background:var(--elevado2);border:1px solid var(--fuerte);border-radius:var(--r-lg);padding:var(--e3);font-size:13px;color:var(--tinta);font-weight:400}
+.globo:hover>span,.globo:focus-within>span{display:block}
+footer{margin-top:var(--e6);font-family:var(--f-mono);font-size:11px;color:var(--debil);letter-spacing:.04em}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="marca"><i></i><span>The 100x Co · Tu Claude Score</span></div>
+  <div class="idioma" role="group" aria-label="Idioma"><button data-l="es" aria-pressed="true">ES</button><button data-l="en" aria-pressed="false">EN</button></div>
+</header>
+
+<h1 data-t="titulo">Activa Tu Claude Score en toda tu organización</h1>
+<p class="sub"><span data-t="sub">Lo hace el Owner en claude.ai. Nadie más instala nada.</span>
+  <span class="globo"><button aria-label="i">i</button><span data-t="globo">Necesitas ser Owner o Primary Owner de una organización de Claude Team o Enterprise, con Skills y Cowork activos. The 100x Co te manda dos archivos: el plugin (.zip) y la llave de tu organización (.json). Guarda el .json en tu gestor de contraseñas y bórralo de tu equipo al terminar.</span></span></p>
+
+<ol class="pasos">
+  <li class="paso">
+    <h2 data-t="p1">Sube el plugin</h2>
+    <p class="ruta" data-t="r1">claude.ai › <b>Organization settings</b> › <b>Plugins</b> › <b>Add</b> › <b>Upload a plugin</b> › <b>Upload to a new marketplace</b></p>
+    <div class="archivo" data-archivo="zip">X100_MASTERS_CLIENTE.zip</div>
+    <p class="ruta" data-t="r1b">Después: <b>Inventory</b> › <b>x100-masters</b> › <b>Default access</b> › <b>Required</b></p>
+  </li>
+  <li class="paso">
+    <h2 data-t="p2">Pega la llave</h2>
+    <p class="ruta" data-t="r2">claude.ai › <b>Organization settings</b> › <b>Claude Code</b> › <b>Managed settings</b>: borra lo que haya, pega todo el archivo y guarda</p>
+    <div class="archivo" data-archivo="json">X100_MASTERS_CLIENTE_MANAGED.json</div>
+  </li>
+  <li class="paso">
+    <h2 data-t="p3">Reinicia Claude</h2>
+    <p class="ruta" data-t="r3">Cierra la app de Claude por completo y ábrela. Cada persona de tu organización lo recibe en su siguiente sesión.</p>
+  </li>
+  <li class="paso">
+    <h2 data-t="p4">Abre tu score</h2>
+    <p class="ruta" data-t="r4">En Claude Code, escribe:</p>
+    <div class="cmd"><code>/masters</code><button class="copia" data-copia="/masters" aria-label="Copiar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></div>
+  </li>
+</ol>
+
+<details>
+  <summary data-t="sAntes">¿Ya lo habías intentado instalar?</summary>
+  <ul>
+    <li data-t="a1">En Claude Code: <code>/plugin</code> › desinstala <b>x100-masters@ism-mods</b> y quita el marketplace <b>ism-mods</b>.</li>
+    <li data-t="a2">Borra el archivo <code>ai-score-alta-*.txt</code> de la carpeta <code>.claude</code> de tu usuario: tiene la llave en texto.</li>
+  </ul>
+</details>
+<details>
+  <summary data-t="sNueva">Cuando llegue una versión nueva</summary>
+  <ul>
+    <li data-t="n1">Tu Claude Score te avisa en la barra. The 100x Co te manda el zip nuevo.</li>
+    <li data-t="n2">Paso 1 otra vez, con <b>Add to an existing marketplace</b> y el mismo marketplace. Llega solo a todos; el paso 2 no se repite.</li>
+  </ul>
+</details>
+
+<footer>The 100x Co · the100xco.com/score</footer>
+</div>
+<script>
+(function(){
+  var q=new URLSearchParams(location.search);
+  var c=(q.get('c')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8);
+  if(c){document.querySelector('[data-archivo="zip"]').textContent='X100_MASTERS_'+c+'.zip';document.querySelector('[data-archivo="json"]').textContent='X100_MASTERS_'+c+'_MANAGED.json';}
+  var m=window.matchMedia('(prefers-color-scheme: light)');
+  var tema=function(){document.documentElement.dataset.tema=m.matches?'claro':'oscuro'};tema();m.addEventListener('change',tema);
+  var EN={
+    titulo:'Turn on Your Claude Score for your whole organization',
+    sub:'The Owner does it in claude.ai. Nobody else installs anything.',
+    globo:'You must be an Owner or Primary Owner of a Claude Team or Enterprise organization, with Skills and Cowork on. The 100x Co sends you two files: the plugin (.zip) and your organization’s key (.json). Keep the .json in your password manager and delete it from your computer when you finish.',
+    p1:'Upload the plugin',
+    r1:'claude.ai › <b>Organization settings</b> › <b>Plugins</b> › <b>Add</b> › <b>Upload a plugin</b> › <b>Upload to a new marketplace</b>',
+    r1b:'Then: <b>Inventory</b> › <b>x100-masters</b> › <b>Default access</b> › <b>Required</b>',
+    p2:'Paste the key',
+    r2:'claude.ai › <b>Organization settings</b> › <b>Claude Code</b> › <b>Managed settings</b>: clear what is there, paste the whole file and save',
+    p3:'Restart Claude',
+    r3:'Quit the Claude app completely and open it. Everyone in your organization gets it in their next session.',
+    p4:'Open your score',
+    r4:'In Claude Code, type:',
+    sAntes:'Tried to install it before?',
+    a1:'In Claude Code: <code>/plugin</code> › uninstall <b>x100-masters@ism-mods</b> and remove the <b>ism-mods</b> marketplace.',
+    a2:'Delete the <code>ai-score-alta-*.txt</code> file from your user’s <code>.claude</code> folder: it holds the key in plain text.',
+    sNueva:'When a new version comes out',
+    n1:'Your Claude Score tells you in the band. The 100x Co sends you the new zip.',
+    n2:'Step 1 again, with <b>Add to an existing marketplace</b> and the same marketplace. It reaches everyone by itself; step 2 is not repeated.'
+  };
+  var ES={};document.querySelectorAll('[data-t]').forEach(function(n){ES[n.dataset.t]=n.innerHTML});
+  var pon=function(l){var d=l==='en'?EN:ES;document.documentElement.lang=l==='en'?'en':'es-MX';
+    document.querySelectorAll('[data-t]').forEach(function(n){if(d[n.dataset.t])n.innerHTML=d[n.dataset.t]});
+    document.querySelectorAll('.idioma button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.l===l))});
+    q.set('l',l);history.replaceState(null,'','?'+q.toString());};
+  document.querySelectorAll('.idioma button').forEach(function(b){b.addEventListener('click',function(){pon(b.dataset.l)})});
+  pon(q.get('l')==='en'?'en':'es');
+  document.querySelectorAll('[data-copia]').forEach(function(b){b.addEventListener('click',function(){
+    navigator.clipboard.writeText(b.dataset.copia).then(function(){b.classList.add('ok');setTimeout(function(){b.classList.remove('ok')},1200)})})});
+})();
+</script>
+</body>
+</html>

@@ -15,6 +15,8 @@ export const panel: Textos['panel'] = {
   banda: {
     titulo: 'My AI Score',
     consejo: 'Tip: {texto}',
+    actualiza: '⬆ AI Score {version}: upload the new zip',
+    actualizaToast: 'A new version of Your AI Score is out ({version}). Ask The 100x Co for the zip and upload it in claude.ai › Organization settings › Plugins under the same name: everyone gets it in their next session.',
   },
   x100: {
     organizaciones: 'Organizations',

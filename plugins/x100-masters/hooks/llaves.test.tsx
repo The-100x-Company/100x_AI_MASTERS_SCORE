@@ -2,7 +2,7 @@ import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { b64u, huellaDe, parseLlave, personaK, verificadorHex } from './cripto'
 import { personaOf } from './hash'
-import { almacenDe, conAjena, conLlave, llavesDe, nombreOrg, sinAjena } from './llaves'
+import { almacenDe, conAjena, conLlave, fijaHome, homeOf, llavesDe, nombreOrg, sinAjena } from './llaves'
 import { cleanPromptText } from './prompt-text'
 import { personasVisores } from './visores'
 
@@ -17,6 +17,20 @@ const A = { org: 'org-a', interna: false }
 const B = { org: 'org-b', interna: false }
 
 // ---- Pure rules
+
+// 0.10.1: a plugin read in place from a local folder (no git: a downloaded zip) has no `.claude` in its path.
+test('homeOf: from the plugin path under .claude; from a local folder, the env home', () => {
+  fijaHome(undefined)
+  const synced = String.raw`C:\Users\ana\.claude\plugins\cache\synced\x100-masters\0.10.1`
+  const local = String.raw`C:\Users\ana\Downloads\x100\plugins\x100-masters`
+  expect(homeOf(synced)).toBe(String.raw`C:\Users\ana`)
+  expect(homeOf('/home/ana/.claude/plugins/cache/ism-mods/x100-masters/0.10.1')).toBe('/home/ana')
+  expect(homeOf(local)).toBe(local)
+  fijaHome(String.raw`C:\Users\ana\ `.trim())
+  expect(homeOf(local)).toBe(String.raw`C:\Users\ana`)
+  expect(homeOf(synced)).toBe(String.raw`C:\Users\ana`)
+  fijaHome(undefined)
+})
 
 test('two organizations on one computer do not share a key', () => {
   const almacen = almacenDe(JSON.stringify({ 'org-a': { X100_SCORE_KEY: K1 } }))

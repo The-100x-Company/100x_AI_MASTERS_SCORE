@@ -14,7 +14,7 @@ import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pick
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
-import { apartaCorrupto, cambiaAlmacen, conAjena, conEnlace, conLlave, conOculto, cuentaActiva, enlaceDe, homeOf, leeAlmacen, leeClaudeJson, llaves, llaveSolo, nombreOrg, origenTexto, separatorOf, sinAjena } from './llaves'
+import { apartaCorrupto, cambiaAlmacen, conAjena, conEnlace, conLlave, conOculto, cuentaActiva, enlaceDe, fijaHome, homeOf, leeAlmacen, leeClaudeJson, llaves, llaveSolo, nombreOrg, origenTexto, separatorOf, sinAjena } from './llaves'
 import type { Llaves } from './llaves'
 import { armaSobreCon, armaSobrePasado, clavePublica, ESQUEMA, esVe, veDe } from './sobres'
 import { enmascara, MAX_VISORES, parseVisores, personasVisores } from './visores'
@@ -46,6 +46,7 @@ applyAreaBaseline(AREA_BASELINE_E)
 
 const PANE = 'x100-masters'
 import { VERSION } from './version'
+import { aAnunciar, revisaVersion } from './actualiza'
 // The band speaks in first person (panel.banda.titulo); the portal keeps «Tu AI Score».
 // 0.8.0: the sweep reruns once per scale, so every day is read again on it (score.ts SCALE_VERSION).
 const SWEEP = `v4-${SCALE_VERSION}`
@@ -97,6 +98,8 @@ const anotaError = async ($: EngineInterface, campo: 'rechazados' | 'combina' | 
 
 const profile = atom({ plugin: 'x100-masters', key: 'profile' } as const, null as MastersProfile | null)
 const nudge = atom({ plugin: 'x100-masters', key: 'nudge' } as const, null as Nudge | null)
+// 0.10.1: the newer published version an owner or admin of a zip install should upload (actualiza.ts), or null.
+const versionAviso = atom({ plugin: 'x100-masters', key: 'versionAviso' } as const, null as string | null)
 // The pane's selected tab (see PANE_TABS).
 const paneTab = atom({ plugin: 'x100-masters', key: 'paneTab' } as const, 'mi-nivel')
 // The «100x» tab's view: the sorted column and its direction, and the open organization (null = the table).
@@ -1419,6 +1422,22 @@ const argsLlave = (args: string): { typed: string; ve: Ve | 'invalida' } => {
   return { typed: strip(parts[0] ?? ''), ve: parts.length === 1 ? 'todo' : parts.length === 2 && choice !== undefined ? choice : 'invalida' }
 }
 
+// 0.10.1: a zip install (claude.ai) does not update itself. Owners and admins hear of a newer published version: a toast once per
+// version, and one line in the band until the new zip is uploaded.
+const avisaVersion = async ($: EngineInterface) => {
+  const estado = await revisaVersion($)
+  const who = await identity($)
+  const anuncio = aAnunciar(estado, $.plugin.root, ROLES_ADMIN.has(who.rol))
+  await update($, versionAviso, () => anuncio)
+  if (anuncio === null || estado.avisada === anuncio) return
+  try {
+    $.ui.toast(fmt(t().panel.banda.actualizaToast, { version: anuncio }))
+    await $.store.set('versionNueva', { ...estado, avisada: anuncio }).catch(() => undefined)
+  } catch {
+    // A host that refuses the toast: the band still says it.
+  }
+}
+
 // The line the person sees after `/masters-llave`. Never the key's value.
 const llaveCommand = async ($: EngineInterface, args: string): Promise<string> => {
   const { typed, ve } = argsLlave(args)
@@ -1627,6 +1646,8 @@ const enlazarCommand = async ($: EngineInterface, args: string): Promise<string>
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    // 0.10.1: the home folder for a plugin read from a local folder (homeOf).
+    fijaHome((await $.env.get('USERPROFILE').catch(() => undefined)) ?? (await $.env.get('HOME').catch(() => undefined)))
     // The language first: the command descriptions are written in it.
     idiomaListo = leeIdioma($).catch(() => undefined)
     await idiomaListo
@@ -1640,6 +1661,7 @@ export const register: Register = on => {
       day.sessions += 1
     })
     void refresh($).catch(() => undefined)
+    void avisaVersion($).catch(() => undefined)
     // areas: after the 60-day sweep, the deep business-area calculation over the whole history (once per rubric).
     void sweep($).catch(() => undefined).then(() => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
 
@@ -1752,6 +1774,7 @@ export const register: Register = on => {
     const Svg = 'Svg' in elements ? elements.Svg : undefined
     await read($, profile) // redraw when the score changes
     const hint = await read($, nudge)
+    const nueva = await read($, versionAviso)
 
     return (
       <Box flexDirection="row" alignItems="center" gap={1}>
@@ -1765,6 +1788,11 @@ export const register: Register = on => {
           {hint === null ? null : (
             <Button key="masters-nudge" plain label={hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`} onPress={() => openReport($)}>
               <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`}</Text>
+            </Button>
+          )}
+          {nueva === null ? null : (
+            <Button key="masters-version" plain label={fmt(t().panel.banda.actualiza, { version: nueva })} onPress={() => $.ui.toast(fmt(t().panel.banda.actualizaToast, { version: nueva }))}>
+              <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{fmt(t().panel.banda.actualiza, { version: nueva })}</Text>
             </Button>
           )}
         </Box>

@@ -41,8 +41,18 @@ export const AJENA_DIAS = 1
 // 0.9.0 `_solo`: the personal key of a person with no company key (made on this computer by `llaveSolo`).
 export type Almacen = { _settings?: string; _solo?: string } & Record<string, Entrada | string | undefined>
 
-// Home folder, taken from where the mod is installed (always under <home>/.claude/).
-export const homeOf = (root: string) => root.split(/[\\/]\.claude[\\/]/)[0] ?? root
+// Home folder, taken from where the mod is installed (under <home>/.claude/ when it comes from a marketplace or from claude.ai).
+// 0.10.1: a plugin installed from a local folder (a downloaded zip, no git) is read in place, e.g. from Downloads, and that path has
+// no `.claude`: then the home is the one the session's env gives (`fijaHome`, set at session start), else the root as before.
+let homeEnv: string | undefined
+export const fijaHome = (value: string | undefined) => {
+  homeEnv = typeof value === 'string' && value.trim() !== '' ? value.trim().replace(/[\\/]+$/, '') : undefined
+}
+export const homeOf = (root: string) => {
+  const parts = root.split(/[\\/]\.claude[\\/]/)
+
+  return parts.length > 1 ? (parts[0] ?? root) : (homeEnv ?? root)
+}
 export const separatorOf = (home: string) => (/^[A-Za-z]:/.test(home) ? '\\' : '/')
 
 const asObject = (raw: unknown): Record<string, unknown> => {
