@@ -140,7 +140,7 @@ begin
     order by l.creada desc offset 4);
   v_token := encode(extensions.gen_random_bytes(32), 'hex');
   insert into x100_masters.llaves (llave, persona, empresa, origen, admin, perfil, verificada)
-  values (encode(extensions.digest(v_token, 'sha256'), 'hex'), p_persona, v_e.id, 'llave', false, null, true);
+  values (encode(extensions.digest(v_token, 'sha256'), 'hex'), p_persona, v_e.id, 'team', false, null, true);
   insert into x100_masters.instalaciones (empresa, persona, clave_publica, perfil) values (v_e.id, p_persona, p_clave_publica, null)
   on conflict (empresa, persona) do update set clave_publica = excluded.clave_publica, vista = now();
   return jsonb_build_object(

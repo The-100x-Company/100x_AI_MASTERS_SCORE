@@ -1,6 +1,6 @@
 // End-to-end test of the 0.8 client<->server contract against a LOCAL Postgres (pglite + pgcrypto). Nothing touches production.
 // The client side is the REAL code of plugins/x100-masters/hooks (cripto, sobres, equipo, global, combinado, hash); the server side is
-// deploy/sql/0001..0010 + 0012 applied to a fresh database; the RPC calls use the same parameter names as register.tsx.
+// deploy/sql/0001..0013 (+ 0015 in section 11) applied to a fresh database; the RPC calls use the same parameter names as register.tsx.
 //   node scripts/x100_e2e_local.mts            (pglite is read from C:/100x/zScratch/x100-pg-prueba/node_modules, or $X100_PGLITE_DIR)
 // All keys are generated here for the test; none is real. Exit code = number of failed checks.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -41,7 +41,7 @@ const SQL = `${root}/deploy/sql/`
 const db = new PGlite({ extensions: { pgcrypto } })
 await db.exec(`create schema extensions; create extension pgcrypto with schema extensions;
   create role anon nologin; create role authenticated nologin; create role service_role nologin;`)
-const files = [...readdirSync(SQL).filter(f => /^00(0[1-9]|10|11)_x100/.test(f)).sort(), '0012_x100_masters_seguridad.sql', '0013_x100_masters_abierta.sql', '0014_x100_masters_limites.sql']
+const files = [...readdirSync(SQL).filter(f => /^00(0[1-9]|10|11)_x100/.test(f)).sort(), '0012_x100_masters_seguridad.sql', '0013_x100_masters_abierta.sql'] // 0014 está sustituida y nunca se aplicó; 0015 se aplica en la sección 11 (con empresas ya existentes, para probar el relleno)
 for (const f of files) {
   try {
     await db.exec(readFileSync(SQL + f, 'utf8'))
@@ -519,7 +519,6 @@ await step('9', async () => {
   const falsa = await registra(key(34), 'otra@nueva.test', 'nueva.test', 'org-nueva-0001')
   ok('9 aprobada, otra llave sigue sin entrar', rechazo(falsa, /llave de empresa no coincide/), errTxt(falsa))
   // Squatting: asking for a domain with a made-up organization leaves it pending and takes nothing from anyone.
-  // (0014: el límite global de solicitudes sube a 30 por hora; sin cabeceras no hay cubo por IP.)
   for (let i = 0; i < 29; i++) await org(`ajena${i}.test`, `org-ajena-${String(i).padStart(4, '0')}`, VN)
   r = await org('ajena-extra.test', 'org-ajena-9999', VN)
   ok('9 más de 30 solicitudes por hora (global) -> «demasiadas solicitudes»',rechazo(r, /demasiadas solicitudes/), errTxt(r))
@@ -527,98 +526,267 @@ await step('9', async () => {
   ok('9 un dominio pedido por un tercero queda sin efecto hasta que 100x lo apruebe', ajenaReg.ok && ajenaReg.v.empresa === null, errTxt(ajenaReg))
 })
 
-// ═════ 10. 0.9.1 (0014): solicitudes que no se sobrescriben y límites por IP ══════════════════════════════════════════
-await step('10', async () => {
-  const VN = C.verificadorHex(key(33))
-  const V2 = C.verificadorHex(key(35))
+// ═════ 11. 0.10.0 (0015): Score abierto (AFD D1–D16). Se aplica AQUÍ, con las empresas de 1–9 ya existentes ═══════════
+await step('11', async () => {
+  const { createHash } = await import('node:crypto')
+  const huellaDe = (k: any): string => createHash('sha256').update(C.verificadorHex(k), 'utf8').digest('hex')
   const org = (dom: string, o: string, ver: string) => rpc('x100_masters_alta_organizacion', { p_dominio: dom, p_organizacion: o, p_verificador: ver })
-  // La sección 9 agotó el límite global de solicitudes: las envejece para probar con cubo limpio.
+
+  // Antes de 0015: una organización pendiente por el camino de 0013 (llave propia, para no chocar con las de la sección 9).
+  const KP = key(120)
   await sql(`update x100_masters.empresas set solicitada = now() - interval '2 hours' where estado = 'pendiente'`)
-  // Llamada como anon, dentro de una transacción, con x-forwarded-for simulado (como PostgREST).
-  const rpcIp = async (ip: string | null, fn: string, args: Record<string, unknown>): Promise<R> => {
-    const keys = Object.keys(args)
-    const call = keys.map((k, i) => `${k} => $${i + 1}::text`).join(', ')
-    await db.exec('begin')
-    try {
-      if (ip !== null) await db.query(`select set_config('request.headers', $1, true)`, [JSON.stringify({ 'x-forwarded-for': ip })])
-      await db.exec('set local role anon')
-      const r = await db.query(`select public.${fn}(${call}) as r`, keys.map(k => args[k]))
-      await db.exec('commit')
-      return { ok: true, v: (r.rows[0] as any).r }
-    } catch (e: any) {
-      await db.exec('rollback')
-      return { ok: false, err: String(e.message) }
-    }
-  }
-  const soloIp = (ip: string | null, n: number) => {
-    const llave = key(100 + (n % 100))
-    const pk = pkOf(llave, `ip${n}@lim.test`)
-    return rpcIp(ip, 'x100_masters_registro_solo', { p_persona: pk, p_clave_publica: S.clavePublica(llave, pk) })
-  }
-
-  // (a) CR5: la solicitud repetida no sobrescribe y marca la disputa.
-  const p = must(await org('disp.test', 'org-disp-0001', VN), 'alta disputa')
-  let r: R = await org('disp.test', 'org-disp-0001', VN)
-  let f = (await sql(`select dominios, verificadores, solicitudes, en_disputa, ultima_solicitud is not null as u from x100_masters.empresas where id = $1`, [p.empresa_id]))[0]
-  ok('10 la misma solicitud repetida suma solicitudes y no marca disputa', r.ok && r.v.estado === 'pendiente' && r.v.empresa_id === p.empresa_id && f.solicitudes === 2 && f.en_disputa === false && f.u === true, JSON.stringify(f))
-  r = await org('disp.test', 'org-disp-0001', V2)
-  f = (await sql(`select dominios, verificadores, solicitudes, en_disputa from x100_masters.empresas where id = $1`, [p.empresa_id]))[0]
-  ok('10 un verificador distinto responde pendiente, NO sobrescribe y marca disputa', r.ok && r.v.estado === 'pendiente' && r.v.empresa_id === p.empresa_id && f.verificadores.length === 1 && f.verificadores[0] === VN && f.solicitudes === 3 && f.en_disputa === true, JSON.stringify(f))
-  const p2 = must(await org('disp2.test', 'org-disp-0002', VN), 'alta disputa 2')
-  r = await org('otro-dominio.test', 'org-disp-0002', VN)
-  f = (await sql(`select dominios, verificadores, en_disputa from x100_masters.empresas where id = $1`, [p2.empresa_id]))[0]
-  ok('10 un dominio distinto tampoco sobrescribe y marca disputa', r.ok && f.dominios.length === 1 && f.dominios[0] === 'disp2.test' && f.en_disputa === true, JSON.stringify(f))
-
-  // (b) CR6: cubo por IP con cabecera simulada.
-  for (let i = 0; i < 10; i++) {
-    const x = await soloIp('1.2.3.4', i)
-    if (!x.ok) ok(`10 alta solo ${i + 1} de la misma IP pasa`, false, errTxt(x))
-  }
-  const lim = await sql(`select count(*)::int n from x100_masters.limites where accion = 'solo'`)
-  ok('10 diez altas solo de la misma IP quedan contadas en el cubo', lim[0].n === 10, JSON.stringify(lim))
-  r = await soloIp('1.2.3.4', 10)
-  ok('10 la 11.ª alta solo de la misma IP -> «demasiados registros»', rechazo(r, /demasiados registros/), errTxt(r))
-  r = await soloIp('1.2.3.4, 9.9.9.9', 11)
-  ok('10 x-forwarded-for con varias IP cuenta por la primera (sigue bloqueada)', rechazo(r, /demasiados registros/), errTxt(r))
-  r = await soloIp('5.6.7.8', 12)
-  ok('10 otra IP pasa', r.ok && r.v.solo === true, errTxt(r))
-  const guardado = await sql(`select cubo from x100_masters.limites`)
-  ok('10 el cubo guarda solo un sha256 (64 hex), nunca la IP', guardado.length > 0 && guardado.every(g => /^[0-9a-f]{64}$/.test(g.cubo)) && !JSON.stringify(guardado).includes('1.2.3.4'))
-  const nueva = (ip: string, n: number) => rpcIp(ip, 'x100_masters_alta_organizacion', { p_dominio: `ip${n}.test`, p_organizacion: `org-ip-000${n}`, p_verificador: VN })
-  for (let i = 0; i < 3; i++) {
-    const x = await nueva('1.2.3.4', i)
-    if (!x.ok) ok(`10 solicitud ${i + 1} de la misma IP pasa`, false, errTxt(x))
-  }
-  r = await nueva('1.2.3.4', 3)
-  ok('10 la 4.ª solicitud de organización de la misma IP -> «demasiadas solicitudes»', rechazo(r, /demasiadas solicitudes/), errTxt(r))
-  r = await rpcIp('1.2.3.4', 'x100_masters_alta_organizacion', { p_dominio: 'ip0.test', p_organizacion: 'org-ip-0000', p_verificador: VN })
-  ok('10 repetir una solicitud existente no cuenta contra el límite por IP', r.ok && r.v.estado === 'pendiente', errTxt(r))
-  r = await nueva('5.6.7.8', 4)
-  ok('10 otra IP pide su solicitud', r.ok && r.v.estado === 'pendiente', errTxt(r))
-  // Limpieza: lo de más de 1 h se borra dentro de la función y el cubo vuelve a abrir.
-  await sql(`update x100_masters.limites set momento = now() - interval '2 hours'`)
-  r = await soloIp('1.2.3.4', 13)
-  const resto = await sql(`select count(*)::int n from x100_masters.limites where momento < now() - interval '1 hour'`)
-  ok('10 pasada la hora, el cubo se vacía y la IP vuelve a pasar', r.ok && resto[0].n === 0, errTxt(r))
-  // La tabla de cubos no es legible por anon.
-  await db.exec('set role anon')
-  let leyo = true
+  const pend = must(await org('pend.test', 'org-pend-00001', C.verificadorHex(KP)), 'alta_organizacion 0013')
+  const cuentaTablas = async () => (await sql(`select (select count(*) from x100_masters.sobres)::int s, (select count(*) from x100_masters.llaves)::int l, (select count(*) from x100_masters.instalaciones)::int i, (select count(*) from x100_masters.empresas)::int e`))[0]
+  const antes = await cuentaTablas()
   try {
-    await db.query(`select * from x100_masters.limites`)
-  } catch {
-    leyo = false
+    await db.exec(readFileSync(`${SQL}0015_x100_masters_abierto.sql`, 'utf8'))
+  } catch (e: any) {
+    ok('11 aplicar 0015_x100_masters_abierto.sql', false, e.message)
+    return
+  }
+  ok('11 0015 se aplica sobre 0001-0013 con datos existentes', true)
+  const despues = await cuentaTablas()
+  ok('11 D15: la migración no borra ni cambia el número de sobres, llaves, instalaciones ni empresas', JSON.stringify(antes) === JSON.stringify(despues), `${JSON.stringify(antes)} vs ${JSON.stringify(despues)}`)
+
+  // ── Relleno de las empresas que ya existían (D1, D2) ──
+  const emp = await sql(`select id, nombre, interna, comunidad, verificadores, huellas, ve_100x, bloquea_combinado from x100_masters.empresas`)
+  const conVer = emp.filter((e: any) => e.verificadores.length > 0)
+  ok('11 toda empresa con verificador queda con una huella por verificador = sha256(utf8(verificador en hex))', conVer.length >= 5 && conVer.every((e: any) => e.huellas.length === e.verificadores.length && e.huellas.every((h: string, i: number) => h === createHash('sha256').update(e.verificadores[i], 'utf8').digest('hex'))), `${conVer.length}`)
+  ok('11 la huella de A, B, la interna y la pendiente coincide con la calculada en el cliente', [['A', K_A], ['B', K_B], ['I', K_I]].every(([c, k]: any) => emp.find((e: any) => e.id === empresaId[c])?.huellas[0] === huellaDe(k)) && emp.find((e: any) => e.id === pend.empresa_id)?.huellas[0] === huellaDe(KP))
+  ok('11 una empresa sin verificador queda sin huellas', emp.find((e: any) => e.id === empresaId.C)?.huellas.length === 0)
+  const previas = emp.filter((e: any) => !e.interna && !e.comunidad)
+  ok('11 toda empresa previa que no es interna ni comunidad queda en ve_100x = numeros', previas.length >= 4 && previas.every((e: any) => e.ve_100x === 'numeros'), previas.map((e: any) => e.ve_100x).join())
+  ok('11 la interna y la comunidad quedan en el valor por defecto (nombres)', emp.filter((e: any) => e.interna || e.comunidad).every((e: any) => e.ve_100x === 'nombres'))
+  ok('11 ninguna empresa previa bloquea el combinado', emp.every((e: any) => e.bloquea_combinado === false))
+
+  // ── registro3 ──
+  const reg3 = (llave: any, correo: string, over: Record<string, unknown> = {}) => {
+    const pk = pkOf(llave, correo)
+    const clave = S.clavePublica(llave, pk)
+    return rpc('x100_masters_registro3', { p_persona: pk, p_clave_publica: clave, p_prueba: C.pruebaDe(llave, pk, clave), p_huella: huellaDe(llave), ...over })
+  }
+  const r3a = await reg3(K_A, 'r3.uno@a.test')
+  ok('11 registro3 con la prueba y la huella buenas -> token, empresa_id, ve_100x y combina', r3a.ok && /^[0-9a-f]{64}$/.test(r3a.v.llave) && r3a.v.empresa_id === empresaId.A && r3a.v.empresa === 'Cliente A' && r3a.v.ve_100x === 'numeros' && r3a.v.combina === true && r3a.v.perfil === false && r3a.v.interna === false, errTxt(r3a))
+  const r3i = await reg3(K_I, 'r3.interna@x.test')
+  ok('11 registro3 en la interna -> interna=true', r3i.ok && r3i.v.interna === true && r3i.v.ve_100x === 'nombres', errTxt(r3i))
+  const pkD = pkOf(K_A, 'r3.dos@a.test')
+  let r: R = await reg3(K_A, 'r3.dos@a.test', { p_prueba: C.pruebaDe(K_B, pkD, S.clavePublica(K_A, pkD)) })
+  ok('11 registro3 con prueba de otra llave -> «llave de empresa no coincide»', rechazo(r, /llave de empresa no coincide/), errTxt(r))
+  r = await reg3(K_A, 'r3.dos@a.test', { p_prueba: '' })
+  ok('11 registro3 sin prueba -> «llave de empresa no coincide»', rechazo(r, /llave de empresa no coincide/), errTxt(r))
+  r = await reg3(key(121), 'r3.dos@a.test')
+  ok('11 registro3 con una huella desconocida -> empresa null y sin token', r.ok && r.v.empresa === null && r.v.llave === undefined, errTxt(r))
+  r = await reg3(K_A, 'r3.dos@a.test', { p_huella: 'xyz' })
+  ok('11 registro3 con huella mal formada -> «huella no válida»', rechazo(r, /huella no válida/), errTxt(r))
+  const r3p = await reg3(KP, 'jefa@pend.test')
+  ok('11 registro3 funciona con una empresa que 0013 dejó «pendiente» (la llave es la prueba)', r3p.ok && r3p.v.empresa_id === pend.empresa_id && /^[0-9a-f]{64}$/.test(r3p.v.llave) && r3p.v.ve_100x === 'numeros', errTxt(r3p))
+  const r3r = await reg3(K_A, 'r3.uno@a.test')
+  ok('11 registro3 repetido de la misma persona da otro token y no duplica la instalación', r3r.ok && r3r.v.llave !== r3a.v.llave && (await sql(`select count(*)::int n from x100_masters.instalaciones where empresa = $1 and persona = $2`, [empresaId.A, pkOf(K_A, 'r3.uno@a.test')]))[0].n === 1, errTxt(r3r))
+  for (let i = 0; i < 6; i++) await reg3(K_A, 'r3.uno@a.test')
+  const nVivos = (await sql(`select count(*)::int n from x100_masters.llaves where empresa = $1 and persona = $2 and not revocada`, [empresaId.A, pkOf(K_A, 'r3.uno@a.test')]))[0].n
+  ok('11 registro3: hasta cinco tokens vivos por persona y empresa', nVivos === 5, String(nVivos))
+  // el token de r3a se retiró con los reintentos: uno vivo nuevo para lo que sigue
+  const tokA = must(await reg3(K_A, 'r3.uno@a.test'), 'registro3 A token').llave as string
+
+  // ── alta_org ──
+  const KO = key(122)
+  const KO2 = key(123)
+  const KN0 = key(124)
+  const alta = (nombre: string, ver: string, ve?: string) => rpc('x100_masters_alta_org', { p_nombre: nombre, p_verificador: ver, ...(ve === undefined ? {} : { p_ve_100x: ve }) })
+  const ao = must(await alta('Org Abierta', C.verificadorHex(KO)), 'alta_org')
+  ok('11 alta_org crea una empresa activa', ao.estado === 'activa' && typeof ao.empresa_id === 'string')
+  const fo = (await sql(`select nombre, estado, dominios, verificadores, huellas, ve_100x, interna, comunidad from x100_masters.empresas where id = $1`, [ao.empresa_id]))[0]
+  ok('11 la fila de alta_org: sin dominio, ve_100x por defecto = nombres, huella y verificador de la llave, ni interna ni comunidad', fo.nombre === 'Org Abierta' && fo.estado === 'activa' && fo.dominios.length === 0 && fo.ve_100x === 'nombres' && fo.huellas[0] === huellaDe(KO) && fo.verificadores[0] === C.verificadorHex(KO) && !fo.interna && !fo.comunidad, JSON.stringify(fo))
+  r = await alta('Otro Nombre', C.verificadorHex(KO))
+  ok('11 una segunda alta_org con el mismo verificador responde «existe» y no crea otra fila', r.ok && r.v.estado === 'existe' && r.v.empresa_id === ao.empresa_id && (await sql(`select count(*)::int n from x100_masters.empresas where huellas @> array[$1::text]`, [huellaDe(KO)]))[0].n === 1, errTxt(r))
+  r = await alta('x', C.verificadorHex(KO2))
+  ok('11 alta_org con nombre demasiado corto -> «nombre no válido»', rechazo(r, /nombre no válido/), errTxt(r))
+  r = await alta('N'.repeat(61), C.verificadorHex(KO2))
+  ok('11 alta_org con nombre de más de 60 caracteres -> «nombre no válido»', rechazo(r, /nombre no válido/), errTxt(r))
+  r = await alta('Org Dos', C.verificadorHex(KO2), 'todo')
+  ok('11 alta_org con ve_100x fuera de lista -> «ve_100x no válido»', rechazo(r, /ve_100x no válido/), errTxt(r))
+  r = await alta('Org Dos', 'xyz')
+  ok('11 alta_org con verificador mal formado -> «verificador no válido»', rechazo(r, /verificador no válido/), errTxt(r))
+  const ao2 = must(await alta('Org Numeros', C.verificadorHex(KO2), 'numeros'), 'alta_org numeros')
+  const aoN = must(await alta('Org Nada', C.verificadorHex(KN0), 'nada'), 'alta_org nada')
+  const ves = await sql(`select id, ve_100x from x100_masters.empresas where id in ($1, $2)`, [ao2.empresa_id, aoN.empresa_id])
+  ok('11 alta_org respeta ve_100x pedido (numeros, nada)', ves.find((x: any) => x.id === ao2.empresa_id)?.ve_100x === 'numeros' && ves.find((x: any) => x.id === aoN.empresa_id)?.ve_100x === 'nada')
+  const r3o = must(await reg3(KO, 'persona.uno@org.test'), 'registro3 org')
+  ok('11 registro3 en la empresa creada por alta_org (ve_100x = nombres)', r3o.empresa_id === ao.empresa_id && r3o.empresa === 'Org Abierta' && r3o.ve_100x === 'nombres')
+  const r3n = must(await reg3(KN0, 'persona.nada@org.test'), 'registro3 nada')
+  ok('11 registro3 en la empresa con ve_100x = nada lo devuelve', r3n.ve_100x === 'nada')
+
+  // ── envia: copia_100x según ve_100x (D2) ──
+  const sobreDe = (llave: any, t: any, correo: string, nombre: string, k: number) => S.armaSobre(ctxDe(llave, t.empresa_id, t.empresa, correo, false), hoy, AHORA, entradaDe(k, nombre))
+  const sN = sobreDe(KN0, r3n, 'persona.nada@org.test', 'Persona Nada', 0)
+  ok('11 (control) el sobre que arma el cliente trae copia_100x', typeof sN.copia_100x === 'string')
+  r = await envia(r3n.llave, [sN])
+  ok('11 envia en una empresa con ve_100x = nada guarda el sobre', r.ok && r.v.guardados === 1, errTxt(r))
+  const cN = (await sql(`select copia_100x, cifrado from x100_masters.sobres where empresa = $1`, [aoN.empresa_id]))[0]
+  ok('11 con ve_100x = nada copia_100x se guarda como null y el cifrado de la empresa sí', cN.copia_100x === null && cN.cifrado.startsWith('s1.'))
+  const sO = sobreDe(KO, r3o, 'persona.uno@org.test', 'Persona Uno', 1)
+  r = await envia(r3o.llave, [sO])
+  const cO = (await sql(`select copia_100x from x100_masters.sobres where empresa = $1`, [ao.empresa_id]))[0]
+  ok('11 con ve_100x = nombres copia_100x se guarda (p1.)', r.ok && cO.copia_100x.startsWith('p1.'), errTxt(r))
+  const sNum = sobreDe(K_A, r3a.v, 'r3.uno@a.test', 'Persona R3', 2)
+  r = await envia(tokA, [sNum])
+  const cNum = (await sql(`select copia_100x from x100_masters.sobres where empresa = $1 and persona = $2`, [empresaId.A, pkOf(K_A, 'r3.uno@a.test')]))[0]
+  ok('11 con ve_100x = numeros copia_100x se guarda (el recorte a números es del cliente)', r.ok && cNum.copia_100x.startsWith('p1.'), errTxt(r))
+  const gl = must(await rpc('x100_masters_global', { p_llave: tokens.i1 as string, p_interna: SECRETO }), 'global')
+  ok('11 global no trae filas de la empresa con ve_100x = nada y sí de la de nombres', !(gl.filas as any[]).some(f => f.empresa === aoN.empresa_id) && (gl.filas as any[]).some(f => f.empresa === ao.empresa_id))
+
+  // ── equipo2 ──
+  let eq = must(await rpc('x100_masters_equipo2', { p_llave: r3o.llave }), 'equipo2')
+  ok('11 equipo2 devuelve ve_100x y combina', eq.ve_100x === 'nombres' && eq.combina === true && eq.filas.length === 1 && E.construyeEquipo(eq, [KO]).abiertas === 1, JSON.stringify([eq.ve_100x, eq.combina]))
+  await sql(`update x100_masters.empresas set bloquea_combinado = true, ve_100x = 'nada' where id = $1`, [ao.empresa_id])
+  eq = must(await rpc('x100_masters_equipo2', { p_llave: r3o.llave }), 'equipo2 b')
+  const rr = must(await reg3(KO, 'persona.uno@org.test'), 'registro3 b')
+  ok('11 equipo2 y registro3 siguen el cambio de 100x (bloquea_combinado, ve_100x)', eq.combina === false && eq.ve_100x === 'nada' && rr.combina === false && rr.ve_100x === 'nada', JSON.stringify([eq.ve_100x, eq.combina, rr.ve_100x, rr.combina]))
+  await sql(`update x100_masters.empresas set bloquea_combinado = false, ve_100x = 'nombres' where id = $1`, [ao.empresa_id])
+
+  // ── D12: tope de personas ──
+  const cuenta = async () => (await sql(`select count(*)::int n from (select distinct empresa, persona from x100_masters.llaves where not revocada) u`))[0].n as number
+  const tope = await cuenta()
+  await sql(`update x100_masters.parametros set valor = $1::jsonb where clave = 'tope_personas'`, [JSON.stringify(tope)])
+  r = await reg3(K_A, 'tope.nuevo@a.test')
+  ok('11 D12: con el tope lleno, registro3 de una persona nueva -> «cupo lleno»', rechazo(r, /cupo lleno/), errTxt(r))
+  const KT = key(130)
+  const pkT = pkOf(KT, 'tope.solo@gmail.test')
+  r = await rpc('x100_masters_registro_solo', { p_persona: pkT, p_clave_publica: S.clavePublica(KT, pkT) })
+  ok('11 D12: registro_solo de una persona nueva -> «cupo lleno»', rechazo(r, /cupo lleno/), errTxt(r))
+  r = await registra(K_A, 'tope.dos@a.test', 'a.test', 'org-a')
+  ok('11 D12: registro2 de una persona nueva -> «cupo lleno»', rechazo(r, /cupo lleno/), errTxt(r))
+  r = await reg3(K_A, 'r3.uno@a.test')
+  ok('11 D12: una persona que ya tiene alta sigue pudiendo registrarse (registro3)', r.ok && typeof r.v.llave === 'string', errTxt(r))
+  r = await registra(K_A, emails.a1, 'a.test', 'org-a')
+  ok('11 D12: una persona que ya tiene alta sigue pudiendo registrarse (registro2)', r.ok && typeof r.v.llave === 'string', errTxt(r))
+  await sql(`update x100_masters.parametros set valor = '30000'::jsonb where clave = 'tope_personas'`)
+  r = await reg3(K_A, 'tope.nuevo@a.test')
+  ok('11 D12: restaurado el tope, la persona nueva entra', r.ok && typeof r.v.llave === 'string', errTxt(r))
+  const nEmp = (await sql(`select count(*)::int n from x100_masters.empresas`))[0].n as number
+  await sql(`update x100_masters.parametros set valor = $1::jsonb where clave = 'tope_personas'`, [JSON.stringify(nEmp)])
+  r = await alta('Org Sin Cupo', C.verificadorHex(key(131)))
+  ok('11 D12: con el tope lleno de empresas, alta_org de una nueva -> «cupo lleno»', rechazo(r, /cupo lleno/), errTxt(r))
+  r = await alta('Org Abierta', C.verificadorHex(KO))
+  ok('11 D12: alta_org de una llave que ya existe sigue respondiendo «existe»', r.ok && r.v.estado === 'existe', errTxt(r))
+  await sql(`update x100_masters.parametros set valor = '30000'::jsonb where clave = 'tope_personas'`)
+
+  // ── D14: la persona retira su alta de «Comunidad» ──
+  const KR = key(132)
+  const pkR = pkOf(KR, 'retira@gmail.test')
+  const comId = (await sql(`select id from x100_masters.empresas where comunidad`))[0].id
+  const filasCom = async () => ((must(await rpc('x100_masters_global', { p_llave: tokens.i1 as string, p_interna: SECRETO }), 'global')).filas as any[]).filter(f => f.empresa === comId).length
+  const solo = () => rpc('x100_masters_registro_solo', { p_persona: pkR, p_clave_publica: S.clavePublica(KR, pkR) })
+  const rs = must(await solo(), 'registro_solo retira')
+  const sR = S.armaSobre({ llave: KR, empresaId: rs.empresa_id, empresa: 'Comunidad', persona: pkR, abierta: sha('retira@gmail.test'), perfil: false, version: '0.10.0', solo: true, para: PARA }, hoy, AHORA, entradaDe(3, 'Retira Persona'))
+  must(await envia(rs.llave, [sR]), 'envia retira')
+  const antesCom = await filasCom()
+  r = await rpc('x100_masters_retira_solo', { p_llave: tokens.a1 as string })
+  ok('11 D14: retira_solo con un token de empresa -> «no es de la comunidad»', rechazo(r, /no es de la comunidad/), errTxt(r))
+  r = await rpc('x100_masters_retira_solo', { p_llave: rs.llave })
+  ok('11 D14: retira_solo responde retirada', r.ok && r.v.retirada === true, errTxt(r))
+  const trasRetiro = await filasCom()
+  ok('11 D14: global ya no devuelve las filas de esa persona (una menos)', trasRetiro === antesCom - 1, `${antesCom} -> ${trasRetiro}`)
+  ok('11 D14: sus tokens quedan revocados y el sobre sigue guardado (no se borra nada)', (await sql(`select count(*)::int n from x100_masters.llaves where empresa = $1 and persona = $2 and not revocada`, [comId, pkR]))[0].n === 0 && (await sql(`select count(*)::int n from x100_masters.sobres where empresa = $1 and persona = $2`, [comId, pkR]))[0].n === 1)
+  r = await envia(rs.llave, [sR])
+  ok('11 D14: el token retirado ya no envía -> «llave no válida»', rechazo(r, /llave no válida/), errTxt(r))
+  ok('11 D14: queda en retiradas', (await sql(`select count(*)::int n from x100_masters.retiradas where empresa = $1 and persona = $2`, [comId, pkR]))[0].n === 1)
+  const rs2 = must(await solo(), 'registro_solo otra vez')
+  ok('11 D14: registro_solo otra vez la saca de retiradas y reaparece en global', (await sql(`select count(*)::int n from x100_masters.retiradas where empresa = $1 and persona = $2`, [comId, pkR]))[0].n === 0 && (await filasCom()) === antesCom && typeof rs2.llave === 'string')
+
+  // ── Enlace de cuentas (D3–D6) ──
+  const G1 = 'ab'.repeat(16)
+  const G2 = 'cd'.repeat(16)
+  const rB = must(await reg3(K_B, 'enlaza@b.test'), 'registro3 B')
+  const tA = tokA // empresa A
+  const tB = rB.llave as string // empresa B
+  const tC = r3n.llave as string // otra empresa
+  const miembro = async (t: string) => (await sql(`select empresa, persona from x100_masters.llaves where llave = encode(extensions.digest($1::text, 'sha256'), 'hex')`, [t]))[0]
+  const mA = await miembro(tA)
+  const mB = await miembro(tB)
+  const mC = await miembro(tC)
+  ok('11 (control) las tres cuentas a enlazar son de empresas distintas', new Set([mA.empresa, mB.empresa, mC.empresa]).size === 3)
+  r = await rpc('x100_masters_enlaza', { p_llave: tA, p_grupo: 'xyz' })
+  ok('11 enlaza con grupo mal formado -> «grupo no válido»', rechazo(r, /grupo no válido/), errTxt(r))
+  r = await rpc('x100_masters_enlaza', { p_llave: tA, p_grupo: 'AB'.repeat(16) })
+  ok('11 enlaza con grupo en mayúsculas -> «grupo no válido»', rechazo(r, /grupo no válido/), errTxt(r))
+  r = await rpc('x100_masters_enlaza', { p_llave: tA, p_grupo: G1 })
+  ok('11 enlaza la primera cuenta a un grupo de 32 hex', r.ok && r.v.grupo === G1 && r.v.cuentas === 1 && r.v.max === 2, errTxt(r))
+  r = await rpc('x100_masters_enlaza', { p_llave: tA, p_grupo: G1 })
+  ok('11 enlazar dos veces la misma cuenta no la cuenta dos veces', r.ok && r.v.cuentas === 1, errTxt(r))
+  r = await rpc('x100_masters_enlaza', { p_llave: tB, p_grupo: G1 })
+  ok('11 enlaza la segunda cuenta (otra empresa) al mismo grupo', r.ok && r.v.cuentas === 2, errTxt(r))
+  r = await rpc('x100_masters_enlaza', { p_llave: tC, p_grupo: G1 })
+  ok('11 una tercera cuenta -> «grupo lleno»', rechazo(r, /grupo lleno/), errTxt(r))
+  await sql(`update x100_masters.parametros set valor = '3'::jsonb where clave = 'max_cuentas'`)
+  r = await rpc('x100_masters_enlaza', { p_llave: tC, p_grupo: G1 })
+  ok('11 con max_cuentas = 3 la tercera cuenta entra', r.ok && r.v.cuentas === 3 && r.v.max === 3, errTxt(r))
+  await sql(`update x100_masters.parametros set valor = '2'::jsonb where clave = 'max_cuentas'`)
+  const SOB = (c: string) => `s1.${C.b64u(new Uint8Array(24).fill(c.charCodeAt(0)))}`
+  const sinGrupo = must(await reg3(K_A, 'singrupo@a.test'), 'registro3 sin grupo')
+  r = await rpc('x100_masters_resumen', { p_llave: sinGrupo.llave, p_dia: hoy, p_sobre: SOB('q') })
+  ok('11 resumen exige pertenecer a un grupo -> «sin grupo»', rechazo(r, /sin grupo/), errTxt(r))
+  r = await rpc('x100_masters_resumen', { p_llave: tA, p_dia: hoy, p_sobre: 'texto en claro' })
+  ok('11 resumen rechaza un sobre que no empieza por s1.', rechazo(r, /resumen no válido/), errTxt(r))
+  r = await rpc('x100_masters_resumen', { p_llave: tA, p_dia: hoy, p_sobre: `s1.${'A'.repeat(200_001)}` })
+  ok('11 resumen rechaza un sobre de más de 200 kB', rechazo(r, /resumen no válido/), errTxt(r))
+  r = await rpc('x100_masters_resumen', { p_llave: tA, p_dia: dia(5), p_sobre: SOB('a') })
+  ok('11 resumen rechaza un día fuera de rango (hace 5 días)', rechazo(r, /día no válido/), errTxt(r))
+  r = await rpc('x100_masters_resumen', { p_llave: tA, p_dia: 'mañana', p_sobre: SOB('a') })
+  ok('11 resumen rechaza un día mal formado', rechazo(r, /día no válido/), errTxt(r))
+  const dMas2 = new Date(Date.parse(`${hoy}T00:00:00Z`) + 2 * 86_400_000).toISOString().slice(0, 10)
+  r = await rpc('x100_masters_resumen', { p_llave: tA, p_dia: dMas2, p_sobre: SOB('a') })
+  ok('11 resumen rechaza un día futuro fuera de rango', rechazo(r, /día no válido/), errTxt(r))
+  for (const [t, c] of [[tA, 'a'], [tB, 'b'], [tC, 'c']] as [string, string][]) {
+    r = await rpc('x100_masters_resumen', { p_llave: t, p_dia: hoy, p_sobre: SOB(c) })
+    if (!r.ok) ok('11 resumen de una cuenta enlazada', false, errTxt(r))
+  }
+  r = await rpc('x100_masters_resumen', { p_llave: tA, p_dia: dia(1), p_sobre: SOB('z') })
+  ok('11 el resumen se reemplaza (una fila por cuenta) y acepta el día de ayer', r.ok && (await sql(`select count(*)::int n from x100_masters.resumenes where grupo = $1`, [G1]))[0].n === 3, errTxt(r))
+  let g = must(await rpc('x100_masters_grupo', { p_llave: tB }), 'grupo B')
+  ok('11 grupo() devuelve las 3 cuentas con una sola marca «yo» (la que consulta) y sus sobres', g.grupo === G1 && g.max === 2 && g.cuentas.length === 3 && g.cuentas.filter((c: any) => c.yo).length === 1 && g.cuentas.find((c: any) => c.yo)?.empresa === mB.empresa && g.cuentas.every((c: any) => typeof c.sobre === 'string' && c.sobre.startsWith('s1.')), JSON.stringify(g).slice(0, 200))
+  const gSin = must(await rpc('x100_masters_grupo', { p_llave: sinGrupo.llave }), 'grupo sin grupo')
+  ok('11 grupo() de una cuenta sin grupo -> grupo null', gSin.grupo === null && gSin.cuentas === undefined)
+  r = await rpc('x100_masters_grupo', { p_llave: 'ff'.repeat(32) })
+  ok('11 grupo() con un token desconocido -> «llave no válida»', rechazo(r, /llave no válida/), errTxt(r))
+  r = await rpc('x100_masters_desenlaza', { p_llave: tC })
+  g = must(await rpc('x100_masters_grupo', { p_llave: tA }), 'grupo A')
+  ok('11 desenlaza quita la pertenencia y el resumen de esa cuenta', r.ok && r.v.desenlazada === true && g.cuentas.length === 2 && !g.cuentas.some((c: any) => c.empresa === mC.empresa) && (await sql(`select count(*)::int n from x100_masters.resumenes where empresa = $1 and persona = $2`, [mC.empresa, mC.persona]))[0].n === 0 && (await sql(`select count(*)::int n from x100_masters.enlaces where empresa = $1 and persona = $2`, [mC.empresa, mC.persona]))[0].n === 0)
+  r = await rpc('x100_masters_resumen', { p_llave: tC, p_dia: hoy, p_sobre: SOB('c') })
+  ok('11 tras desenlazar, la cuenta ya no puede subir resumen -> «sin grupo»', rechazo(r, /sin grupo/), errTxt(r))
+  r = await rpc('x100_masters_enlaza', { p_llave: tA, p_grupo: G2 })
+  ok('11 enlazar a otro grupo mueve la cuenta', r.ok && r.v.grupo === G2 && r.v.cuentas === 1, errTxt(r))
+  ok('11 al cambiar de grupo se borra el resumen del grupo viejo (una cuenta no queda en dos)', (await sql(`select count(*)::int n from x100_masters.resumenes where empresa = $1 and persona = $2`, [mA.empresa, mA.persona]))[0].n === 0 && (await sql(`select count(*)::int n from x100_masters.enlaces where empresa = $1 and persona = $2`, [mA.empresa, mA.persona]))[0].n === 1)
+  g = must(await rpc('x100_masters_grupo', { p_llave: tB }), 'grupo B 2')
+  ok('11 el grupo viejo queda solo con la otra cuenta', g.cuentas.length === 1 && g.cuentas[0].yo === true)
+  await db.exec('set role anon')
+  const leidas: string[] = []
+  for (const t of ['parametros', 'enlaces', 'resumenes', 'retiradas']) {
+    try {
+      await db.query(`select * from x100_masters.${t} limit 1`)
+      leidas.push(t)
+    } catch {}
   }
   await db.exec('reset role')
-  ok('10 anon no lee ni toca x100_masters.limites', !leyo)
+  ok('11 anon no lee las tablas nuevas (parametros, enlaces, resumenes, retiradas)', leidas.length === 0, leidas.join())
 
-  // (c) Sin cabeceras sigue funcionando (solo rige el límite global).
-  r = await soloIp(null, 14)
-  ok('10 sin cabeceras la alta solo funciona', r.ok && r.v.solo === true, errTxt(r))
-  r = await org('sincab.test', 'org-sincab-0001', VN)
-  ok('10 sin cabeceras la solicitud de organización funciona', r.ok && r.v.estado === 'pendiente', errTxt(r))
-  let pasan = 0
-  for (let i = 15; i < 25; i++) if ((await soloIp(null, i)).ok) pasan += 1
-  ok('10 sin cabeceras 10 altas más pasan (sin cubo por IP)', pasan === 10, String(pasan))
+  // ── Las firmas 0.9.x siguen igual ──
+  const f9 = must(await registra(K_A, 'v9.compat@a.test', 'a.test', 'org-a'), 'registro2 0.9')
+  ok('11 0.9.x: registro2 (6 argumentos) sigue funcionando y devuelve el contrato de siempre', f9.empresa === 'Cliente A' && typeof f9.llave === 'string' && f9.interna === false && f9.perfil === false)
+  const KS = key(133)
+  const pkS = pkOf(KS, 'v9.solo@gmail.test')
+  const s9 = await rpc('x100_masters_registro_solo', { p_persona: pkS, p_clave_publica: S.clavePublica(KS, pkS) })
+  ok('11 0.9.x: registro_solo sigue funcionando (solo=true, Comunidad)', s9.ok && s9.v.solo === true && s9.v.empresa === 'Comunidad' && s9.v.ranking === null, errTxt(s9))
+  r = await envia(f9.llave, [S.armaSobre(ctxDe(K_A, f9.empresa_id, f9.empresa, 'v9.compat@a.test', false), hoy, AHORA, entradaDe(0, 'V Nueve'))])
+  ok('11 0.9.x: envia sigue guardando sobres', r.ok && r.v.guardados === 1, errTxt(r))
+  const e9 = must(await rpc('x100_masters_equipo2', { p_llave: f9.llave }), 'equipo2 0.9')
+  ok('11 0.9.x: equipo2 sigue abriendo con K de la empresa', E.construyeEquipo(e9, [K_A]).abiertas >= 1 && e9.empresa === 'Cliente A')
+  const g9 = must(await rpc('x100_masters_global', { p_llave: tokens.i1 as string, p_interna: SECRETO }), 'global 0.9')
+  ok('11 0.9.x: global sigue abriéndose con la privada de 100x', g9.filas.length > 0 && G.abreFilas(PRIV, g9.filas).omitidas === 0)
+  const eqViejo = E.construyeEquipo(must(await rpc('x100_masters_equipo2', { p_llave: tokens.a2 as string }), 'equipo2 a2'), [K_A])
+  ok('11 0.9.x: los sobres enviados antes de 0015 se siguen abriendo', eqViejo.abiertas >= 3, String(eqViejo.abiertas))
+  r = await rpc('x100_masters_registro3', { p_persona: pkS })
+  ok('11 (control) una firma incompleta de registro3 no existe', !r.ok && /does not exist|no function/i.test(r.err), errTxt(r))
 })
 
 console.log(fails === 0 ? '\nTODO OK' : `\n${fails} FALLA(S)`)
