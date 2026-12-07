@@ -13,11 +13,11 @@ Un solo mod sirve a todas las empresas (el plugin se llama `x100-masters`; lo qu
 **Qué queda en claro.** Id de la organización, código de la persona (derivado de su llave; el correo nunca sale), herramienta (`claude-code`), fechas, versión del mod e id de la llave.
 
 **Qué ve 100x, según «¿Qué ve 100x?».** El mod manda a 100x una copia cifrada con la llave pública de 100x, que solo 100x abre.
-- **Nombres y números** (por defecto): nombre, seudónimo estable, puntaje, categorías, nivel por métrica, nivel real, columna ADN, expertise por área y, si la persona enlazó cuentas, el puntaje combinado.
-- **Solo números:** lo mismo sin nombre («Usuario NN»).
-- **Nada:** el mod no arma ninguna copia.
+- **Todo (organización, nombres y puntajes)** (por defecto): la organización, el nombre, el seudónimo estable, el puntaje, las categorías, el nivel por métrica, el nivel real, la columna ADN, el expertise por área y, si la persona enlazó cuentas, el puntaje combinado.
+- **Organización y puntajes:** lo mismo sin nombre («Usuario NN»).
+- **Solo puntajes, anónimo:** los puntajes sin la organización y sin nombre.
 
-Para una organización decide su owner, por todas las personas. Una persona sola decide ella (`/masters-datos 100x <nombres|numeros|nada>`). Nunca trae resumen, recomendaciones, consumo, ocupación por área ni ninguna frase.
+Para una organización decide su owner, por todas las personas. Una persona sola decide ella (`/masters-datos 100x <todo|anonimo>`). Un owner o admin puede nombrar visores de toda la organización que no son owner (por ejemplo, la directora de RH) con `/masters-visores correo1 correo2 …`: el mod convierte cada correo en un identificador ligado a la llave en esa computadora y los correos no salen. Nunca trae resumen, recomendaciones, consumo, ocupación por área ni ninguna frase.
 
 **Los prompts nunca salen.** Ni su texto ni frases sueltas. El mod lee hasta 60 días de conversaciones locales con la propia cuenta de Claude. Las frases de la radiografía y la evidencia de las áreas se quedan en la computadora.
 
@@ -31,7 +31,7 @@ Para una organización decide su owner, por todas las personas. Una persona sola
 
 ## Qué hace cada quien
 
-**Admin de la organización (una vez).** Es el Owner, Primary owner o Admin de la organización de Claude. Instala con la página o pidiéndoselo a Claude (abajo) y contesta las preguntas. El agente genera la llave, crea la organización con `/masters-llave <llave> <nombres|numeros|nada>`, arma el JSON de Managed settings y deja dos textos listos. El admin guarda la llave en su gestor de contraseñas y pega el JSON en claude.ai. No hay nada que enviar a 100x.
+**Admin de la organización (una vez).** Es el Owner, Primary owner o Admin de la organización de Claude. Instala con la página o pidiéndoselo a Claude (abajo) y contesta las preguntas. El agente genera la llave, crea la organización con `/masters-llave <llave> <todo|organizacion|anonimo>`, arma el JSON de Managed settings y deja dos textos listos. El admin guarda la llave en su gestor de contraseñas y pega el JSON en claude.ai. No hay nada que enviar a 100x.
 
 **Cada persona (nada).** Si la organización usa cuentas de Claude de la organización, el mod le llega solo, con su llave, por Managed settings. La entrega **puede tardar**: se consulta al arrancar Claude Code y cada hora. Si el ranking dice que falta la llave, pega en el cuadro de mensaje la línea `/masters-llave …` que le dio su admin. Una vez. Con cuenta personal, instala «Solo mi cuenta» y no necesita llave.
 
@@ -48,7 +48,7 @@ Las dos llevan al mismo agente y a las mismas preguntas. Los pasos completos viv
 Las preguntas (la opción recomendada va primero):
 
 1. **¿Para quién?** **Toda mi organización** (solo para Owner, Primary owner o Admin de una cuenta Team o Enterprise: reparte plugin y llave por Managed settings) o **Solo mi cuenta**. Una cuenta de miembro o personal pasa directo a «Solo mi cuenta».
-2. **¿Qué ve 100x?** **Nombres y números**, **Solo números** o **Nada**. Para la organización decide el owner, por todas las personas; para «Solo mi cuenta», la persona.
+2. **¿Qué ve 100x?** **Todo (organización, nombres y puntajes)**, **Organización y puntajes** o **Solo puntajes, anónimo**. Para la organización decide el owner, por todas las personas; para «Solo mi cuenta», la persona.
 3. **¿Tienes otra cuenta de Claude?** **No**, o **Sí, quiero sumarla**: se explica `/masters-enlazar` (un código en una cuenta, `/masters-enlazar <código>` en la otra; máximo 2 cuentas; el combinado se ve por defecto).
 4. **Confirmar.** Resumen de 3 líneas (qué se escribe, qué se envía). **Instalar** o **Cancelar**.
 
@@ -65,7 +65,7 @@ La llave es un secreto de la empresa: quien la tiene lee los datos de todos sus 
 
 ## Qué hace 100x (0.10)
 
-Nada por cada organización. `/masters-llave <llave> <nombres|numeros|nada>` crea la organización activa al instante (nombre de la organización de Claude, sin dominios ni correos). Quien tiene la llave entra al ranking; quien no la tiene no obtiene nada. 100x ajusta `ve_100x` por organización solo si el owner se lo pide (SQL al final de `deploy/sql/0015_x100_masters_abierto.sql`).
+Nada por cada organización. `/masters-llave <llave> <todo|organizacion|anonimo>` crea la organización activa al instante (nombre de la organización de Claude, sin dominios ni correos). Quien tiene la llave entra al ranking; quien no la tiene no obtiene nada. 100x ajusta `ve_100x` por organización solo si el owner se lo pide (SQL al final de `deploy/sql/0015_x100_masters_abierto.sql`).
 
 ## Recuperar la llave
 
@@ -118,7 +118,7 @@ Sin versión nueva en `plugin.json` nadie se actualiza. Managed settings y el pr
 
 Cualquiera se suma al score sin pasar por 100x:
 
-- **Persona sola** («Solo mi cuenta»). Instala el plugin y funciona, sin llave. Su score es solo suyo. A 100x llega lo que ella decide en «¿Qué ve 100x?» (por defecto nombres y números) y un sobre que nadie más puede abrir, sellado con una llave personal que se hace en su computadora. En 100x aparece como «Comunidad».
-- **Organización** («Toda mi organización»). El Owner, Primary owner o Admin genera la llave y pega `/masters-llave <llave> <nombres|numeros|nada>`: la organización nace activa, sin aprobación. La organización es su llave.
+- **Persona sola** («Solo mi cuenta»). Instala el plugin y funciona, sin llave. Su score es solo suyo. A 100x llega lo que ella decide en «¿Qué ve 100x?» (por defecto todo) y un sobre que nadie más puede abrir, sellado con una llave personal que se hace en su computadora. En 100x aparece como «Comunidad».
+- **Organización** («Toda mi organización»). El Owner, Primary owner o Admin genera la llave y pega `/masters-llave <llave> <todo|organizacion|anonimo>`: la organización nace activa, sin aprobación. La organización es su llave.
 - **Miembro sin la llave** usa el score personal hasta pegar la línea `/masters-llave …` de su admin.
 - **Límite declarado:** el servidor no puede comprobar el rol contra Anthropic; quien crea una organización con una llave propia solo obtiene un ranking de quienes tengan esa llave.

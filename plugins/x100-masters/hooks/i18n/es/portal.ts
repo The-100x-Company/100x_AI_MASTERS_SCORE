@@ -212,6 +212,7 @@ export const portal = {
     genNote: 'Escrito en {lang}, el idioma en que se generó. La próxima revisión diaria lo escribe en {now}.',
     genNoteShort: 'Escrito en {lang}, el idioma en que se generó.',
     langNames: { es: 'español', en: 'inglés', pt: 'portugués', fr: 'francés' },
+    langAria: 'Idioma',
     // Spiderweb del equipo.
     areaAxisTip: 'Ocupación de 0 a 100',
     axisBack: 'Clic para volver al puntaje total',
