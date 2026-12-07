@@ -197,6 +197,7 @@ export const portal: Textos['portal'] = {
     genNote: 'Written in {lang}, the language it was generated in. The next daily review writes it in {now}.',
     genNoteShort: 'Written in {lang}, the language it was generated in.',
     langNames: { es: 'Spanish', en: 'English', pt: 'Portuguese', fr: 'French' },
+    langAria: 'Language',
     areaAxisTip: 'Occupation from 0 to 100',
     axisBack: 'Click to go back to the total score',
     axisMeasure: 'Click to measure by this axis',

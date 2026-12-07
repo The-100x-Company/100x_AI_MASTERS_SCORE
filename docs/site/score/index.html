@@ -53,6 +53,20 @@ button{font:inherit;color:inherit;cursor:pointer}
   transition:background var(--d1) var(--ease),color var(--d1) var(--ease)}
 .seg button+button{border-left:1px solid var(--linea)}
 .seg button[aria-pressed="true"]{background:var(--elevado2);color:var(--tinta);font-weight:600}
+[hidden]{display:none!important}
+/* selector de idioma: icono con la bandera; el menu flota, no mueve nada */
+.lang{position:relative}
+.lb{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;padding:0;background:transparent;border:1px solid var(--fuerte);border-radius:var(--r-lg);
+  transition:border-color var(--d1) var(--ease),background var(--d1) var(--ease)}
+.lb:hover,.lb[aria-expanded="true"]{border-color:var(--secundario);background:var(--elevado2)}
+.lb svg,.lo svg{display:block;width:24px;height:16px;flex:none;border-radius:3px;overflow:hidden}
+.lm{position:absolute;right:0;top:calc(100% + var(--e1));z-index:60;margin:0;padding:var(--e1);list-style:none;min-width:168px;background:var(--elevado2);border:1px solid var(--fuerte);border-radius:var(--r-lg)}
+.lo{display:flex;align-items:center;gap:var(--e3);min-height:44px;padding:0 var(--e3);border-radius:var(--e1);font-size:15px;color:var(--suave);cursor:pointer;white-space:nowrap;
+  transition:background var(--d1) var(--ease),color var(--d1) var(--ease)}
+.lo:hover,.lo:focus-visible{background:var(--elevado);color:var(--tinta)}
+.lo[aria-selected="true"]{color:var(--tinta);font-weight:600}
+.mail{display:block;width:100%;margin-top:var(--e2);min-height:44px;padding:0 var(--e3);background:var(--papel);color:var(--tinta);border:1px solid var(--fuerte);border-radius:var(--r-lg);font-size:14px;font-family:var(--f-mono)}
+.mail::placeholder{color:var(--debil)}
 h1{font-size:clamp(31px,7vw,49px);line-height:1.08;letter-spacing:-.03em;margin:0;font-weight:700}
 .sub{margin:var(--e2) 0 0;color:var(--suave);font-size:16px;max-width:68ch}
 
@@ -129,9 +143,9 @@ pre.flash{animation:fl var(--d2) var(--ease)}
     <div class="bar">
       <div class="marca"><i></i><span>The 100x Co</span></div>
       <div class="ctl">
-        <div class="seg" role="group" aria-label="Idioma" id="segL">
-          <button type="button" data-l="es" aria-pressed="true">ES</button>
-          <button type="button" data-l="en" aria-pressed="false">EN</button>
+        <div class="lang" id="lang">
+          <button type="button" class="lb" id="langB" aria-haspopup="listbox" aria-expanded="false" aria-controls="langM"></button>
+          <ul class="lm" id="langM" role="listbox" tabindex="-1" hidden></ul>
         </div>
         <div class="seg" role="group" aria-label="Tema" id="segT">
           <button type="button" data-t="oscuro" aria-pressed="true"></button>
@@ -181,7 +195,13 @@ pre.flash{animation:fl var(--d2) var(--ease)}
 "use strict";
 var REPO="The-100x-Company/100x_AI_MASTERS_SCORE";
 var RAW="https://raw.githubusercontent.com/"+REPO+"/release/docs/";
-var Q=[{k:"p",o:["org","yo"],d:"org"},{k:"v",o:["nombres","numeros","nada"],d:"nombres"},{k:"c",o:["no","si"],d:"no"}];
+var Q=[{k:"p",o:["org","yo"],d:"org"},{k:"v",o:["todo","organizacion","anonimo"],d:"todo"},{k:"w",o:["no","si"],d:"no",only:"org"},{k:"c",o:["no","si"],d:"no"}];
+/* banderas en SVG, sin emoji (24x16) */
+var FLAG={
+ es:'<svg viewBox="0 0 24 16" aria-hidden="true"><g><rect width="8" height="16" fill="#006847"/><rect x="8" width="8" height="16" fill="#fff"/><rect x="16" width="8" height="16" fill="#CE1126"/><circle cx="12" cy="8" r="2.4" fill="#9A6B2F"/><circle cx="12" cy="8" r="1.1" fill="#006847"/></g><rect x=".5" y=".5" width="23" height="15" fill="none" stroke="#808080" stroke-opacity=".45"/></svg>',
+ en:'<svg viewBox="0 0 24 16" aria-hidden="true"><g><rect width="24" height="16" fill="#fff"/><g fill="#B22234"><rect width="24" height="1.23"/><rect y="2.46" width="24" height="1.23"/><rect y="4.92" width="24" height="1.23"/><rect y="7.38" width="24" height="1.23"/><rect y="9.85" width="24" height="1.23"/><rect y="12.31" width="24" height="1.23"/><rect y="14.77" width="24" height="1.23"/></g><rect width="9.6" height="8.6" fill="#3C3B6E"/><g fill="#fff"><circle cx="2" cy="1.8" r=".55"/><circle cx="4.8" cy="1.8" r=".55"/><circle cx="7.6" cy="1.8" r=".55"/><circle cx="3.4" cy="4.3" r=".55"/><circle cx="6.2" cy="4.3" r=".55"/><circle cx="2" cy="6.8" r=".55"/><circle cx="4.8" cy="6.8" r=".55"/><circle cx="7.6" cy="6.8" r=".55"/></g></g><rect x=".5" y=".5" width="23" height="15" fill="none" stroke="#808080" stroke-opacity=".45"/></svg>'
+};
+var LANGS=[{id:"es",name:"Español"},{id:"en",name:"English"}];
 
 var L={
 es:{
@@ -192,13 +212,16 @@ es:{
  dark:"Oscuro",light:"Claro",tipAria:"Más información",
  q:{
   p:{l:"¿Para quién?",o:{org:"Toda mi organización",yo:"Solo mi cuenta"}},
-  v:{l:"¿Qué ve 100x?",o:{nombres:"Nombres y números",numeros:"Solo números",nada:"Nada"}},
+  v:{l:"¿Qué ve 100x?",o:{todo:"Todo (organización, nombres y puntajes)",organizacion:"Organización y puntajes",anonimo:"Solo puntajes, anónimo"}},
+  w:{l:"¿Alguien más ve toda la organización sin ser owner?",o:{no:"No",si:"Sí: escribe los correos"}},
   c:{l:"¿Tienes otra cuenta de Claude?",o:{no:"No",si:"Sí, quiero sumarla"}}
  },
+ mailPh:"correo1@empresa.com correo2@empresa.com",mailAria:"Correos de las personas que ven toda la organización",langAria:"Idioma",rec:"Recomendada",
  qt:{
   p:"El punto azul marca la opción recomendada. «Toda mi organización» es solo para Owner o Admin: reparte plugin y llave por Managed settings.",
   v_org:"Tú decides por todas las personas de tu organización. Cada persona ve un aviso una vez.",
   v_yo:"Tú decides. Lo cambias cuando quieras con /masters-datos 100x.",
+  w:"Por ejemplo, la directora de RH. Solo el owner o un admin los nombra, con /masters-visores. El mod convierte cada correo en un identificador ligado a la llave en tu computadora; los correos no salen. Los correos de esta página no quedan en la dirección.",
   c:"Máximo 2 cuentas. El score combinado se ve por defecto; /masters-enlazar oculto lo esconde en esa organización."
  },
  flow:[["Cuenta A","/masters-enlazar → muestra un código"],["Cuenta B","/masters-enlazar <código>"],["Máx. 2 cuentas","Combinado visible por defecto"]],
@@ -208,9 +231,10 @@ es:{
   resumen:["Resumen y recomendaciones","Se quedan en el equipo. No salen a ningún servidor."],
   sello_org:["Nombre y puntaje","Se cifran con la llave de tu organización. Solo quien tiene la llave los abre."],
   sello_yo:["Sobre con tu puntaje","Se sella con una llave personal hecha en tu computadora. Nadie más lo abre."],
-  ve_nombres:["Nombres y números","100x recibe una copia cifrada con su llave pública: nombre, puntaje y niveles."],
-  ve_numeros:["Solo números","100x recibe puntaje y niveles con un seudónimo (Usuario NN), sin nombre."],
-  ve_nada:["Nada","El mod no arma ninguna copia para 100x."],
+  ve_todo:["Todo (organización, nombres y puntajes)","100x recibe una copia cifrada con su llave pública: la organización, el nombre, el puntaje y los niveles."],
+  ve_organizacion:["Organización y puntajes","100x recibe la organización, el puntaje y los niveles con un seudónimo (Usuario NN), sin nombre."],
+  ve_anonimo:["Solo puntajes, anónimo","100x recibe el puntaje y los niveles sin la organización y sin nombre."],
+  visores:["Visores de la organización","Los correos se convierten en identificadores ligados a la llave, en tu computadora. Los correos no salen."],
   lee:["Lee hasta 60 días de conversaciones locales","Usa tu propia cuenta de Claude. El cálculo ocurre en tu computadora."],
   ctrl:["Aviso único","Cada persona ve un aviso una vez. /masters-datos muestra el último envío exacto. /masters-pausa detiene los envíos."]
  },
@@ -224,8 +248,9 @@ es:{
  },
  pr:function(s){
   var ans=["- ¿Para quién?: "+L.es.q.p.o[s.p]+(s.p==="org"?" (el owner decide por todas las personas)":""),
-           "- ¿Qué ve 100x?: "+L.es.q.v.o[s.v],
-           "- ¿Otra cuenta de Claude?: "+(s.c==="si"?"Sí, quiero sumarla (explícame /masters-enlazar al terminar)":"No")];
+           "- ¿Qué ve 100x?: "+L.es.q.v.o[s.v]];
+  if(s.p==="org")ans.push("- ¿Alguien más ve toda la organización sin ser owner?: "+(s.w==="si"?"Sí. Al terminar, dile al owner que escriba él mismo /masters-visores "+(mails(s).join(" ")||"correo1 correo2 …")+" (no guardes los correos en ningún archivo ni ejecutes el comando tú)":"No"));
+  ans.push("- ¿Otra cuenta de Claude?: "+(s.c==="si"?"Sí, quiero sumarla (explícame /masters-enlazar al terminar)":"No"));
   return ["Instala el mod «Tu Claude Score» (x100-masters) en Claude Code.","",
    "Lee y sigue docs/0D_AGENTE_INSTALAR_X100_MASTERS.md del repositorio público "+REPO+", rama release:",
    RAW+"0D_AGENTE_INSTALAR_X100_MASTERS.md","",
@@ -241,13 +266,16 @@ en:{
  dark:"Dark",light:"Light",tipAria:"More information",
  q:{
   p:{l:"Who is it for?",o:{org:"My whole organization",yo:"Only my account"}},
-  v:{l:"What does 100x see?",o:{nombres:"Names and numbers",numeros:"Numbers only",nada:"Nothing"}},
+  v:{l:"What does 100x see?",o:{todo:"Everything (organization, names and scores)",organizacion:"Organization and scores",anonimo:"Scores only, anonymous"}},
+  w:{l:"Does anyone else see the whole organization without being an owner?",o:{no:"No",si:"Yes: type the emails"}},
   c:{l:"Do you have another Claude account?",o:{no:"No",si:"Yes, I want to add it"}}
  },
+ mailPh:"email1@company.com email2@company.com",mailAria:"Emails of the people who see the whole organization",langAria:"Language",rec:"Recommended",
  qt:{
   p:"The blue dot marks the recommended option. «My whole organization» is for Owners or Admins only: it deploys plugin and key through Managed settings.",
   v_org:"You decide for everyone in your organization. Each person sees a notice once.",
   v_yo:"You decide. Change it any time with /masters-datos 100x.",
+  w:"For example, the HR director. Only the owner or an admin names them, with /masters-visores. The mod turns each email into an identifier bound to the key on your computer; the emails never leave. The emails typed on this page stay out of the address.",
   c:"At most 2 accounts. The combined score shows by default; /masters-enlazar oculto hides it in that organization."
  },
  flow:[["Account A","/masters-enlazar → shows a code"],["Account B","/masters-enlazar <code>"],["At most 2 accounts","Combined shown by default"]],
@@ -257,9 +285,10 @@ en:{
   resumen:["Summary and recommendations","They stay on the computer. They reach no server."],
   sello_org:["Name and score","Encrypted with your organization's key. Only whoever holds the key opens them."],
   sello_yo:["Envelope with your score","Sealed with a personal key made on your computer. Nobody else opens it."],
-  ve_nombres:["Names and numbers","100x receives a copy encrypted with its public key: name, score and levels."],
-  ve_numeros:["Numbers only","100x receives score and levels under a pseudonym (Usuario NN), no name."],
-  ve_nada:["Nothing","The mod builds no copy for 100x."],
+  ve_todo:["Everything (organization, names and scores)","100x receives a copy encrypted with its public key: the organization, the name, the score and the levels."],
+  ve_organizacion:["Organization and scores","100x receives the organization, the score and the levels under a pseudonym (Usuario NN), no name."],
+  ve_anonimo:["Scores only, anonymous","100x receives the score and the levels with neither the organization nor the name."],
+  visores:["Organization viewers","The emails become identifiers bound to the key, on your computer. The emails never leave."],
   lee:["Reads up to 60 days of local conversations","It uses your own Claude account. The calculation runs on your computer."],
   ctrl:["One-time notice","Each person sees a notice once. /masters-datos shows the last send exactly. /masters-pausa stops the sends."]
  },
@@ -273,8 +302,9 @@ en:{
  },
  pr:function(s){
   var ans=["- Who is it for?: "+L.en.q.p.o[s.p]+(s.p==="org"?" (the owner decides for everyone)":""),
-           "- What does 100x see?: "+L.en.q.v.o[s.v],
-           "- Another Claude account?: "+(s.c==="si"?"Yes, I want to add it (explain /masters-enlazar when done)":"No")];
+           "- What does 100x see?: "+L.en.q.v.o[s.v]];
+  if(s.p==="org")ans.push("- Does anyone else see the whole organization without being an owner?: "+(s.w==="si"?"Yes. When done, tell the owner to type /masters-visores "+(mails(s).join(" ")||"email1 email2 …")+" themselves (do not save the emails in any file and do not run the command yourself)":"No"));
+  ans.push("- Another Claude account?: "+(s.c==="si"?"Yes, I want to add it (explain /masters-enlazar when done)":"No"));
   return ["Install the mod «Tu Claude Score» (x100-masters) in Claude Code.","",
    "Read and follow docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md from the public repository "+REPO+", branch release:",
    RAW+"0D_AGENTE_INSTALAR_X100_MASTERS_EN.md","",
@@ -283,7 +313,10 @@ en:{
  }
 }};
 
-var S={p:"org",v:"nombres",c:"no",l:"es",t:"oscuro"};
+var S={p:"org",v:"todo",w:"no",c:"no",l:"es",t:"oscuro",m:""};
+/* correos escritos: solo viven en la pagina y en el prompt; nunca en la URL */
+function mails(s){var seen={},out=[];(s.m||"").split(/[\s,;]+/).forEach(function(x){if(/^[^\s@,;]+@[^\s@,;]+$/.test(x)&&!seen[x.toLowerCase()]&&out.length<200){seen[x.toLowerCase()]=1;out.push(x);}});return out;}
+function opts(q){return q.k==="v"&&S.p==="yo"?q.o.filter(function(o){return o!=="organizacion";}):q.o;}
 var $=function(id){return document.getElementById(id);};
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
 
@@ -296,7 +329,7 @@ function readURL(){
 }
 function writeURL(){
   var u=new URLSearchParams();
-  ["p","v","c","l","t"].forEach(function(k){u.set(k,S[k]);});
+  ["p","v","w","c","l","t"].forEach(function(k){u.set(k,S[k]);});
   try{history.replaceState(null,"","?"+u.toString());}catch(e){}
 }
 
@@ -333,33 +366,37 @@ window.addEventListener("resize",hideTip);
 function buildQs(){
   var l=L[S.l],box=$("qs");box.textContent="";
   Q.forEach(function(q,qi){
-    var wrap=el("div","q"),lab=el("div","ql");
-    lab.appendChild(el("span","n",String(qi+1)));
+    var wrap=el("div","q"),lab=el("div","ql");wrap.setAttribute("data-q",q.k);
+    lab.appendChild(el("span","n",q.k==="w"?"2b":String(qi+(qi>2?0:1))));
     var t=el("span",null,l.q[q.k].l);t.id="ql-"+q.k;lab.appendChild(t);
     lab.appendChild(mkI(q.k));wrap.appendChild(lab);
     var g=el("div","opts");g.setAttribute("role","radiogroup");g.setAttribute("aria-labelledby","ql-"+q.k);
     q.o.forEach(function(o,oi){
       var b=el("button","opt");b.type="button";b.setAttribute("role","radio");b.setAttribute("data-k",q.k);b.setAttribute("data-o",o);
-      if(oi===0){var d=el("span","rec");d.title=S.l==="es"?"Recomendada":"Recommended";b.appendChild(d);}
+      if(oi===0){var d=el("span","rec");d.title=l.rec;b.appendChild(d);}
       b.appendChild(el("span",null,l.q[q.k].o[o]));
-      if(oi===0)b.setAttribute("aria-label",l.q[q.k].o[o]+" ("+(S.l==="es"?"Recomendada":"Recommended")+")");
+      if(oi===0)b.setAttribute("aria-label",l.q[q.k].o[o]+" ("+l.rec+")");
       b.addEventListener("click",function(){S[q.k]=o;update(true);});
       b.addEventListener("keydown",function(e){
-        var i=q.o.indexOf(S[q.k]),n=null;
-        if(e.key==="ArrowRight"||e.key==="ArrowDown")n=(i+1)%q.o.length;
-        if(e.key==="ArrowLeft"||e.key==="ArrowUp")n=(i-1+q.o.length)%q.o.length;
-        if(n!==null){e.preventDefault();S[q.k]=q.o[n];update(true);var nb=box.querySelector('[data-k="'+q.k+'"][data-o="'+q.o[n]+'"]');if(nb)nb.focus();}
+        var ol=opts(q),i=ol.indexOf(S[q.k]),n=null;
+        if(e.key==="ArrowRight"||e.key==="ArrowDown")n=(i+1)%ol.length;
+        if(e.key==="ArrowLeft"||e.key==="ArrowUp")n=(i-1+ol.length)%ol.length;
+        if(n!==null){e.preventDefault();S[q.k]=ol[n];update(true);var nb=box.querySelector('[data-k="'+q.k+'"][data-o="'+ol[n]+'"]');if(nb)nb.focus();}
       });
       g.appendChild(b);
     });
     wrap.appendChild(g);
+    if(q.k==="w"){var m=el("input","mail");m.type="text";m.id="mails";m.value=S.m;m.setAttribute("inputmode","email");m.setAttribute("autocomplete","off");m.setAttribute("spellcheck","false");
+      m.setAttribute("aria-label",l.mailAria);m.placeholder=l.mailPh;m.addEventListener("input",function(){S.m=m.value;update(false);});wrap.appendChild(m);}
     if(q.k==="c"){var f=el("div",null);f.id="flow";wrap.appendChild(f);}
     box.appendChild(wrap);
   });
 }
 function renderRows(){
   var l=L[S.l],rows=$("rows");rows.textContent="";
-  var list=[["no","prompts"],["no","resumen"],["se",S.p==="org"?"sello_org":"sello_yo"],["ve","ve_"+S.v],["lo","lee"],["co","ctrl"]];
+  var list=[["no","prompts"],["no","resumen"],["se",S.p==="org"?"sello_org":"sello_yo"],["ve","ve_"+S.v]];
+  if(S.p==="org"&&S.w==="si")list.push(["co","visores"]);
+  list.push(["lo","lee"],["co","ctrl"]);
   list.forEach(function(r){
     var d=el("div","row"),tg=el("div","tag t-"+r[0]);tg.appendChild(el("i"));tg.appendChild(el("span",null,l.tag[r[0]]));
     var tx=el("div","tx",l.m[r[1]][0]);
@@ -384,11 +421,15 @@ function renderStatic(){
   $("copyT").textContent=l.copy;$("ft").textContent=l.ft;
   var sd=document.querySelector('#segT [data-t="oscuro"]'),sl=document.querySelector('#segT [data-t="claro"]');
   sd.textContent=l.dark;sl.textContent=l.light;
-  [].forEach.call(document.querySelectorAll("#segL button"),function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-l")===S.l));});
+  renderLang();
   [].forEach.call(document.querySelectorAll("#segT button"),function(b){b.setAttribute("aria-pressed",String(b.getAttribute("data-t")===S.t));});
 }
 function update(flash){
   hideTip();
+  if(S.p==="yo"&&S.v==="organizacion")S.v="anonimo";
+  [].forEach.call(document.querySelectorAll(".q"),function(w){var q=Q.filter(function(x){return x.k===w.getAttribute("data-q");})[0];w.hidden=!!(q&&q.only&&q.only!==S.p);});
+  var mw=$("mails");if(mw)mw.hidden=S.w!=="si";
+  var oo=document.querySelector('.opt[data-k="v"][data-o="organizacion"]');if(oo)oo.hidden=S.p==="yo";
   [].forEach.call(document.querySelectorAll(".opt"),function(b){
     var on=S[b.getAttribute("data-k")]===b.getAttribute("data-o");b.setAttribute("aria-checked",String(on));b.tabIndex=on?0:-1;
   });
@@ -411,7 +452,36 @@ $("copy").addEventListener("click",function(){
   var txt=$("prompt").textContent;
   if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(txt).then(done,function(){legacy(txt);});}else{legacy(txt);}
 });
-[].forEach.call(document.querySelectorAll("#segL button"),function(b){b.addEventListener("click",function(){S.l=b.getAttribute("data-l");full();});});
+/* selector de idioma: boton con la bandera + menu flotante (teclado, Escape, clic fuera) */
+var lb=$("langB"),lm=$("langM");
+function renderLang(){
+  var cur=LANGS.filter(function(x){return x.id===S.l;})[0];
+  lb.innerHTML=FLAG[S.l];lb.setAttribute("aria-label",L[S.l].langAria+": "+cur.name);lb.title=cur.name;
+  lm.textContent="";lm.setAttribute("aria-label",L[S.l].langAria);
+  LANGS.forEach(function(x){
+    var li=el("li","lo");li.setAttribute("role","option");li.setAttribute("data-l",x.id);li.tabIndex=-1;li.setAttribute("aria-selected",String(x.id===S.l));
+    li.insertAdjacentHTML("afterbegin",FLAG[x.id]);li.appendChild(el("span",null,x.name));
+    li.addEventListener("click",function(){pickLang(x.id);});
+    lm.appendChild(li);
+  });
+}
+function langOpen(){return !lm.hidden;}
+function langClose(back){lm.hidden=true;lb.setAttribute("aria-expanded","false");if(back)lb.focus();}
+function langShow(){hideTip();lm.hidden=false;lb.setAttribute("aria-expanded","true");var on=lm.querySelector('[aria-selected="true"]')||lm.firstChild;if(on)on.focus();}
+function pickLang(id){langClose(true);if(id!==S.l){S.l=id;full();}}
+lb.addEventListener("click",function(e){e.stopPropagation();if(langOpen())langClose(false);else langShow();});
+lb.addEventListener("keydown",function(e){if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(!langOpen())langShow();}});
+lm.addEventListener("keydown",function(e){
+  var items=[].slice.call(lm.children),i=items.indexOf(document.activeElement);
+  if(e.key==="ArrowDown"){e.preventDefault();items[(i+1)%items.length].focus();}
+  else if(e.key==="ArrowUp"){e.preventDefault();items[(i-1+items.length)%items.length].focus();}
+  else if(e.key==="Home"){e.preventDefault();items[0].focus();}
+  else if(e.key==="End"){e.preventDefault();items[items.length-1].focus();}
+  else if(e.key==="Enter"||e.key===" "){e.preventDefault();if(i>-1)pickLang(items[i].getAttribute("data-l"));}
+  else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();langClose(true);}
+  else if(e.key==="Tab"){langClose(false);}
+});
+document.addEventListener("click",function(e){if(langOpen()&&!$("lang").contains(e.target))langClose(false);});
 [].forEach.call(document.querySelectorAll("#segT button"),function(b){b.addEventListener("click",function(){S.t=b.getAttribute("data-t");renderStatic();writeURL();});});
 
 readURL();full();

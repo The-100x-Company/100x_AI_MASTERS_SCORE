@@ -31,13 +31,19 @@ The plugin is called `x100-masters`; the visible product is called «Tu Claude S
 
 | Option | What leaves toward 100x |
 |---|---|
-| **Names and numbers** (Recommended) | Name and scores, with no summary or recommendations. |
-| **Numbers only** | Scores under a pseudonym (Usuario NN), no name. |
-| **Nothing** | Nothing. The mod builds no copy for 100x. |
+| **Everything (organization, names and scores)** (Recommended) | The organization, the name and the scores, with no summary or recommendations. |
+| **Organization and scores** | The organization and the scores under a pseudonym (Usuario NN), no name. |
+| **Scores only, anonymous** | Scores only: neither the organization nor the people. |
 
 - **My whole organization:** the owner decides for everyone. The server keeps the decision with the organization. Say so in the description.
-- **Only my account:** the person decides for themselves and can change it any time with `/masters-datos 100x <nombres|numeros|nada>`.
+- **Only my account:** the person decides for themselves and can change it any time with `/masters-datos 100x <todo|anonimo>`. «Organization and scores» does not apply to a person on their own (it equals «Scores only, anonymous»): offer only the other two options.
 - **Member whose organization already has a key** (`~/.claude/remote-settings.json` carries `env.X100_SCORE_KEY`): their owner already decided. Do not ask question 2 [?: confirm with 0.10 that the server applies the organization's decision to members].
+
+### Question 2b · Does anyone else see the whole organization without being an owner? (optional, only «My whole organization»)
+
+Options: **No** (Recommended) and **Yes: type the emails**.
+
+With «Yes», tell the owner to run `/masters-visores email1 email2 …` themselves when the installation ends (at most 200; an empty list clears the viewers). The mod turns each email into an identifier bound to the organization key on that computer, and the emails never leave. **Do not ask for the emails in chat, do not save them in any file and do not run the command yourself.**
 
 ### Question 3 · Do you have another Claude account?
 
@@ -50,7 +56,7 @@ With «Yes», explain in a few lines, running nothing: in one account type `/mas
 One last question with a 3-line summary:
 
 - **Writes:** which files it backs up and writes (per route) and that the new key is generated here and not shown.
-- **Sends:** what reaches whom, according to answers 1 and 2 (names, numbers or nothing; prompts never leave).
+- **Sends:** what reaches whom, according to answers 1 and 2 (everything, organization and scores, or scores only; prompts never leave).
 - **Afterwards:** the notice every person sees once, and the commands `/masters-datos` and `/masters-pausa`.
 
 Options: **Install** (Recommended) and **Cancel**. With «Cancel», write nothing and stop. Only with «Install» do you continue.
@@ -68,7 +74,7 @@ Options: **Install** (Recommended) and **Cancel**. With «Cancel», write nothin
 
 ## Route «My whole organization»
 
-Inputs: the answer to question 2 (`<mode>` = `nombres`, `numeros` or `nada`). There are no domains and no list of people: **the organization is its key**. There is no approval from 100x: the organization is created at once.
+Inputs: the answer to question 2 (`<mode>` = `todo`, `organizacion` or `anonimo`). There are no domains and no list of people: **the organization is its key**. There is no approval from 100x: the organization is created at once.
 
 ### Step 1 · Generate the organization key
 
@@ -179,7 +185,7 @@ You get here through question 1, or directly if the account is a member or perso
 
    If the `claude` command does not exist or fails, merge into `~/.claude/settings.json` (with backup) the `extraKnownMarketplaces` and `enabledPlugins` keys of https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/deploy/managed-settings.ism-mods.json (without `env`) and say so.
 2. **Reload.** Run `/reload-plugins` if you can; if not, ask them to restart Claude Code.
-3. **What 100x sees.** With «Names and numbers» there is nothing to do (it is the default). With another option, ask them to type `/masters-datos 100x <numeros|nada>` (values from design §11), or run it yourself if the environment allows.
+3. **What 100x sees.** With «Everything (organization, names and scores)» there is nothing to do (it is the default). With «Scores only, anonymous», ask them to type `/masters-datos 100x anonimo` (values from design §11), or run it yourself if the environment allows.
 4. **An organization's key.** If their admin gave them a `/masters-llave …` line, the person pastes it, themselves, in a new session, and types `/clear` afterwards. **Do not ask for it in chat, do not type it yourself, do not save it in files.** Without that line the score is only theirs.
 5. **Verify.** Ask them to type `/masters`: it must open the panel and show «Mi nivel».
 6. **Another account.** With «Yes» in question 3, explain `/masters-enlazar` (question 3).
@@ -192,4 +198,4 @@ Whether the CLI installed the plugin or the settings fallback was used, file cha
 
 ## What leaves and what the person controls (tell the person in one line)
 
-Prompts never leave. The summary and recommendations do not either. The mod reads up to 60 days of local conversations with the person's own Claude account. What leaves is sealed with the organization key; 100x sees names and numbers, numbers only or nothing, according to question 2. Every person sees a notice once. `/masters-datos` shows the last send exactly as it left; `/masters-pausa` stops the sends.
+Prompts never leave. The summary and recommendations do not either. The mod reads up to 60 days of local conversations with the person's own Claude account. What leaves is sealed with the organization key; 100x sees everything (organization, names and scores), the organization and the scores, or scores only, according to question 2. Every person sees a notice once. `/masters-datos` shows the last send exactly as it left; `/masters-pausa` stops the sends.

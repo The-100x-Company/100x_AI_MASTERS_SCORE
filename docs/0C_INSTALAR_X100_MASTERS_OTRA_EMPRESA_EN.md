@@ -13,11 +13,11 @@ One mod serves every company (the plugin is called `x100-masters`; what people s
 **What stays in the clear.** Organization id, person code (derived from their key; the email never leaves), tool (`claude-code`), dates, mod version and key id.
 
 **What 100x sees, according to «What does 100x see?».** The mod sends 100x a copy encrypted with 100x's public key, which only 100x opens.
-- **Names and numbers** (default): name, stable pseudonym, score, categories, level per metric, real level, DNA column, expertise per area and, if the person linked accounts, the combined score.
-- **Numbers only:** the same without name («Usuario NN»).
-- **Nothing:** the mod builds no copy.
+- **Everything (organization, names and scores)** (default): the organization, name, stable pseudonym, score, categories, level per metric, real level, DNA column, expertise per area and, if the person linked accounts, the combined score.
+- **Organization and scores:** the same without name («Usuario NN»).
+- **Scores only, anonymous:** the scores with neither the organization nor the name.
 
-For an organization its owner decides, for everyone. A person on their own decides for themselves (`/masters-datos 100x <nombres|numeros|nada>`). It never carries summary, recommendations, consumption, per-area occupation or any phrase.
+For an organization its owner decides, for everyone. A person on their own decides for themselves (`/masters-datos 100x <todo|anonimo>`). An owner or admin can name organization-wide viewers who are not owners (for example, the HR director) with `/masters-visores email1 email2 …`: the mod turns each email into a key-bound identifier on that computer and the emails never leave. It never carries summary, recommendations, consumption, per-area occupation or any phrase.
 
 **Prompts never leave.** Neither their text nor loose phrases. The mod reads up to 60 days of local conversations with the person's own Claude account. The X-ray phrases and the area evidence stay on the computer.
 
@@ -31,7 +31,7 @@ For an organization its owner decides, for everyone. A person on their own decid
 
 ## Who does what
 
-**Organization admin (once).** The Owner, Primary owner or Admin of the Claude organization. Installs with the page or by asking Claude (below) and answers the questions. The agent generates the key, creates the organization with `/masters-llave <key> <nombres|numeros|nada>`, builds the Managed settings JSON and leaves two texts ready. The admin saves the key in their password manager and pastes the JSON in claude.ai. Nothing is sent to 100x.
+**Organization admin (once).** The Owner, Primary owner or Admin of the Claude organization. Installs with the page or by asking Claude (below) and answers the questions. The agent generates the key, creates the organization with `/masters-llave <key> <todo|organizacion|anonimo>`, builds the Managed settings JSON and leaves two texts ready. The admin saves the key in their password manager and pastes the JSON in claude.ai. Nothing is sent to 100x.
 
 **Each person (nothing).** If the organization uses Claude accounts of the organization, the mod reaches them by itself, with its key, through Managed settings. Delivery **can take a while**: it is checked when Claude Code starts and every hour. If the ranking says the key is missing, paste in the message box the `/masters-llave …` line their admin gave them. Once. With a personal account, install «Only my account»: no key is needed.
 
@@ -48,7 +48,7 @@ Both lead to the same agent and the same questions. The full steps live in [0D_A
 The questions (the recommended option comes first):
 
 1. **Who is it for?** **My whole organization** (only for the Owner, Primary owner or Admin of a Team or Enterprise account: deploys plugin and key through Managed settings) or **Only my account**. A member or personal account goes straight to «Only my account».
-2. **What does 100x see?** **Names and numbers**, **Numbers only** or **Nothing**. For the organization the owner decides, for everyone; for «Only my account», the person.
+2. **What does 100x see?** **Everything (organization, names and scores)**, **Organization and scores** or **Scores only, anonymous**. For the organization the owner decides, for everyone; for «Only my account», the person.
 3. **Do you have another Claude account?** **No**, or **Yes, I want to add it**: `/masters-enlazar` is explained (a code in one account, `/masters-enlazar <code>` in the other; at most 2 accounts; the combined score shows by default).
 4. **Confirm.** A 3-line summary (what is written, what is sent). **Install** or **Cancel**.
 
@@ -65,7 +65,7 @@ The key is a company secret: whoever holds it reads the data of all its computer
 
 ## What 100x does (0.10)
 
-Nothing per organization. `/masters-llave <key> <nombres|numeros|nada>` creates the organization, active, at once (name of the Claude organization, no domains or emails). Whoever holds the key joins the ranking; whoever lacks it gets nothing. 100x adjusts `ve_100x` per organization only if the owner asks (SQL at the end of `deploy/sql/0015_x100_masters_abierto.sql`).
+Nothing per organization. `/masters-llave <key> <todo|organizacion|anonimo>` creates the organization, active, at once (name of the Claude organization, no domains or emails). Whoever holds the key joins the ranking; whoever lacks it gets nothing. 100x adjusts `ve_100x` per organization only if the owner asks (SQL at the end of `deploy/sql/0015_x100_masters_abierto.sql`).
 
 ## Recovering the key
 
@@ -118,7 +118,7 @@ Without a new version in `plugin.json` nobody updates. Managed settings and the 
 
 Anyone joins the score without going through 100x:
 
-- **A person on their own** («Only my account»). Install the plugin and it works, with no key. Their score is only theirs. 100x receives what they decide in «What does 100x see?» (default names and numbers) and an envelope nobody else can open, sealed with a personal key made on their computer. At 100x they show up as «Comunidad».
-- **An organization** («My whole organization»). The Owner, Primary owner or Admin makes the key and pastes `/masters-llave <key> <nombres|numeros|nada>`: the organization is born active, with no approval. The organization is its key.
+- **A person on their own** («Only my account»). Install the plugin and it works, with no key. Their score is only theirs. 100x receives what they decide in «What does 100x see?» (default everything) and an envelope nobody else can open, sealed with a personal key made on their computer. At 100x they show up as «Comunidad».
+- **An organization** («My whole organization»). The Owner, Primary owner or Admin makes the key and pastes `/masters-llave <key> <todo|organizacion|anonimo>`: the organization is born active, with no approval. The organization is its key.
 - **A member without the key** uses the personal score until they paste their admin's `/masters-llave …` line.
 - **Declared limit:** the server cannot check the role against Anthropic; whoever creates an organization with their own key only gets a ranking of the people who hold that key.

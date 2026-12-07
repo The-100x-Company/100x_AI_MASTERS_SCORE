@@ -31,13 +31,19 @@ El plugin se llama `x100-masters`; el producto visible se llama «Tu Claude Scor
 
 | Opción | Qué sale hacia 100x |
 |---|---|
-| **Nombres y números** (Recomendada) | Nombre y puntajes, sin resumen ni recomendaciones. |
-| **Solo números** | Puntajes con un seudónimo (Usuario NN), sin nombre. |
-| **Nada** | Nada. El mod no arma ninguna copia para 100x. |
+| **Todo (organización, nombres y puntajes)** (Recomendada) | La organización, el nombre y los puntajes, sin resumen ni recomendaciones. |
+| **Organización y puntajes** | La organización y los puntajes con un seudónimo (Usuario NN), sin nombre. |
+| **Solo puntajes, anónimo** | Solo puntajes: ni la organización ni las personas. |
 
 - **Toda mi organización:** el owner decide por todas las personas. El servidor guarda la decisión con la organización. Dilo en la descripción.
-- **Solo mi cuenta:** la persona decide por sí misma y puede cambiarla cuando quiera con `/masters-datos 100x <nombres|numeros|nada>`.
+- **Solo mi cuenta:** la persona decide por sí misma y puede cambiarla cuando quiera con `/masters-datos 100x <todo|anonimo>`. «Organización y puntajes» no aplica a una persona sola (equivale a «Solo puntajes, anónimo»): ofrece solo las otras dos opciones.
 - **Miembro cuya organización ya tiene llave** (`~/.claude/remote-settings.json` trae `env.X100_SCORE_KEY`): su owner ya decidió. No hagas la pregunta 2 [?: confirmar con 0.10 que el servidor aplica la decisión de la organización a los miembros].
+
+### Pregunta 2b · ¿Alguien más ve toda la organización sin ser owner? (opcional, solo «Toda mi organización»)
+
+Opciones: **No** (Recomendada) y **Sí: escribe los correos**.
+
+Con «Sí», dile al owner que ejecute él mismo `/masters-visores correo1 correo2 …` cuando termine la instalación (máximo 200; una lista vacía borra los visores). El mod convierte cada correo en un identificador ligado a la llave de la organización en esa computadora, y los correos no salen. **No pidas los correos en el chat, no los guardes en ningún archivo y no ejecutes el comando tú.**
 
 ### Pregunta 3 · ¿Tienes otra cuenta de Claude?
 
@@ -50,7 +56,7 @@ Con «Sí», explica en pocas líneas, sin ejecutar nada: en una cuenta se escri
 Una última pregunta con un resumen de 3 líneas:
 
 - **Escribe:** qué archivos respalda y escribe (según la ruta) y que la llave nueva se genera aquí y no se muestra.
-- **Envía:** a quién llega qué, según las respuestas 1 y 2 (nombres, números o nada; los prompts nunca salen).
+- **Envía:** a quién llega qué, según las respuestas 1 y 2 (todo, organización y puntajes, o solo puntajes; los prompts nunca salen).
 - **Después:** el aviso que cada persona ve una vez, y los comandos `/masters-datos` y `/masters-pausa`.
 
 Opciones: **Instalar** (Recomendada) y **Cancelar**. Con «Cancelar», no escribas nada y termina. Solo con «Instalar» sigues.
@@ -68,7 +74,7 @@ Opciones: **Instalar** (Recomendada) y **Cancelar**. Con «Cancelar», no escrib
 
 ## Ruta «Toda mi organización»
 
-Entradas: la respuesta a la pregunta 2 (`<modo>` = `nombres`, `numeros` o `nada`). No hay dominios ni lista de personas: **la organización es su llave**. No hay aprobación de 100x: la organización se crea al instante.
+Entradas: la respuesta a la pregunta 2 (`<modo>` = `todo`, `organizacion` o `anonimo`). No hay dominios ni lista de personas: **la organización es su llave**. No hay aprobación de 100x: la organización se crea al instante.
 
 ### Paso 1 · Generar la llave de la organización
 
@@ -179,7 +185,7 @@ Se llega aquí por la pregunta 1, o directo si la cuenta es de miembro o persona
 
    Si el comando `claude` no existe o falla, fusiona en `~/.claude/settings.json` (con respaldo) las llaves `extraKnownMarketplaces` y `enabledPlugins` del archivo https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/deploy/managed-settings.ism-mods.json (sin `env`) y dilo.
 2. **Recargar.** Corre `/reload-plugins` si puedes; si no, pídele reiniciar Claude Code.
-3. **Lo que ve 100x.** Con «Nombres y números» no hay nada que hacer (es lo normal). Con otra opción, pídele escribir `/masters-datos 100x <numeros|nada>` (valores del diseño §11), o ejecútalo tú si el entorno lo permite.
+3. **Lo que ve 100x.** Con «Todo (organización, nombres y puntajes)» no hay nada que hacer (es lo normal). Con «Solo puntajes, anónimo», pídele escribir `/masters-datos 100x anonimo` (valores del diseño §11), o ejecútalo tú si el entorno lo permite.
 4. **Llave de una organización.** Si su admin le dio una línea `/masters-llave …`, la pega la persona, ella misma, en una sesión nueva, y escribe `/clear` después. **No la pidas en el chat, no la escribas tú, no la guardes en archivos.** Sin esa línea el score es solo suyo.
 5. **Verificar.** Pídele escribir `/masters`: debe abrir el panel y mostrar «Mi nivel».
 6. **Otra cuenta.** Con «Sí» en la pregunta 3, explícale `/masters-enlazar` (pregunta 3).
@@ -192,4 +198,4 @@ Si el CLI instaló el plugin o se usó el respaldo por settings, archivo cambiad
 
 ## Qué sale y qué controla la persona (dísela en una línea)
 
-Los prompts nunca salen. El resumen y las recomendaciones tampoco. El mod lee hasta 60 días de conversaciones locales con la propia cuenta de Claude. Lo que sale va sellado con la llave de la organización; 100x ve nombres y números, solo números o nada, según la pregunta 2. Cada persona ve un aviso una vez. `/masters-datos` muestra el último envío tal como salió; `/masters-pausa` detiene los envíos.
+Los prompts nunca salen. El resumen y las recomendaciones tampoco. El mod lee hasta 60 días de conversaciones locales con la propia cuenta de Claude. Lo que sale va sellado con la llave de la organización; 100x ve todo (organización, nombres y puntajes), la organización y los puntajes, o solo puntajes, según la pregunta 2. Cada persona ve un aviso una vez. `/masters-datos` muestra el último envío tal como salió; `/masters-pausa` detiene los envíos.

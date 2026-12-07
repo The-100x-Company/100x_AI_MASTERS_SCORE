@@ -5,7 +5,8 @@
 import { ALL_METRICS, CATEGORIES, levelNumber } from './rubric'
 import { UNMEASURED_FIELD } from './score'
 import { BASELINE } from './baseline'
-import { c, conIdioma, fmt, idiomaActual, localeDe, numero, registrados, t } from './i18n'
+import { c, conIdioma, fmt, idiomaActual, localeDe, NOMBRE_IDIOMA, numero, registrados, t } from './i18n'
+import { banderaDe } from './i18n/banderas'
 import { idiomasDeTextos } from './i18n/texto'
 import type { Idioma } from './i18n'
 import type { Category, MastersProfile, MetricResult, Team, TeamPerson } from '../types'
@@ -1519,6 +1520,26 @@ export const portalFiles = (profile: MastersProfile, team: Team | null = null, t
   return [{ name: `${base}.html`, content: renderPortal(cx, main) }, ...peopleFiles, ...orgFiles, ...siblings]
 }
 
+// The selector's script (browser side): opens and closes the list, moves with the keys, remembers the choice and opens the page of that language.
+const LANG_JS = `(function(){var box=document.getElementById('lang');if(!box)return;var b=document.getElementById('langB'),m=document.getElementById('langM');
+function open(){return !m.hidden}
+function close(back){m.hidden=true;b.setAttribute('aria-expanded','false');if(back)b.focus()}
+function show(){m.hidden=false;b.setAttribute('aria-expanded','true');var on=m.querySelector('[aria-selected="true"]')||m.firstElementChild;if(on)on.focus()}
+function pick(o){var id=o.getAttribute('data-l');if(o.getAttribute('aria-selected')==='true'){close(true);return}try{localStorage.setItem('x100.lang',id)}catch(e){}location.href=o.getAttribute('data-h')+'?lang='+id+location.hash}
+b.addEventListener('click',function(e){e.stopPropagation();if(open())close(false);else show()});
+b.addEventListener('keydown',function(e){if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!open())show()}});
+[].forEach.call(m.children,function(o){o.addEventListener('click',function(){pick(o)})});
+m.addEventListener('keydown',function(e){var it=[].slice.call(m.children),i=it.indexOf(document.activeElement);
+if(e.key==='ArrowDown'){e.preventDefault();it[(i+1)%it.length].focus()}
+else if(e.key==='ArrowUp'){e.preventDefault();it[(i-1+it.length)%it.length].focus()}
+else if(e.key==='Home'){e.preventDefault();it[0].focus()}
+else if(e.key==='End'){e.preventDefault();it[it.length-1].focus()}
+else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(i>-1)pick(it[i])}
+else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true)}
+else if(e.key==='Tab'){close(false)}});
+document.addEventListener('click',function(e){if(open()&&!box.contains(e.target))close(false)});
+})()`
+
 // Everything the page of one language needs, computed once by `portalFiles`.
 type PortalContext = {
   profile: MastersProfile
@@ -1548,7 +1569,10 @@ const renderPortal = (cx: PortalContext, lang: Idioma): string => {
   const omitOpen = `<span class="omit" role="img" data-tip="${esc(PG.omitTip)}" aria-label="${esc(PG.omitTip)}">${candadoIcon(14)}`
   const omitMark = omitted > 0 ? `${omitOpen}<b>${omitted}</b></span>` : ''
   // The first script of the page: `?lang=xx` opens that language's page when it is registered (query and hash travel along).
-  const langScript = `(()=>{try{const m=/[?&]lang=([a-z]{2})/.exec(location.search);if(!m)return;const w=m[1],L=${JSON.stringify(lang)},M=${JSON.stringify(main)},R=${JSON.stringify(registrados())};if(w===L||R.indexOf(w)<0)return;location.replace((w===M?${JSON.stringify(`${base}.html`)}:${JSON.stringify(`${base}.`)}+w+'.html')+location.search+location.hash)}catch(e){}})()`
+  const langScript = `(()=>{try{const m=/[?&]lang=([a-z]{2})/.exec(location.search),K='x100.lang',L=${JSON.stringify(lang)},M=${JSON.stringify(main)},R=${JSON.stringify(registrados())};let w=m?m[1]:null;if(w){try{localStorage.setItem(K,w)}catch(e){}}else{try{w=localStorage.getItem(K)}catch(e){}}if(!w||R.indexOf(w)<0)return;if(w===L){if(!m&&R.length>1)try{history.replaceState(null,'','?lang='+L+location.hash)}catch(e){}return}location.replace((w===M?${JSON.stringify(`${base}.html`)}:${JSON.stringify(`${base}.`)}+w+'.html')+'?lang='+w+location.hash)}catch(e){}})()`
+  // The language selector: a flag button at the top right and a floating list. Choosing a language opens the page of that language.
+  const langs = registrados()
+  const langBox = langs.length < 2 ? '' : `<div class="lang" id="lang"><button type="button" class="lb" id="langB" aria-haspopup="listbox" aria-expanded="false" aria-controls="langM" aria-label="${esc(`${W().langAria}: ${NOMBRE_IDIOMA[lang]}`)}" title="${esc(NOMBRE_IDIOMA[lang])}">${banderaDe(lang)}</button><div class="lm" id="langM" role="listbox" tabindex="-1" aria-label="${esc(W().langAria)}" hidden>${langs.map(id => `<div class="lo" role="option" tabindex="-1" data-l="${id}" data-h="${esc(id === main ? `${base}.html` : `${base}.${id}.html`)}" aria-selected="${id === lang}">${banderaDe(id)}<span>${esc(NOMBRE_IDIOMA[id])}</span></div>`).join('')}</div></div><script>${LANG_JS}</script>`
   const filterTeam = team ?? equipos?.raiz ?? null
   const filters = filterTeam === null ? [] : PORTAL_FILTERS.map(filter => ({ id: filter.id, label: filter.label, all: filter.all, info: filter.info ?? '', measure: filter.measure === true, unit: filter.unit ?? '', options: filter.options(filterTeam) }))
   const teamMeta = team === null ? null : { ...team, personas: [], n: people.length }
@@ -1594,6 +1618,9 @@ canvas#field{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 .tabs{position:sticky;top:0;z-index:20;display:flex;gap:10px;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:16px 16px 22px;background:linear-gradient(var(--paper) 75%,transparent)}
 .tabs::-webkit-scrollbar{display:none}.tabs a:first-child{margin-left:auto}.tabs a:last-child{margin-right:auto}.tabs a{flex:none;white-space:nowrap;color:var(--ink3);text-decoration:none;font-size:clamp(17px,2.2vw,22px);font-weight:470;letter-spacing:-.01em;padding:14px clamp(22px,4vw,44px);border:1px solid var(--hair);border-radius:99px;transition:color .2s,border-color .2s,background .2s}
 .tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--ink);border-color:var(--hair2);background:#15171A}
+.tabs{padding-right:76px}.lang{position:fixed;top:calc(16px + (clamp(17px,2.2vw,22px) * 1.5 + 30px - 44px) / 2);right:16px;z-index:30}.solo .lang{top:16px}.lang::before{content:"";position:absolute;right:100%;top:-10px;bottom:-10px;width:18px;background:linear-gradient(90deg,transparent,var(--paper));pointer-events:none}
+.lb{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;background:var(--paper);border:1px solid var(--hair2);border-radius:99px;font:inherit;color:inherit;cursor:pointer;transition:border-color 180ms cubic-bezier(.16,1,.30,1),background-color 180ms cubic-bezier(.16,1,.30,1)}.lb:hover,.lb[aria-expanded=true]{border-color:var(--ink3);background:#15171A}.lb svg,.lo svg{display:block;width:24px;height:16px;flex:none;border-radius:3px;overflow:hidden}
+.lm{position:absolute;right:0;top:calc(100% + 6px);z-index:40;padding:4px;min-width:168px;background:#15171A;border:1px solid var(--hair2);border-radius:6px}.lo{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:4px;font-size:15px;color:var(--ink3);cursor:pointer;white-space:nowrap;transition:background-color 180ms cubic-bezier(.16,1,.30,1),color 180ms cubic-bezier(.16,1,.30,1)}.lo:hover,.lo:focus-visible{background:#1C1F24;color:var(--ink);outline:0}.lo[aria-selected=true]{color:var(--ink);font-weight:500}
 .wrap{position:relative;max-width:1240px;margin:0 auto;padding:0 clamp(16px,3.2vw,48px) clamp(16px,3.2vw,48px)}
 .hero{min-height:calc(100vh - 60px);display:flex;flex-direction:column;justify-content:center;gap:16px;padding-bottom:24px}
 h1{font-weight:470;font-size:clamp(2.6rem,7.5vw,7rem);letter-spacing:-.045em;line-height:.9;margin:0}
@@ -1772,6 +1799,7 @@ ${areasKit.css /* areas: */}
 .anon [data-ax=arch],.anon [data-ax=area],.anon button[data-pf=arch],.anon button[data-pf=area],.anon .tw-k{display:none}
 </style></head><body${company || x100 ? '' : ' class="solo"'}><canvas id="field"></canvas><div id="gtip" role="tooltip" hidden></div>
 ${company || x100 ? `<nav class="tabs"><a href="#mi-nivel" data-tab="me" class="on">${esc(PG.tabMe)}</a>${company ? `<a href="#ranking" data-tab="rank">${esc(rankName)}</a>` : ''}${x100 ? `<a href="#${TAB_100X}" data-tab="x">100x</a>` : ''}</nav>` : ''}
+${langBox}
 <div class="wrap">
 <div id="pane-me">
 <header class="hero" id="mi-nivel">
