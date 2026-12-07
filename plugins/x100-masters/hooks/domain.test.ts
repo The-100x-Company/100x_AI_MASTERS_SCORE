@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-import { b64u, parDeInstalacion, parseLlave } from './cripto'
+import { b64u, huellaOrg, parDeInstalacion, parseLlave } from './cripto'
 
 // A company key made for the test: without one the mod registers nothing (0.7.0).
 const KEY_TEXT = `k1.${b64u(new Uint8Array(32).fill(5))}`
@@ -20,7 +20,7 @@ const registration = async ($: Parameters<TestBody>[0], on: Parameters<TestBody>
   else on('session.identity', () => ({ value: { kind: 'claude.ai', email: account.emailAddress, organizationId: account.organizationUuid ?? '', isVerified: true } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('http.fetch', (_$, e) => {
-    if (/x100_masters_registro/.test(e.url)) seen(JSON.parse(String(e.init?.body ?? '{}')) as Body)
+    if (/x100_masters_registro2/.test(e.url)) seen(JSON.parse(String(e.init?.body ?? '{}')) as Body)
 
     return { deny: 'offline' }
   })
@@ -49,4 +49,30 @@ test('the engine identity of a personal plan registers the same way', async ($, 
   const body = await registration($, on, { emailAddress: 'ana@ismomotors.com', organizationUuid: 'personal-org' }, 'answer')
   expect(body?.p_dominio).toBe('ismomotors.com')
   expect(body?.p_organizacion).toBe('personal-org')
+})
+
+// 0.10 (D1): the registration goes first by the fingerprint of the key: no domain, no organization id, no email.
+test('0.10: the first registration is by the fingerprint of the key and carries no domain nor organization', async ($, on) => {
+  let first: Record<string, string> | null = null
+  const done = new Promise<void>(resolve => {
+    on('store.get', () => ({ value: undefined }))
+    on('store.set', () => ({ value: undefined }))
+    on('fs.read', (_$, e) => (/\.claude\.json$/.test(e.path) ? { value: JSON.stringify({ oauthAccount: { emailAddress: 'ana@ismomotors.com' } }) } : /remote-settings\.json$/.test(e.path) ? { value: JSON.stringify({ env: { X100_SCORE_KEY: KEY_TEXT } }) } : { deny: 'no file' }))
+    on('session.identity', () => ({ deny: 'guard' }))
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    on('http.fetch', (_$, e) => {
+      if (/x100_masters_registro3/.test(e.url) && first === null) {
+        first = JSON.parse(String(e.init?.body ?? '{}')) as Record<string, string>
+        resolve()
+      }
+
+      return { deny: 'offline' }
+    })
+  })
+  await $.command.run({ command: 'masters', args: '' } as Parameters<typeof $.command.run>[0])
+  await done
+  const body = first as unknown as Record<string, string>
+  expect(Object.keys(body).sort()).toEqual(['p_clave_publica', 'p_huella', 'p_persona', 'p_prueba'])
+  expect(body.p_huella).toBe(huellaOrg(KEY))
+  expect(body.p_huella).toMatch(/^[0-9a-f]{64}$/)
 })

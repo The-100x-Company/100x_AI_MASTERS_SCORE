@@ -622,7 +622,7 @@ const PORTAL_JS = String.raw`(() => {
   const T0 = team, P0 = people
   const [X3, XG] = __X100_DATA__
   const X_TAB = '100x', XO = Object.create(null), XR = []
-  XG.forEach(e => { const o = XO[e.o] = XO[e.o] || { f: null, people: [] }; if (e.f) { o.f = e.f; XR.push(e.r) } else if (e.p) { e.p.nombre = fm(T('userN'), { n: e.p.nn }); o.people.push(e.p) } })
+  XG.forEach(e => { const o = XO[e.o] = XO[e.o] || { f: null, people: [] }; if (e.f) { o.f = e.f; XR.push(e.r) } else if (e.p) { if (!e.p.nom) e.p.nombre = fm(T('userN'), { n: e.p.nn }); o.people.push(e.p) } })
   ${HASH_JS}
   let cur = 'rank'
   // Built from the anonymous copies: what they do not carry is not drawn.

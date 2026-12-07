@@ -18,7 +18,9 @@ export type RespuestaGlobal = { filas?: FilaGlobal[] }
 
 // What a copy carries once opened (sobres.ts `Copia`), plus the company's uuid it came under. A copy /5 has no real level,
 // DNA nor areas: those three are null and the tab shows «—» for them.
-export type CopiaAbierta = { empresa: string; org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; potencial: CopiaPotencial | null; talento: CopiaTalento | null; areas: CopiaAreas | null; escala?: string }
+export type CopiaAbierta = { empresa: string; org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; potencial: CopiaPotencial | null; talento: CopiaTalento | null; areas: CopiaAreas | null; escala?: string; nombre?: string; combinado?: CopiaCombinadoAbierta }
+// 0.10: the combined profile a copy may carry (D4): checked field by field before the tab draws it.
+export type CopiaCombinadoAbierta = { puntaje: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number }
 
 // Opened copies are remembered in memory (never in the store) so a refresh opens only the new rows: opening one is a
 // curve multiplication in pure TypeScript.
@@ -48,6 +50,22 @@ const levelsOf = (value: unknown): Record<string, number> => {
 }
 const areasOf = (value: unknown): CopiaAreas | null => (isObject(value) ? { v: typeof value.v === 'string' ? value.v.slice(0, 32) : '', a: levelsOf(value.a), s: levelsOf(value.s) } : null)
 
+// 0.10: a name is plain text and short; nothing that could draw as markup or break a line survives.
+const nombreOf = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined
+  const clean = value.replace(/[\u0000-\u001f\u007f<>&"`]/g, '').trim().slice(0, 60)
+
+  return clean === '' ? undefined : clean
+}
+const combinadoOf = (value: unknown): CopiaCombinadoAbierta | undefined => {
+  if (!isObject(value)) return undefined
+  const puntaje = num(value.puntaje)
+  if (puntaje === null) return undefined
+  const categorias = Object.fromEntries(CATEGORIES.map(category => [category, num(isObject(value.categorias) ? value.categorias[category] : null)])) as Record<Category, number | null>
+
+  return { puntaje, nivel: typeof value.nivel === 'string' ? value.nivel.slice(0, 60) : levelName(puntaje), categorias, cuentas: num(value.cuentas) ?? 2 }
+}
+
 const parseCopia = (text: string, empresa: string, dia: string): CopiaAbierta | null => {
   try {
     const found: unknown = JSON.parse(text)
@@ -58,7 +76,7 @@ const parseCopia = (text: string, empresa: string, dia: string): CopiaAbierta | 
     const niveles: Record<string, number> = {}
     if (isObject(found.niveles)) for (const [id, level] of Object.entries(found.niveles)) if (num(level) !== null) niveles[id] = level as number
 
-    return { empresa, org: typeof found.org === 'string' ? found.org : '', seudo: found.seudo, puntaje, nivel: typeof found.nivel === 'string' ? found.nivel : levelName(puntaje), categorias, niveles, dia, potencial: potencialOf(found.potencial), talento: talentoOf(found.talento), areas: areasOf(found.areas) }
+    return { empresa, org: typeof found.org === 'string' ? found.org : '', seudo: found.seudo, puntaje, nivel: typeof found.nivel === 'string' ? found.nivel : levelName(puntaje), categorias, niveles, dia, potencial: potencialOf(found.potencial), talento: talentoOf(found.talento), areas: areasOf(found.areas), ...(nombreOf(found.nombre) === undefined ? {} : { nombre: nombreOf(found.nombre) as string }), ...(combinadoOf(found.combinado) === undefined ? {} : { combinado: combinadoOf(found.combinado) as CopiaCombinadoAbierta }) }
   } catch {
     return null
   }
@@ -103,7 +121,7 @@ const median = (list: readonly number[]) => {
 // `niveles`: the level (1 to 5) of each metric in the person's latest copy.
 // 0.8.0: `potencial` = the real level, `talento` = the DNA column, `perfil` = the shape of the Expertise (perfil.ts); all
 // empty for a person whose latest copy is /5.
-export type Persona = { usuario: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; activa: boolean; potencial: CopiaPotencial | null; talento: CopiaTalento | null; perfil: Perfil }
+export type Persona = { usuario: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; activa: boolean; potencial: CopiaPotencial | null; talento: CopiaTalento | null; perfil: Perfil; nombre?: string; combinado?: CopiaCombinadoAbierta }
 // `escala`: the scoring scale the day was measured with («0.8»); optional, drawn discreetly in the evolution when it changes.
 export type PuntoDia = { dia: string; media: number; categorias: Record<Category, number | null>; escala?: string }
 export type Organizacion = {
@@ -169,7 +187,7 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
     const personas: Persona[] = seudos.map((seudo, i) => {
       const row = latest.get(seudo) as CopiaAbierta
 
-      return { usuario: fmt(t().global.usuario, { n: String(i + 1).padStart(width, '0') }), seudo, puntaje: row.puntaje, nivel: row.nivel, categorias: row.categorias, niveles: row.niveles, dia: row.dia, activa: row.dia > desde30, potencial: row.potencial ?? null, talento: row.talento ?? null, perfil: perfilDe(row.areas?.a ?? {}) }
+      return { usuario: fmt(t().global.usuario, { n: String(i + 1).padStart(width, '0') }), seudo, puntaje: row.puntaje, nivel: row.nivel, categorias: row.categorias, niveles: row.niveles, dia: row.dia, activa: row.dia > desde30, potencial: row.potencial ?? null, talento: row.talento ?? null, perfil: perfilDe(row.areas?.a ?? {}), ...(row.nombre === undefined ? {} : { nombre: row.nombre }), ...(row.combinado === undefined ? {} : { combinado: row.combinado }) }
     })
     const active = seudos.filter(seudo => (latest.get(seudo) as CopiaAbierta).dia > desde30)
     const scores = active.map(seudo => (latest.get(seudo) as CopiaAbierta).puntaje)

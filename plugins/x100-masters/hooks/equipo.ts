@@ -10,7 +10,7 @@ import type { CifradoAdmin, Combinado } from './sobres'
 
 // A row of `x100_masters_equipo2`.
 export type FilaEquipo = { persona: string; yo?: boolean; herramienta?: string; dia: string; enviado?: string; cifrado: string; cifrado_admin?: string | null }
-export type RespuestaEquipo = { empresa?: string | null; empresa_id?: string | null; admin?: boolean; corte?: string; filas?: FilaEquipo[]; combinado?: string | null }
+export type RespuestaEquipo = { empresa?: string | null; empresa_id?: string | null; admin?: boolean; corte?: string; filas?: FilaEquipo[]; combinado?: string | null; ve_100x?: string; combina?: boolean }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const num = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)

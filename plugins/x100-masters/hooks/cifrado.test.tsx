@@ -1,6 +1,6 @@
 import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-import { b64u, parseLlave, personaK, pruebaDe } from './cripto'
+import { b64u, huellaOrg, parseLlave, personaK, pruebaDe } from './cripto'
 import { personaOf } from './hash'
 import { SCALE_VERSION, dayKey } from './score'
 import { portalFiles } from './visuals'
@@ -19,7 +19,7 @@ const PK = personaK(parseLlave(KEY_TEXT)!, PERSONA)
 const SLOT = `${EMPRESA}|${PK}|k1`
 const DAY = 86_400_000
 
-type Sealed = { esquema: string; dia: string; herramienta: string; cifrado: string; cifrado_admin?: string; copia_100x: string; aporte_100x?: string; llave_id: string }
+type Sealed = { esquema: string; dia: string; herramienta: string; cifrado: string; cifrado_admin?: string; copia_100x?: string; aporte_100x?: string; llave_id: string }
 type Call = { url: string; body: string }
 
 const reply = (value: unknown) => ({ value: { ok: true, status: 200, text: JSON.stringify(value), headers: {} } }) as never
@@ -28,13 +28,19 @@ const wait = async (until: () => boolean) => {
   for (let i = 0; i < 400 && !until(); i++) await new Promise(resolve => setTimeout(resolve, 5))
 }
 
-const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: { key: boolean; store?: [string, unknown][]; refuse?: string; combinado?: () => string | null; empresaNula?: boolean; solo?: 'rechaza' | 'sin-red'; envia?: (sent: Sealed[]) => { status: number; text: string } | null }) => {
+const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: { key: boolean; store?: [string, unknown][]; refuse?: string; combinado?: () => string | null; empresaNula?: boolean; solo?: 'rechaza' | 'sin-red'; envia?: (sent: Sealed[]) => { status: number; text: string } | null; r3?: 'activa' | 'nula' | 'falta'; ve?: string; retira?: 'ok' | 'falta' | 'invalida' }) => {
   // An install whose sweep is closed on the current scale (the past days go only then).
   const mem = new Map<string, unknown>([['barrido', `v4-${SCALE_VERSION}`], ['areasFallo', Date.now()], ...(options.store ?? [])])
   const calls: Call[] = []
   const sobres: Sealed[] = []
   let registered = ''
   const files = new Map<string, string>()
+  const toasts: string[] = []
+  on('ui.toast', (_$, e) => {
+    toasts.push(String((e as { message?: string }).message ?? JSON.stringify(e)))
+
+    return { value: undefined } as never
+  })
   on('store.get', (_$, e) => ({ value: mem.get(e.key) }))
   on('store.set', (_$, e) => {
     mem.set(e.key, e.value)
@@ -57,6 +63,19 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
     if (/registro_solo/.test(e.url) && options.solo === 'rechaza') return { value: { ok: false, status: 400, text: JSON.stringify({ message: 'demasiados registros' }), headers: {} } } as never
     if (/registro_solo/.test(e.url) && options.solo === 'sin-red') return { deny: 'offline' }
     if (/registro_solo/.test(e.url)) return reply({ llave: 'tok-solo', empresa: 'Comunidad', empresa_id: COMUNIDAD, ranking: null, perfil: false, interna: false, solo: true })
+    // 0.10: `r3` = the server has registro3 (`activa`: finds the company; `nula`: no company with that key); absent or `falta`: 0015 is not applied.
+    if (/x100_masters_registro3/.test(e.url)) {
+      if (options.r3 === 'activa') return reply({ llave: 'tok-r3', empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', perfil: false, interna: false, ve_100x: options.ve ?? 'nombres', combina: true })
+      if (options.r3 === 'nula') return reply({ empresa: null })
+
+      return { value: { ok: false, status: 404, text: '{"code":"PGRST202","message":"Could not find the function public.x100_masters_registro3 in the schema cache"}', headers: {} } } as never
+    }
+    if (/x100_masters_retira_solo/.test(e.url)) {
+      if (options.retira === 'falta') return { value: { ok: false, status: 404, text: '{"code":"PGRST202"}', headers: {} } } as never
+      if (options.retira === 'invalida') return { value: { ok: false, status: 400, text: '{"message":"llave no válida"}', headers: {} } } as never
+
+      return reply({ retirada: true })
+    }
     if (/registro2/.test(e.url)) {
       registered = body
       if (options.empresaNula === true) return reply({ empresa: null })
@@ -89,7 +108,9 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], option
   }
   const openPanel = () => $.command.run({ command: 'masters', args: '' } as Parameters<typeof $.command.run>[0])
 
-  return { mem, calls, sobres, files, registered: () => registered, tenPrompts, openPanel }
+  const comando = (command: string, args: string) => $.command.run({ command, args } as Parameters<typeof $.command.run>[0])
+
+  return { mem, calls, sobres, files, toasts, registered: () => registered, tenPrompts, openPanel, comando }
 }
 
 test('round trip: the mod registers with its public key, sends sealed envelopes and rebuilds the ranking from them', async ($, on) => {
@@ -134,7 +155,9 @@ test('round trip: the mod registers with its public key, sends sealed envelopes 
   expect(team.admin).toBe(true)
   expect(team.personas.length).toBe(1)
   expect(team.personas[0]).toMatchObject({ nombre: 'Ana Ruiz', yo: true })
-  expect(typeof team.personas[0]?.resumen).toBe('string')
+  // 0.10 (D7): the summary and the advice stay on the computer: the admin envelope carries only the spend and the role.
+  expect(team.personas[0]?.resumen ?? null).toBeNull()
+  expect(team.personas[0]?.recomendaciones ?? []).toEqual([])
   expect(h.calls.filter(call => /equipo2/.test(call.url))[0]?.body).toBe(JSON.stringify({ p_llave: 'tok-123', p_rol: '' }))
   expect(parseLlave(KEY_TEXT)?.id).toBe('k1')
 })
@@ -254,19 +277,12 @@ test('0.8: the store lock keeps a second session from registering while another 
   expect(h.calls.length).toBe(0)
 })
 
-test('0.8: the own combined profile is kept per registration and forgotten when the server says null', async ($, on) => {
-  let combinado: string | null = null
-  const h = harness($, on, { key: true, store: [['combinadoPropio', { puntaje: 99, nivel: 'x', categorias: {}, cuentas: 2 }]], combinado: () => combinado })
+test('0.10: the combined profile of the ranking answer is ignored: it is neither kept nor forgotten', async ($, on) => {
+  const kept = { puntaje: 99, nivel: 'x', categorias: {}, cuentas: 2 }
+  const h = harness($, on, { key: true, store: [['combinadoPropio', kept]], combinado: () => 'c1.AAAA.BBBB' })
   await h.openPanel()
   await wait(() => h.mem.get('team') !== undefined)
-  // The 0.7.x shape (no slot) never rides in an envelope; the server said null: forgotten.
-  expect(h.mem.get('combinadoPropio')).toBeNull()
-  // A p1 box (anyone can seal to the install's public key) is not accepted as a combined profile.
-  combinado = 'p1.AAAA.BBBB'
-  h.mem.delete('team')
-  await h.openPanel()
-  await wait(() => h.mem.get('team') !== undefined)
-  expect(h.mem.get('combinadoPropio')).toBeNull()
+  expect(h.mem.get('combinadoPropio')).toEqual(kept)
 })
 
 test('the ranking says why it is empty: key missing or key that does not match; a combined profile shows the icon', () => {
@@ -371,4 +387,158 @@ test('0.9.2: while the sweep is still open (another session holds it), a send ca
   await new Promise(resolve => setTimeout(resolve, 150))
   expect(h.sobres.map(sobre => sobre.dia)).toEqual([dayKey(Date.now())])
   expect(h.mem.get('reenvio') ?? []).toEqual([])
+})
+
+// ---- 0.10: Score abierto
+
+type Ultimo = { dia: string; ve: string; solo: boolean; claro: { cifrado: Record<string, unknown>; cifrado_admin?: Record<string, unknown>; copia_100x?: Record<string, unknown> } }
+
+test('0.10 (D1): registration by fingerprint: the alta keeps what 100x sees and whether accounts combine; registro2 is not asked', async ($, on) => {
+  const h = harness($, on, { key: true, r3: 'activa', ve: 'numeros' })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length > 0)
+  expect(h.calls.some(call => /registro2/.test(call.url))).toBe(false)
+  const r3 = JSON.parse(h.calls.find(call => /registro3/.test(call.url))?.body ?? '{}') as Record<string, string>
+  expect(r3.p_persona).toBe(PK)
+  expect(r3.p_huella).toBe(huellaOrg(parseLlave(KEY_TEXT)!))
+  expect(Object.keys(r3).sort()).toEqual(['p_clave_publica', 'p_huella', 'p_persona', 'p_prueba'])
+  expect(h.mem.get('alta')).toMatchObject({ empresa: 'Acme SA', llave: 'tok-r3', ve_100x: 'numeros', combina: true })
+  expect(JSON.parse(h.calls.find(call => /x100_masters_envia/.test(call.url))?.body ?? '{}').p_llave).toBe('tok-r3')
+})
+
+test('0.10 (D1): registro3 without a company (`empresa: null`) goes on to registro2, then to the community, as in 0.9', async ($, on) => {
+  const h = harness($, on, { key: true, r3: 'nula', empresaNula: true })
+  await h.tenPrompts()
+  await wait(() => h.calls.some(call => /registro_solo/.test(call.url)))
+  expect(h.calls.some(call => /registro3/.test(call.url))).toBe(true)
+  expect(h.calls.some(call => /registro2/.test(call.url))).toBe(true)
+})
+
+test('0.10 (D1): a server without registro3 (404, PGRST202) registers through registro2 unchanged; an old alta has no choice and is `numeros`', async ($, on) => {
+  const h = harness($, on, { key: true })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length > 0)
+  expect(h.mem.get('alta')).toMatchObject({ empresa: 'Acme SA', llave: 'tok-123' })
+  expect((h.mem.get('alta') as { ve_100x?: string }).ve_100x).toBeUndefined()
+  expect((h.mem.get('ultimoEnvio') as Ultimo).ve).toBe('numeros')
+})
+
+test('0.10 (D8, D2): the notice is shown once; the name leaves in the copy only from the next send, and only with `nombres`', async ($, on) => {
+  const h = harness($, on, { key: true, r3: 'activa', ve: 'nombres' })
+  await h.tenPrompts()
+  await wait(() => h.mem.get('ultimoEnvio') !== undefined)
+  expect(h.toasts.length).toBe(1)
+  expect(h.toasts[0]).toMatch(/\/masters-datos/)
+  expect(h.toasts[0]).toMatch(/\/masters-pausa/)
+  expect(h.toasts[0]).toMatch(/nombre/)
+  expect(typeof h.mem.get('avisoVisto')).toBe('number')
+  // The first send is before the notice: no name in the copy.
+  expect((h.mem.get('ultimoEnvio') as Ultimo).claro.copia_100x).not.toHaveProperty('nombre')
+  await h.tenPrompts()
+  await wait(() => ((h.mem.get('ultimoEnvio') as Ultimo).claro.copia_100x ?? {}).nombre !== undefined)
+  expect((h.mem.get('ultimoEnvio') as Ultimo).claro.copia_100x?.nombre).toBe('Ana Ruiz')
+  expect(h.toasts.length).toBe(1)
+})
+
+test('0.10 (D2): `numeros` never carries the name', async ($, on) => {
+  const numeros = harness($, on, { key: true, r3: 'activa', ve: 'numeros', store: [['avisoVisto', 1]] })
+  await numeros.tenPrompts()
+  await wait(() => numeros.mem.get('ultimoEnvio') !== undefined)
+  expect((numeros.mem.get('ultimoEnvio') as Ultimo).claro.copia_100x).not.toHaveProperty('nombre')
+  expect(numeros.sobres.every(sobre => /^p1\./.test(sobre.copia_100x ?? ''))).toBe(true)
+  expect(numeros.toasts.length).toBe(0)
+})
+
+test('0.10 (D2): with `nada` no envelope carries a copy', async ($, on) => {
+  const h = harness($, on, { key: true, r3: 'activa', ve: 'nada', store: [['avisoVisto', 1]] })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length > 0)
+  expect(h.sobres.every(sobre => sobre.copia_100x === undefined && /^s1\./.test(sobre.cifrado))).toBe(true)
+  expect((h.mem.get('ultimoEnvio') as Ultimo).claro).not.toHaveProperty('copia_100x')
+})
+
+test('0.10: the ranking answer carries the organization choice and the stored alta follows it', async ($, on) => {
+  const h = harness($, on, { key: true, r3: 'activa', ve: 'numeros' })
+  await h.openPanel()
+  await wait(() => h.mem.get('team') !== undefined)
+  expect(h.mem.get('alta')).toMatchObject({ ve_100x: 'numeros', combina: true })
+})
+
+test('0.10: /masters-datos shows the last send in plain, as it left, and what 100x sees; /masters-pausa stops the sends', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { key: true, r3: 'activa', ve: 'numeros', store: [['avisoVisto', 1]] })
+  const none = await h.comando('masters-datos', '')
+  expect(none.text).toMatch(/Todavía no hay un envío/)
+  await h.tenPrompts()
+  await wait(() => h.mem.get('ultimoEnvio') !== undefined)
+  const shown = (await h.comando('masters-datos', '')) as { text: string; isTextDisplayOnly?: boolean }
+  expect(shown.isTextDisplayOnly).toBe(true)
+  expect(shown.text).toMatch(/100x ve: números\./)
+  const json = shown.text.slice(shown.text.indexOf('{'), shown.text.lastIndexOf('}') + 1)
+  const parsed = JSON.parse(json) as { cifrado: { nombre: string }; cifrado_admin: Record<string, unknown>; copia_100x: Record<string, unknown> }
+  expect(parsed.cifrado.nombre).toBe('Ana Ruiz')
+  expect(Object.keys(parsed.cifrado_admin).sort()).toEqual(['consumo', 'rol'])
+  expect(parsed.copia_100x.seudo).toMatch(/^[0-9a-f]{32}$/)
+  // A company member does not choose what 100x sees.
+  expect(((await h.comando('masters-datos', '100x nada')) as { text: string }).text).toBe('Tu organización decide lo que ve 100x.')
+  // Pause: nothing is sealed nor sent; `estado` only reports; the next call resumes.
+  const before = h.sobres.length
+  expect(((await h.comando('masters-pausa', '')) as { text: string }).text).toMatch(/en pausa/)
+  expect(h.mem.get('pausa')).toBe(true)
+  expect(((await h.comando('masters-pausa', 'estado')) as { text: string }).text).toMatch(/en pausa/)
+  expect(h.mem.get('pausa')).toBe(true)
+  await h.tenPrompts()
+  await new Promise(resolve => setTimeout(resolve, 200))
+  expect(h.sobres.length).toBe(before)
+  expect(((await h.comando('masters-pausa', '')) as { text: string }).text).toBe('Envíos reanudados.')
+  expect(h.mem.get('pausa')).toBe(false)
+})
+
+test('0.10: a person on their own chooses what 100x sees (`nombres` by default); `nada` sends no copy', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { key: false, store: [['avisoVisto', 1]] })
+  expect(((await h.comando('masters-datos', '100x poco')) as { text: string }).text).toMatch(/Escribe/)
+  await h.tenPrompts()
+  await wait(() => h.mem.get('ultimoEnvio') !== undefined)
+  expect((h.mem.get('ultimoEnvio') as Ultimo).ve).toBe('nombres')
+  expect((h.mem.get('ultimoEnvio') as Ultimo).solo).toBe(true)
+  expect(((await h.comando('masters-datos', '100x nada')) as { text: string }).text).toBe('100x ve ahora: nada.')
+  expect(h.mem.get('ve100x')).toBe('nada')
+  const before = h.sobres.length
+  await h.tenPrompts()
+  await wait(() => h.sobres.length > before)
+  expect(h.sobres.slice(before).every(sobre => sobre.copia_100x === undefined)).toBe(true)
+})
+
+const SOLO_VIEJO = { llave: 'tok-solo-viejo', empresa: 'Comunidad', empresa_id: COMUNIDAD, personaK: PK, kid: 'k1', persona: PERSONA, perfil: false, interna: false, at: 1 }
+
+test('0.10 (D14): with a valid organization alta the «Comunidad» token is retired once', async ($, on) => {
+  const ok = harness($, on, { key: true, r3: 'activa', store: [['altaSolo', SOLO_VIEJO]] })
+  await ok.tenPrompts()
+  await wait(() => ok.mem.get('altaSolo') === null)
+  expect(JSON.parse(ok.calls.find(call => /retira_solo/.test(call.url))?.body ?? '{}')).toEqual({ p_llave: 'tok-solo-viejo' })
+  expect(typeof ok.mem.get('soloRetirado')).toBe('number')
+})
+
+test('0.10 (D14): a token the server no longer knows is dropped too', async ($, on) => {
+  const h = harness($, on, { key: true, r3: 'activa', retira: 'invalida', store: [['altaSolo', SOLO_VIEJO]] })
+  await h.tenPrompts()
+  await wait(() => h.mem.get('altaSolo') === null)
+  expect(typeof h.mem.get('soloRetirado')).toBe('number')
+})
+
+test('0.10 (D14): with the function missing (404) the token stays for later', async ($, on) => {
+  const falta = harness($, on, { key: true, r3: 'activa', retira: 'falta', store: [['altaSolo', SOLO_VIEJO]] })
+  await falta.tenPrompts()
+  await wait(() => falta.calls.some(call => /retira_solo/.test(call.url)))
+  await new Promise(resolve => setTimeout(resolve, 100))
+  expect(falta.mem.get('altaSolo')).toMatchObject({ llave: 'tok-solo-viejo' })
+  expect(falta.mem.get('soloRetirado')).toBeUndefined()
+})
+
+test('0.10 (D14): a person who is on their own is not retired from the community', async ($, on) => {
+  const h = harness($, on, { key: false })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length > 0)
+  expect(h.calls.some(call => /retira_solo/.test(call.url))).toBe(false)
 })

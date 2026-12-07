@@ -5,8 +5,7 @@ import type { Llave } from './cripto'
 import { personaOf } from './hash'
 import { buildProfile, dayKey, emptyDay } from './score'
 import type { Usage } from './score'
-import { aadCopia, aadDe, armaSobre, clavePublica } from './sobres'
-import type { Entrada } from './sobres'
+import { aadCopia, aadDe, clavePublica, sellaAporte } from './sobres'
 import { abre } from './cripto'
 import { portalFiles } from './visuals'
 import { VERSION } from './version'
@@ -58,19 +57,9 @@ const GLOBAL_ROWS = [
 
 const usage = (prompts: number, tools: Record<string, number>): Usage =>
   Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => [ago(d), { ...emptyDay(Date.now()), prompts, sessions: 2, quick: prompts / 2, gaps: prompts - 1, tokens: prompts * 6_000, files: 2, first: Date.now() - 7 * 3_600_000, last: Date.now() - 3_600_000, tools }]))
-const entrada = (uso: Usage): Entrada => ({
-  nombre: 'Ana Ruiz',
-  rol: 'user',
-  licencia: null,
-  built: buildProfile('x', uso, {}, {}, [], '', Date.now()),
-  talento: { listo: false, par: null, top: ['builder', 'data'], puntajes: {} },
-  areas: null,
-  consumo: { entrada: 0, salida: 0, cache_leida: 0, cache_escrita: 0, llamadas: 0, dias: 0 },
-  combinado: null,
-  aporte: { uso, texto: { criterios: { level: 4, evaluator: 'haiku', model: 'haiku', at: '' } }, dayText: {} },
-})
+// 0.10: the envelope no longer carries the contribution; the combine code still opens one sealed the 0.9 way.
 const aporte = (llave: Llave, empresa: string, persona: string, uso: Usage) =>
-  armaSobre({ llave, empresaId: empresa, empresa: 'X', persona, perfil: true, version: '0.7.0', para: publicaDe(PRIVATE) }, hoy, '', entrada(uso)).aporte_100x as string
+  sellaAporte({ llave, empresaId: empresa, empresa: 'X', persona, perfil: true, version: '0.7.0', para: publicaDe(PRIVATE) }, hoy, { persona, uso, texto: { criterios: { level: 4, evaluator: 'haiku', model: 'haiku', at: '' } }, dayText: {} })
 const APORTES = (): RespuestaAportes => ({
   perfiles: [
     {
@@ -196,57 +185,18 @@ test('the tab opens the sealed rows, orders the table, opens an organization and
   expect(reg.p_prueba).toMatch(/^[0-9a-f]{64}$/)
 })
 
-test('round trip: contributions → combined profile → ranking row; the next envelope carries it and the ranking orders by it with the icon', async ($, on) => {
-  const h = harness($, on, { privada: true })
-  // 1. Opening the panel asks 100x's server for the contributions and sends back one sealed result per account.
+test('0.10: 100x no longer combines: no contributions are asked for nor sent, and the combined profile of the ranking answer is ignored', async ($, on) => {
+  const h = harness($, on, { privada: true, store: [['combinadoAt', Date.now() - 61 * 60_000]] })
   await h.openPanel()
-  await wait(() => h.combinados.size >= 2)
-  expect([...h.combinados.keys()].sort()).toEqual([`${E100}|${PERSONA}`, `${E2}|${OTRA}`].sort())
-  expect(h.calls.filter(call => /x100_masters_aportes/.test(call.url)).length).toBe(1)
-  const sent = h.calls.find(call => /x100_masters_combina/.test(call.url))?.body ?? ''
-  for (const secret of ['puntaje', 'cuentas', b64u(PRIVATE), b64u(K100.bytes)]) expect(sent.includes(secret)).toBe(false)
-  expect(typeof h.mem.get('combinadoAt')).toBe('number')
-  // 2. The install's own ranking call hands its sealed result back; the mod opens it with its pair and keeps it.
+  await wait(() => h.calls.some(call => /x100_masters_global/.test(call.url)))
   h.mem.delete('team')
   await h.openPanel()
-  await wait(() => (h.mem.get('combinadoPropio') as { combinado?: unknown } | null | undefined)?.combinado !== undefined)
-  const own = (h.mem.get('combinadoPropio') as { combinado: { puntaje: number; cuentas: number } }).combinado
-  expect(own.cuentas).toBe(2)
-  expect(h.calls.filter(call => /x100_masters_aportes/.test(call.url)).length).toBe(1) // once an hour
-  // 3. The next envelope's ranking row carries the combined profile.
+  await wait(() => h.calls.some(call => /equipo2/.test(call.url)))
+  await new Promise(resolve => setTimeout(resolve, 150))
+  expect(h.calls.some(call => /x100_masters_(aportes|combina)/.test(call.url))).toBe(false)
+  expect(h.combinados.size).toBe(0)
+  // The envelope carries no contribution for 100x.
   await h.tenPrompts()
-  const today = dayKey(Date.now())
-  await wait(() => h.sobres.some(sobre => sobre.dia === today && /"combinado"/.test(abre([K100], aadDe(E100, PERSONA, 'claude-code', today, 'cifrado'), sobre.cifrado) ?? '')))
-  const last = [...h.sobres].reverse().find(sobre => sobre.dia === today)
-  const row = JSON.parse(abre([K100], aadDe(E100, PERSONA, 'claude-code', today, 'cifrado'), last?.cifrado ?? '') ?? 'null') as { puntaje: number; combinado?: { puntaje: number; cuentas: number } }
-  expect(row.combinado).toMatchObject({ puntaje: own.puntaje, cuentas: 2 })
-  // 4. A colleague between the person's own score and the combined one: the ranking puts the person first and draws the icon.
-  expect(row.puntaje).toBeLessThan(own.puntaje - 1)
-  h.setBea(Math.round((row.puntaje + own.puntaje) / 2))
-  h.mem.delete('team')
-  await h.openPanel()
-  await wait(() => (h.mem.get('team') as { team: Team | null } | undefined)?.team?.personas.length === 2)
-  const team = (h.mem.get('team') as { team: Team }).team
-  expect(team.personas.map(person => person.nombre)).toEqual(['Ana Ruiz', 'Bea Soto'])
-  expect(team.personas[0]?.combinado).toMatchObject({ puntaje: own.puntaje, cuentas: 2 })
-  expect(team.personas[1]?.combinado).toBeUndefined()
-  const files = portalFiles(syntheticProfile(team), team, syntheticTalent())
-  const all = files.map(file => file.content).join('\n')
-  expect(all).toContain('Varias cuentas')
-  expect(all.match(/"combinado":/g)?.length).toBe(1)
-  // Nothing opened is in the store: no private key, no combined result in plain.
-  const stored = everyText(h.mem)
-  expect(stored.includes(b64u(PRIVATE))).toBe(false)
-  expect(stored.includes(b64u(K100.bytes))).toBe(false)
-})
-
-test('the combined profile is asked for at most once an hour', async ($, on) => {
-  const h = harness($, on, { privada: true, store: [['combinadoAt', Date.now() - 10 * 60_000]] })
-  await h.openPanel()
-  await new Promise(resolve => setTimeout(resolve, 100))
-  expect(h.calls.some(call => /x100_masters_aportes/.test(call.url))).toBe(false)
-  h.mem.set('combinadoAt', Date.now() - 61 * 60_000)
-  await h.openPanel()
-  await wait(() => h.calls.some(call => /x100_masters_aportes/.test(call.url)))
-  expect(h.calls.filter(call => /x100_masters_aportes/.test(call.url)).length).toBe(1)
+  await wait(() => h.sobres.length > 0)
+  expect(h.sobres.every(sobre => (sobre as { aporte_100x?: string }).aporte_100x === undefined)).toBe(true)
 })

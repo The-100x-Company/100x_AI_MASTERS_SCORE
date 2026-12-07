@@ -55,7 +55,11 @@ export const panel = {
   comando: {
     masters: 'Tu AI Score (The 100x Co): tus Spiderweb Charts y cómo subir',
     llave: 'Guarda la llave de tu empresa para AI Score (sin argumento: de dónde se lee)',
-    pistaLlave: '[llave]',
+    pistaLlave: '[llave] [nombres|numeros|nada]',
+    datos: 'Muestra el último envío tal como salió y qué ve 100x (con «100x nombres|numeros|nada» eliges qué ve, si usas AI Score por tu cuenta)',
+    pistaDatos: '[100x nombres|numeros|nada]',
+    pausa: 'Pausa o reanuda los envíos de AI Score (tu panel local sigue)',
+    pistaPausa: '[estado]',
     portalAbierto: 'Portal abierto en el navegador.',
     panelAbierto: '{titulo} abierto.',
   },
@@ -75,6 +79,36 @@ export const panel = {
     yaExiste: 'El dominio {dominio} ya está dado de alta con otra llave: no se guardó. Pide a tu admin la línea /masters-llave vigente.',
     noGuarda: 'No se pudo guardar la llave en este equipo. Vuelve a intentarlo.',
     sinServidor: 'No se pudo pedir el alta de {dominio} (sin conexión): no se guardó. Vuelve a pegar la línea en un rato.',
+    veInvalida: 'Después de la llave escribe nombres, numeros o nada.',
+    creada: 'Llave {id} guardada. {empresa} quedó dada de alta en 100x. 100x ve: {ve}.',
+    sinAltaOrg: 'No se pudo dar de alta {empresa} (sin conexión o sin cupo): no se guardó. Vuelve a pegar la línea en un rato.',
+  },
+  // Lo que ve 100x de cada persona (D2).
+  ve: { nombres: 'nombres', numeros: 'números', nada: 'nada' },
+  datos: {
+    sinEnvio: 'Todavía no hay un envío en este equipo.',
+    titulo: 'Último envío ({dia}). Así salió; cada lector abre solo su parte:',
+    veLinea: '100x ve: {ve}.',
+    pausada: 'Envíos en pausa.',
+    cambiada: '100x ve ahora: {ve}.',
+    laOrganizacionDecide: 'Tu organización decide lo que ve 100x.',
+    invalida: 'Escribe «/masters-datos 100x nombres», «numeros» o «nada».',
+  },
+  pausa: {
+    activa: 'Envíos en pausa. Tu panel local sigue. /masters-pausa los reanuda.',
+    reanudada: 'Envíos reanudados.',
+  },
+  // Aviso de una sola vez (D8): qué sale y a quién.
+  aviso: {
+    empresa: 'Tu puntaje sale cifrado a tu empresa.',
+    solo: 'Tu puntaje sale cifrado y solo tú lo lees.',
+    ve: {
+      nombres: '100x ve tu nombre y tu puntaje.',
+      numeros: '100x ve tu puntaje, sin tu nombre.',
+      nada: '100x no ve nada de ti.',
+    },
+    nunca: 'Nunca salen tus prompts ni tu correo.',
+    comandos: '/masters-datos muestra lo enviado; /masters-pausa detiene los envíos.',
   },
   // Avisos al abrir el portal (openReport): el motivo de cada fallo va en {motivo}, el texto del sistema.
   portal: {

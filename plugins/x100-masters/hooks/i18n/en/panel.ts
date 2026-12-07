@@ -56,7 +56,11 @@ export const panel: Textos['panel'] = {
   comando: {
     masters: 'Your AI Score (The 100x Co): your Spiderweb Charts and how to climb',
     llave: 'Save your company key for AI Score (no argument: where it is read from)',
-    pistaLlave: '[key]',
+    pistaLlave: '[key] [nombres|numeros|nada]',
+    datos: 'Shows the last send as it left and what 100x sees (with "100x nombres|numeros|nada" you choose what it sees, if you use AI Score on your own)',
+    pistaDatos: '[100x nombres|numeros|nada]',
+    pausa: 'Pauses or resumes AI Score sends (your local panel keeps working)',
+    pistaPausa: '[estado]',
     portalAbierto: 'Portal opened in the browser.',
     panelAbierto: '{titulo} opened.',
   },
@@ -76,6 +80,36 @@ export const panel: Textos['panel'] = {
     yaExiste: 'The domain {dominio} is already registered with another key: nothing was saved. Ask your admin for the current /masters-llave line.',
     noGuarda: 'The key could not be saved on this computer. Try again.',
     sinServidor: 'Could not request the registration of {dominio} (no connection): nothing was saved. Paste the line again in a while.',
+    veInvalida: 'After the key write nombres, numeros or nada.',
+    creada: 'Key {id} saved. {empresa} is now registered at 100x. 100x sees: {ve}.',
+    sinAltaOrg: 'Could not register {empresa} (no connection or no room): nothing was saved. Paste the line again in a while.',
+  },
+  // What 100x sees of each person (D2).
+  ve: { nombres: 'names', numeros: 'numbers', nada: 'nothing' },
+  datos: {
+    sinEnvio: 'There is no send on this computer yet.',
+    titulo: 'Last send ({dia}). This is how it left; each reader opens only their part:',
+    veLinea: '100x sees: {ve}.',
+    pausada: 'Sends are paused.',
+    cambiada: '100x now sees: {ve}.',
+    laOrganizacionDecide: 'Your organization decides what 100x sees.',
+    invalida: 'Write "/masters-datos 100x nombres", "numeros" or "nada".',
+  },
+  pausa: {
+    activa: 'Sends are paused. Your local panel keeps working. /masters-pausa resumes them.',
+    reanudada: 'Sends resumed.',
+  },
+  // One-time notice (D8): what leaves and to whom.
+  aviso: {
+    empresa: 'Your score leaves sealed to your company.',
+    solo: 'Your score leaves sealed and only you can read it.',
+    ve: {
+      nombres: '100x sees your name and your score.',
+      numeros: '100x sees your score, without your name.',
+      nada: '100x sees nothing of you.',
+    },
+    nunca: 'Your prompts and your email never leave.',
+    comandos: '/masters-datos shows what was sent; /masters-pausa stops the sends.',
   },
   portal: {
     fallaEscribir: 'write: {motivo}',
