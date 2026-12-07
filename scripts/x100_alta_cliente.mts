@@ -144,7 +144,16 @@ console.log(`zip: ${zipPath} (x100-masters ${version}, ${entradas.length} archiv
 if (soloZip) process.exit(0)
 
 // ── Llave: Bitwarden primero ─────────────────────────────────────────────────────────────────────────────────
-const bws = (args: string[]): string => execFileSync('bws', [...args, '--output', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+// Never let an error echo the command line: `secret create` carries the key as an argument.
+const bws = (args: string[]): string => {
+  try {
+    return execFileSync('bws', [...args, '--output', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+  } catch (x) {
+    const code = (x as { status?: unknown }).status
+
+    return die(`bws ${args[0]} ${args[1]} falló (código ${String(code ?? '?')}). Revisa BWS_ACCESS_TOKEN y el proyecto; no se muestra la salida porque puede llevar la llave.`)
+  }
+}
 const jsonPath = join(OUT, `X100_MASTERS_${cli}_MANAGED.json`)
 let llave: string
 let nueva = false

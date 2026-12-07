@@ -99,16 +99,18 @@ footer{margin-top:var(--e6);font-family:var(--f-mono);font-size:11px;color:var(-
     <p class="ruta" data-t="r3">Cierra la app de Claude por completo y ábrela. Cada persona de tu organización lo recibe en su siguiente sesión.</p>
   </li>
   <li class="paso">
-    <h2 data-t="p4">Abre tu score</h2>
+    <h2 data-t="p4">Revisa la llave</h2>
     <p class="ruta" data-t="r4">En Claude Code, escribe:</p>
-    <div class="cmd"><code>/masters</code><button class="copia" data-copia="/masters" aria-label="Copiar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></div>
+    <div class="cmd"><code>/masters-llave</code><button class="copia" data-copia="/masters-llave" aria-label="Copiar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></div>
+    <p class="ruta" data-t="r4b">Debe decir <b>«leída de Managed settings»</b>. Luego <code>/masters</code> abre tu score.</p>
   </li>
 </ol>
 
 <details>
-  <summary data-t="sAntes">¿Ya lo habías intentado instalar?</summary>
+  <summary data-t="sAntes">¿No aparece o ya lo habías intentado instalar?</summary>
   <ul>
     <li data-t="a1">En Claude Code: <code>/plugin</code> › desinstala <b>x100-masters@ism-mods</b> y quita el marketplace <b>ism-mods</b>.</li>
+    <li data-t="a3">Si <code>/masters-llave</code> dice «Sin llave de empresa»: escribe <code>/masters-llave</code>, un espacio y el valor de <code>X100_SCORE_KEY</code> del archivo .json (empieza con <code>k1.</code>). Solo en tu equipo; no lo compartas por chat.</li>
     <li data-t="a2">Borra el archivo <code>ai-score-alta-*.txt</code> de la carpeta <code>.claude</code> de tu usuario: tiene la llave en texto.</li>
   </ul>
 </details>
@@ -140,9 +142,11 @@ footer{margin-top:var(--e6);font-family:var(--f-mono);font-size:11px;color:var(-
     r2:'claude.ai › <b>Organization settings</b> › <b>Claude Code</b> › <b>Managed settings</b>: clear what is there, paste the whole file and save',
     p3:'Restart Claude',
     r3:'Quit the Claude app completely and open it. Everyone in your organization gets it in their next session.',
-    p4:'Open your score',
+    p4:'Check the key',
     r4:'In Claude Code, type:',
-    sAntes:'Tried to install it before?',
+    r4b:'It must say <b>“read from Managed settings”</b>. Then <code>/masters</code> opens your score.',
+    a3:'If <code>/masters-llave</code> says there is no company key: type <code>/masters-llave</code>, a space and the value of <code>X100_SCORE_KEY</code> from the .json file (it starts with <code>k1.</code>). Only on your computer; do not share it in a chat.',
+    sAntes:'Not showing up, or tried to install it before?',
     a1:'In Claude Code: <code>/plugin</code> › uninstall <b>x100-masters@ism-mods</b> and remove the <b>ism-mods</b> marketplace.',
     a2:'Delete the <code>ai-score-alta-*.txt</code> file from your user’s <code>.claude</code> folder: it holds the key in plain text.',
     sNueva:'When a new version comes out',

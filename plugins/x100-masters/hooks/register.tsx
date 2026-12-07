@@ -1646,8 +1646,6 @@ const enlazarCommand = async ($: EngineInterface, args: string): Promise<string>
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    // 0.10.1: the home folder for a plugin read from a local folder (homeOf).
-    fijaHome((await $.env.get('USERPROFILE').catch(() => undefined)) ?? (await $.env.get('HOME').catch(() => undefined)))
     // The language first: the command descriptions are written in it.
     idiomaListo = leeIdioma($).catch(() => undefined)
     await idiomaListo
@@ -1657,6 +1655,13 @@ export const register: Register = on => {
     await $.command.register({ name: 'masters-pausa', description: t().panel.comando.pausa, argumentHint: t().panel.comando.pistaPausa })
     await $.command.register({ name: 'masters-enlazar', description: t().panel.comando.enlazar, argumentHint: t().panel.comando.pistaEnlazar })
     await $.command.register({ name: 'masters-visores', description: t().panel.comando.visores, argumentHint: t().panel.comando.pistaVisores })
+    // 0.10.1: the home folder for a plugin read from a local folder (homeOf). After the commands: a host that refuses the env
+    // must not cost them.
+    try {
+      fijaHome((await $.env.get('USERPROFILE').catch(() => undefined)) ?? (await $.env.get('HOME').catch(() => undefined)))
+    } catch {
+      // No env: homeOf keeps the plugin path, as before 0.10.1.
+    }
     await touchDay($, day => {
       day.sessions += 1
     })
