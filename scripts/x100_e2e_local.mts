@@ -73,7 +73,7 @@ type R = { ok: true; v: any } | { ok: false; err: string }
 // Calls public.<fn>(named => $n) as the `anon` role, like PostgREST does.
 const rpc = async (fn: string, args: Record<string, unknown>): Promise<R> => {
   const keys = Object.keys(args)
-  const call = keys.map((k, i) => `${k} => $${i + 1}::${k === 'p_sobres' || k === 'p_filas' ? 'jsonb' : 'text'}`).join(', ')
+  const call = keys.map((k, i) => `${k} => $${i + 1}::${k === 'p_sobres' || k === 'p_filas' || k === 'p_personas' ? 'jsonb' : 'text'}`).join(', ')
   const params = keys.map(k => (args[k] === null || args[k] === undefined || typeof args[k] === 'string' ? args[k] : JSON.stringify(args[k])))
   await db.exec('set role anon')
   try {
@@ -234,7 +234,7 @@ await step('3', async () => {
   ok('3 el cifrado trae puntaje real de la persona (no el día pasado)', eq.team.personas.every((p: any) => p.puntaje > 0 && p.metricas && Object.keys(p.metricas).length > 0))
   const admin = must(await rpc('x100_masters_equipo2', { p_llave: tokens.a2 as string, p_rol: 'admin' }), 'equipo2 admin')
   const eqAdmin = E.construyeEquipo(admin, [K_A])
-  ok('3 con p_rol=admin se abre cifrado_admin (resumen/consumo); sin rol no', eqAdmin.team.admin === true && eqAdmin.team.personas.every((p: any) => typeof p.resumen === 'string') && eq.team.personas.every((p: any) => p.resumen === undefined))
+  ok('3 con p_rol=admin se abre cifrado_admin (consumo; 0.10 D7: ya sin resumen); sin rol no', eqAdmin.team.admin === true && eqAdmin.team.personas.every((p: any) => p.consumo !== null && p.consumo !== undefined) && eq.team.personas.every((p: any) => p.consumo === undefined || p.consumo === null))
   const otra = E.construyeEquipo(eqA, [K_B])
   ok('3 una persona con la llave de OTRA empresa (K_B) no abre nada de A', otra.abiertas === 0 && otra.omitidas === 3 && otra.team.estado === 'no-coincide', `abiertas=${otra.abiertas} omitidas=${otra.omitidas}`)
   const otraI = E.construyeEquipo(eqA, [K_I])
@@ -337,8 +337,8 @@ await step('6', async () => {
   ok('6 las dos instalaciones quedan con el perfil fijado en el alta', inst[0].n === 2, JSON.stringify(inst[0]))
   const ctxA = ctxDe(K_A, altaA.empresa_id, altaA.empresa, emails.dualA, true)
   const ctxI = ctxDe(K_I, altaI.empresa_id, altaI.empresa, emails.dualI, true)
-  const sA = S.armaSobre(ctxA, hoy, AHORA, entradaDe(0, NOMBRES.dualA as string, aporteDe(6)))
-  const sI = S.armaSobre(ctxI, hoy, AHORA, entradaDe(1, NOMBRES.dualI as string, aporteDe(14)))
+  const sA = { ...S.armaSobre(ctxA, hoy, AHORA, entradaDe(0, NOMBRES.dualA as string, aporteDe(6))), aporte_100x: S.sellaAporte(ctxA, hoy, { persona: ctxA.abierta ?? ctxA.persona, ...aporteDe(6) }) } // 0.10: el sobre ya no lleva aporte; se sella aparte para el trabajo de combinar que sigue en el servidor
+  const sI = { ...S.armaSobre(ctxI, hoy, AHORA, entradaDe(1, NOMBRES.dualI as string, aporteDe(14))), aporte_100x: S.sellaAporte(ctxI, hoy, { persona: ctxI.abierta ?? ctxI.persona, ...aporteDe(14) }) }
   ok('6 el sobre trae aporte_100x (perfil=true)', typeof sA.aporte_100x === 'string' && typeof sI.aporte_100x === 'string')
   must(await envia(altaA.llave, [sA]), 'envia dual A')
   must(await envia(altaI.llave, [sI]), 'envia dual I')
@@ -555,8 +555,7 @@ await step('11', async () => {
   ok('11 la huella de A, B, la interna y la pendiente coincide con la calculada en el cliente', [['A', K_A], ['B', K_B], ['I', K_I]].every(([c, k]: any) => emp.find((e: any) => e.id === empresaId[c])?.huellas[0] === huellaDe(k)) && emp.find((e: any) => e.id === pend.empresa_id)?.huellas[0] === huellaDe(KP))
   ok('11 una empresa sin verificador queda sin huellas', emp.find((e: any) => e.id === empresaId.C)?.huellas.length === 0)
   const previas = emp.filter((e: any) => !e.interna && !e.comunidad)
-  ok('11 toda empresa previa que no es interna ni comunidad queda en ve_100x = numeros', previas.length >= 4 && previas.every((e: any) => e.ve_100x === 'numeros'), previas.map((e: any) => e.ve_100x).join())
-  ok('11 la interna y la comunidad quedan en el valor por defecto (nombres)', emp.filter((e: any) => e.interna || e.comunidad).every((e: any) => e.ve_100x === 'nombres'))
+  ok('11 D17: toda empresa previa (también la interna y la comunidad) queda en ve_100x = todo', previas.length >= 4 && emp.every((e: any) => e.ve_100x === 'todo'), emp.map((e: any) => e.ve_100x).join())
   ok('11 ninguna empresa previa bloquea el combinado', emp.every((e: any) => e.bloquea_combinado === false))
 
   // ── registro3 ──
@@ -566,9 +565,9 @@ await step('11', async () => {
     return rpc('x100_masters_registro3', { p_persona: pk, p_clave_publica: clave, p_prueba: C.pruebaDe(llave, pk, clave), p_huella: huellaDe(llave), ...over })
   }
   const r3a = await reg3(K_A, 'r3.uno@a.test')
-  ok('11 registro3 con la prueba y la huella buenas -> token, empresa_id, ve_100x y combina', r3a.ok && /^[0-9a-f]{64}$/.test(r3a.v.llave) && r3a.v.empresa_id === empresaId.A && r3a.v.empresa === 'Cliente A' && r3a.v.ve_100x === 'numeros' && r3a.v.combina === true && r3a.v.perfil === false && r3a.v.interna === false, errTxt(r3a))
+  ok('11 registro3 con la prueba y la huella buenas -> token, empresa_id, ve_100x y combina', r3a.ok && /^[0-9a-f]{64}$/.test(r3a.v.llave) && r3a.v.empresa_id === empresaId.A && r3a.v.empresa === 'Cliente A' && r3a.v.ve_100x === 'todo' && r3a.v.combina === true && r3a.v.perfil === false && r3a.v.interna === false, errTxt(r3a))
   const r3i = await reg3(K_I, 'r3.interna@x.test')
-  ok('11 registro3 en la interna -> interna=true', r3i.ok && r3i.v.interna === true && r3i.v.ve_100x === 'nombres', errTxt(r3i))
+  ok('11 registro3 en la interna -> interna=true', r3i.ok && r3i.v.interna === true && r3i.v.ve_100x === 'todo', errTxt(r3i))
   const pkD = pkOf(K_A, 'r3.dos@a.test')
   let r: R = await reg3(K_A, 'r3.dos@a.test', { p_prueba: C.pruebaDe(K_B, pkD, S.clavePublica(K_A, pkD)) })
   ok('11 registro3 con prueba de otra llave -> «llave de empresa no coincide»', rechazo(r, /llave de empresa no coincide/), errTxt(r))
@@ -579,7 +578,7 @@ await step('11', async () => {
   r = await reg3(K_A, 'r3.dos@a.test', { p_huella: 'xyz' })
   ok('11 registro3 con huella mal formada -> «huella no válida»', rechazo(r, /huella no válida/), errTxt(r))
   const r3p = await reg3(KP, 'jefa@pend.test')
-  ok('11 registro3 funciona con una empresa que 0013 dejó «pendiente» (la llave es la prueba)', r3p.ok && r3p.v.empresa_id === pend.empresa_id && /^[0-9a-f]{64}$/.test(r3p.v.llave) && r3p.v.ve_100x === 'numeros', errTxt(r3p))
+  ok('11 registro3 funciona con una empresa que 0013 dejó «pendiente» (la llave es la prueba)', r3p.ok && r3p.v.empresa_id === pend.empresa_id && /^[0-9a-f]{64}$/.test(r3p.v.llave) && r3p.v.ve_100x === 'todo', errTxt(r3p))
   const r3r = await reg3(K_A, 'r3.uno@a.test')
   ok('11 registro3 repetido de la misma persona da otro token y no duplica la instalación', r3r.ok && r3r.v.llave !== r3a.v.llave && (await sql(`select count(*)::int n from x100_masters.instalaciones where empresa = $1 and persona = $2`, [empresaId.A, pkOf(K_A, 'r3.uno@a.test')]))[0].n === 1, errTxt(r3r))
   for (let i = 0; i < 6; i++) await reg3(K_A, 'r3.uno@a.test')
@@ -596,53 +595,122 @@ await step('11', async () => {
   const ao = must(await alta('Org Abierta', C.verificadorHex(KO)), 'alta_org')
   ok('11 alta_org crea una empresa activa', ao.estado === 'activa' && typeof ao.empresa_id === 'string')
   const fo = (await sql(`select nombre, estado, dominios, verificadores, huellas, ve_100x, interna, comunidad from x100_masters.empresas where id = $1`, [ao.empresa_id]))[0]
-  ok('11 la fila de alta_org: sin dominio, ve_100x por defecto = nombres, huella y verificador de la llave, ni interna ni comunidad', fo.nombre === 'Org Abierta' && fo.estado === 'activa' && fo.dominios.length === 0 && fo.ve_100x === 'nombres' && fo.huellas[0] === huellaDe(KO) && fo.verificadores[0] === C.verificadorHex(KO) && !fo.interna && !fo.comunidad, JSON.stringify(fo))
+  ok('11 la fila de alta_org: sin dominio, ve_100x por defecto = todo, huella y verificador de la llave, ni interna ni comunidad', fo.nombre === 'Org Abierta' && fo.estado === 'activa' && fo.dominios.length === 0 && fo.ve_100x === 'todo' && fo.huellas[0] === huellaDe(KO) && fo.verificadores[0] === C.verificadorHex(KO) && !fo.interna && !fo.comunidad, JSON.stringify(fo))
   r = await alta('Otro Nombre', C.verificadorHex(KO))
   ok('11 una segunda alta_org con el mismo verificador responde «existe» y no crea otra fila', r.ok && r.v.estado === 'existe' && r.v.empresa_id === ao.empresa_id && (await sql(`select count(*)::int n from x100_masters.empresas where huellas @> array[$1::text]`, [huellaDe(KO)]))[0].n === 1, errTxt(r))
   r = await alta('x', C.verificadorHex(KO2))
   ok('11 alta_org con nombre demasiado corto -> «nombre no válido»', rechazo(r, /nombre no válido/), errTxt(r))
   r = await alta('N'.repeat(61), C.verificadorHex(KO2))
   ok('11 alta_org con nombre de más de 60 caracteres -> «nombre no válido»', rechazo(r, /nombre no válido/), errTxt(r))
-  r = await alta('Org Dos', C.verificadorHex(KO2), 'todo')
+  for (const malo of ['nada', 'numeros', 'nombres', 'TODO', '']) {
+    r = await alta('Org Dos', C.verificadorHex(KO2), malo)
+    ok(`11 alta_org con ve_100x «${malo}» (valor viejo o fuera de lista) -> «ve_100x no válido»`, rechazo(r, /ve_100x no válido/), errTxt(r))
+  }
+  r = await alta('Org Dos', C.verificadorHex(KO2), 'basura')
   ok('11 alta_org con ve_100x fuera de lista -> «ve_100x no válido»', rechazo(r, /ve_100x no válido/), errTxt(r))
   r = await alta('Org Dos', 'xyz')
   ok('11 alta_org con verificador mal formado -> «verificador no válido»', rechazo(r, /verificador no válido/), errTxt(r))
-  const ao2 = must(await alta('Org Numeros', C.verificadorHex(KO2), 'numeros'), 'alta_org numeros')
-  const aoN = must(await alta('Org Nada', C.verificadorHex(KN0), 'nada'), 'alta_org nada')
+  const ao2 = must(await alta('Org Organizacion', C.verificadorHex(KO2), 'organizacion'), 'alta_org organizacion')
+  const aoN = must(await alta('Org Anonima', C.verificadorHex(KN0), 'anonimo'), 'alta_org anonimo')
   const ves = await sql(`select id, ve_100x from x100_masters.empresas where id in ($1, $2)`, [ao2.empresa_id, aoN.empresa_id])
-  ok('11 alta_org respeta ve_100x pedido (numeros, nada)', ves.find((x: any) => x.id === ao2.empresa_id)?.ve_100x === 'numeros' && ves.find((x: any) => x.id === aoN.empresa_id)?.ve_100x === 'nada')
+  ok('11 alta_org respeta ve_100x pedido (organizacion, anonimo)', ves.find((x: any) => x.id === ao2.empresa_id)?.ve_100x === 'organizacion' && ves.find((x: any) => x.id === aoN.empresa_id)?.ve_100x === 'anonimo')
   const r3o = must(await reg3(KO, 'persona.uno@org.test'), 'registro3 org')
-  ok('11 registro3 en la empresa creada por alta_org (ve_100x = nombres)', r3o.empresa_id === ao.empresa_id && r3o.empresa === 'Org Abierta' && r3o.ve_100x === 'nombres')
+  ok('11 registro3 en la empresa creada por alta_org (ve_100x = todo)', r3o.empresa_id === ao.empresa_id && r3o.empresa === 'Org Abierta' && r3o.ve_100x === 'todo')
   const r3n = must(await reg3(KN0, 'persona.nada@org.test'), 'registro3 nada')
-  ok('11 registro3 en la empresa con ve_100x = nada lo devuelve', r3n.ve_100x === 'nada')
+  ok('11 registro3 en la empresa con ve_100x = anonimo lo devuelve', r3n.ve_100x === 'anonimo')
 
   // ── envia: copia_100x según ve_100x (D2) ──
   const sobreDe = (llave: any, t: any, correo: string, nombre: string, k: number) => S.armaSobre(ctxDe(llave, t.empresa_id, t.empresa, correo, false), hoy, AHORA, entradaDe(k, nombre))
   const sN = sobreDe(KN0, r3n, 'persona.nada@org.test', 'Persona Nada', 0)
   ok('11 (control) el sobre que arma el cliente trae copia_100x', typeof sN.copia_100x === 'string')
   r = await envia(r3n.llave, [sN])
-  ok('11 envia en una empresa con ve_100x = nada guarda el sobre', r.ok && r.v.guardados === 1, errTxt(r))
+  ok('11 envia en una empresa con ve_100x = anonimo guarda el sobre', r.ok && r.v.guardados === 1, errTxt(r))
   const cN = (await sql(`select copia_100x, cifrado from x100_masters.sobres where empresa = $1`, [aoN.empresa_id]))[0]
-  ok('11 con ve_100x = nada copia_100x se guarda como null y el cifrado de la empresa sí', cN.copia_100x === null && cN.cifrado.startsWith('s1.'))
+  ok('11 envia ya no descarta copia_100x en ningún nivel (anonimo): se guarda p1. y el cifrado de la empresa también', cN.copia_100x?.startsWith('p1.') && cN.cifrado.startsWith('s1.'), String(cN.copia_100x).slice(0, 8))
   const sO = sobreDe(KO, r3o, 'persona.uno@org.test', 'Persona Uno', 1)
   r = await envia(r3o.llave, [sO])
   const cO = (await sql(`select copia_100x from x100_masters.sobres where empresa = $1`, [ao.empresa_id]))[0]
-  ok('11 con ve_100x = nombres copia_100x se guarda (p1.)', r.ok && cO.copia_100x.startsWith('p1.'), errTxt(r))
+  ok('11 con ve_100x = todo copia_100x se guarda (p1.)', r.ok && cO.copia_100x.startsWith('p1.'), errTxt(r))
   const sNum = sobreDe(K_A, r3a.v, 'r3.uno@a.test', 'Persona R3', 2)
   r = await envia(tokA, [sNum])
   const cNum = (await sql(`select copia_100x from x100_masters.sobres where empresa = $1 and persona = $2`, [empresaId.A, pkOf(K_A, 'r3.uno@a.test')]))[0]
-  ok('11 con ve_100x = numeros copia_100x se guarda (el recorte a números es del cliente)', r.ok && cNum.copia_100x.startsWith('p1.'), errTxt(r))
+  ok('11 con ve_100x = todo copia_100x se guarda (lo que lleva la copia lo decide el cliente)', r.ok && cNum.copia_100x.startsWith('p1.'), errTxt(r))
   const gl = must(await rpc('x100_masters_global', { p_llave: tokens.i1 as string, p_interna: SECRETO }), 'global')
-  ok('11 global no trae filas de la empresa con ve_100x = nada y sí de la de nombres', !(gl.filas as any[]).some(f => f.empresa === aoN.empresa_id) && (gl.filas as any[]).some(f => f.empresa === ao.empresa_id))
+  const fs = gl.filas as any[]
+  const anon = fs.filter(f => f.empresa === null)
+  ok('11 global: la empresa con ve_100x = anonimo llega con empresa=null y nombre=null (con su copia); la de todo conserva empresa y nombre', anon.length === 1 && anon[0].nombre === null && anon[0].copia_100x === cN.copia_100x && !fs.some(f => f.empresa === aoN.empresa_id) && fs.some(f => f.empresa === ao.empresa_id && f.nombre === 'Org Abierta') && fs.filter(f => f.empresa !== null).every(f => typeof f.nombre === 'string'), JSON.stringify(anon).slice(0, 160))
+  const filaAnon = { ...anon[0], copia_100x: C.sellaPara(PARA, new Uint8Array(32).fill(9), S.aadCopia('', 'claude-code', anon[0].dia), JSON.stringify({ org: '', seudo: 'anon-1', puntaje: 50, nivel: 'x', categorias: {}, niveles: {}, dia: anon[0].dia })) }
+  ok('11 global: una fila anonima se abre en el cliente si la copia se selló sin id de empresa (AAD vacío); la sellada con el id (cliente actual) se omite', G.abreFilas(PRIV, [filaAnon]).copias.length === 1 && G.abreFilas(PRIV, anon).omitidas === 1)
+  ok('11 global: el nombre de la empresa anonima no aparece en ningún campo', !JSON.stringify(fs).includes('Org Anonima'))
 
   // ── equipo2 ──
   let eq = must(await rpc('x100_masters_equipo2', { p_llave: r3o.llave }), 'equipo2')
-  ok('11 equipo2 devuelve ve_100x y combina', eq.ve_100x === 'nombres' && eq.combina === true && eq.filas.length === 1 && E.construyeEquipo(eq, [KO]).abiertas === 1, JSON.stringify([eq.ve_100x, eq.combina]))
-  await sql(`update x100_masters.empresas set bloquea_combinado = true, ve_100x = 'nada' where id = $1`, [ao.empresa_id])
+  ok('11 equipo2 devuelve ve_100x y combina', eq.ve_100x === 'todo' && eq.combina === true && eq.filas.length === 1 && E.construyeEquipo(eq, [KO]).abiertas === 1, JSON.stringify([eq.ve_100x, eq.combina]))
+  await sql(`update x100_masters.empresas set bloquea_combinado = true, ve_100x = 'anonimo' where id = $1`, [ao.empresa_id])
   eq = must(await rpc('x100_masters_equipo2', { p_llave: r3o.llave }), 'equipo2 b')
   const rr = must(await reg3(KO, 'persona.uno@org.test'), 'registro3 b')
-  ok('11 equipo2 y registro3 siguen el cambio de 100x (bloquea_combinado, ve_100x)', eq.combina === false && eq.ve_100x === 'nada' && rr.combina === false && rr.ve_100x === 'nada', JSON.stringify([eq.ve_100x, eq.combina, rr.ve_100x, rr.combina]))
-  await sql(`update x100_masters.empresas set bloquea_combinado = false, ve_100x = 'nombres' where id = $1`, [ao.empresa_id])
+  ok('11 equipo2 y registro3 siguen el cambio de 100x (bloquea_combinado, ve_100x)', eq.combina === false && eq.ve_100x === 'anonimo' && rr.combina === false && rr.ve_100x === 'anonimo', JSON.stringify([eq.ve_100x, eq.combina, rr.ve_100x, rr.combina]))
+  await sql(`update x100_masters.empresas set bloquea_combinado = false, ve_100x = 'todo' where id = $1`, [ao.empresa_id])
+
+
+  // ── D21: visores (lista de personas con la vista de admin de toda la organización) ──
+  const tokVis = r3o.llave as string
+  const vp = (n: string) => pkOf(KO, `${n}@org.test`)
+  const regO = async (n: string) => must(await reg3(KO, `${n}@org.test`), `registro3 ${n}`)
+  const visDos = await regO('visor.dos')
+  const visTres = await regO('visor.tres')
+  for (const [t, n, k] of [[visDos, 'visor.dos', 5], [visTres, 'visor.tres', 6]] as [any, string, number][]) {
+    must(await envia(t.llave, [sobreDe(KO, t, `${n}@org.test`, n, k)]), `envia ${n}`)
+  }
+  const visores = (t: string, rol: string | null, lista: unknown) => rpc('x100_masters_visores', { p_llave: t, p_rol: rol, p_personas: lista })
+  const listaDb = async () => (await sql(`select persona from x100_masters.visores where empresa = $1 order by persona`, [ao.empresa_id])).map((x: any) => x.persona as string)
+  const H64 = (c: string) => c.repeat(64)
+  r = await visores(tokVis, null, [H64('a')])
+  ok('11 visores sin rol -> «solo owner o admin»', rechazo(r, /solo owner o admin/), errTxt(r))
+  r = await visores(tokVis, 'member', [H64('a')])
+  ok('11 visores con un rol que no es owner/admin -> «solo owner o admin»', rechazo(r, /solo owner o admin/), errTxt(r))
+  ok('11 visores rechazado no cambia nada', (await listaDb()).length === 0)
+  r = await visores('ff'.repeat(32), 'owner', [])
+  ok('11 visores con un token desconocido -> «llave no válida»', rechazo(r, /llave no válida/), errTxt(r))
+  const malas: [string, unknown][] = [['no es un arreglo', { a: 1 }], ['cadena suelta', JSON.stringify(H64('a'))], ['null', null], ['elemento corto', ['abc']], ['elemento en mayúsculas', [H64('A')]], ['elemento no hex', [H64('g')]], ['elemento de 65', [H64('a') + 'a']], ['elemento número', [123]], ['elemento nulo', [null]], ['una buena y una mala', [H64('a'), 'xyz']], ['201 entradas', Array.from({ length: 201 }, (_, i) => i.toString(16).padStart(64, '0'))]]
+  for (const [que, l] of malas) {
+    r = await visores(tokVis, 'owner', l)
+    ok(`11 visores con lista mala (${que}) -> «lista no válida»`, rechazo(r, /lista no válida/), errTxt(r))
+  }
+  ok('11 ninguna lista mala dejó rastro (la tabla sigue vacía)', (await listaDb()).length === 0)
+  r = await visores(tokVis, 'owner', Array.from({ length: 200 }, (_, i) => i.toString(16).padStart(64, '0')))
+  ok('11 visores acepta exactamente 200 entradas', r.ok && r.v.visores === 200, errTxt(r))
+  const KV = key(134)
+  const pkV = pkOf(KV, 'visor.comunidad@gmail.test')
+  const rsV = must(await rpc('x100_masters_registro_solo', { p_persona: pkV, p_clave_publica: S.clavePublica(KV, pkV) }), 'registro_solo visores')
+  r = await visores(rsV.llave, 'owner', [H64('a')])
+  ok('11 visores desde la empresa comunidad -> «no es de una organización»', rechazo(r, /no es de una organización/), errTxt(r))
+  ok('11 visores de la comunidad no guarda nada', (await sql(`select count(*)::int n from x100_masters.visores where empresa = $1`, [rsV.empresa_id]))[0].n === 0)
+  const adminDe = async (t: string) => { const e = must(await rpc('x100_masters_equipo2', { p_llave: t }), 'equipo2 visor'); return { admin: e.admin, con: e.filas.filter((f: any) => f.cifrado_admin !== undefined).length, n: e.filas.length } }
+  const a0 = await adminDe(visDos.llave)
+  ok('11 antes de listarlo, un miembro sin rol no es admin ni recibe cifrado_admin', a0.admin === false && a0.con === 0 && a0.n >= 3, JSON.stringify(a0))
+  r = await visores(tokVis, 'owner', [vp('visor.dos'), vp('visor.dos'), H64('b')])
+  ok('11 visores reemplaza la lista y quita duplicados (2 distintos de 3 enviados)', r.ok && r.v.visores === 2, errTxt(r))
+  ok('11 la lista quedó en la tabla (sustituyó a las 200)', JSON.stringify(await listaDb()) === JSON.stringify([vp('visor.dos'), H64('b')].sort()), String((await listaDb()).length))
+  const aD = await adminDe(visDos.llave)
+  ok('11 equipo2: la persona listada es admin y todas sus filas traen cifrado_admin', aD.admin === true && aD.con === aD.n && aD.n >= 3, JSON.stringify(aD))
+  const aT = await adminDe(visTres.llave)
+  ok('11 equipo2: otra persona de la misma organización (no listada) no es admin', aT.admin === false && aT.con === 0, JSON.stringify(aT))
+  const aO = await adminDe(tokVis)
+  ok('11 equipo2: quien fijó la lista no es admin por haberla fijado (sin rol ni estar listado)', aO.admin === false && aO.con === 0, JSON.stringify(aO))
+  const eqCom = must(await rpc('x100_masters_equipo2', { p_llave: rsV.llave }), 'equipo2 comunidad')
+  ok('11 equipo2 de la comunidad nunca es admin', eqCom.admin === false)
+  r = await visores(tokVis, 'admin', [vp('visor.tres')])
+  ok('11 visores con rol admin reemplaza otra vez (1 entrada)', r.ok && r.v.visores === 1, errTxt(r))
+  ok('11 tras reemplazar: el visor anterior pierde el admin y el nuevo lo gana', (await adminDe(visDos.llave)).admin === false && (await adminDe(visTres.llave)).admin === true)
+  const otraOrg = must(await reg3(K_A, 'visor.ajeno@a.test'), 'registro3 A visor')
+  must(await visores(tokVis, 'primary_owner', [pkOf(K_A, 'visor.ajeno@a.test')]), 'visores primary_owner')
+  ok('11 visores con primary_owner funciona; un persona_k listado en la organización O no da admin en la A', (await adminDe(visTres.llave)).admin === false && (await adminDe(otraOrg.llave)).admin === false && (await sql(`select count(*)::int n from x100_masters.visores where empresa = $1`, [ao.empresa_id]))[0].n === 1)
+  r = await visores(tokVis, 'owner', [])
+  ok('11 visores con lista vacía la borra y responde 0', r.ok && r.v.visores === 0 && (await listaDb()).length === 0, errTxt(r))
+  ok('11 con la lista vacía nadie es admin por visores', (await adminDe(visTres.llave)).admin === false)
+  r = await rpc('x100_masters_equipo2', { p_llave: visTres.llave, p_rol: 'owner' })
+  ok('11 (control) el rol owner declarado en equipo2 sigue dando admin sin lista', r.ok && r.v.admin === true, errTxt(r))
 
   // ── D12: tope de personas ──
   const cuenta = async () => (await sql(`select count(*)::int n from (select distinct empresa, persona from x100_masters.llaves where not revocada) u`))[0].n as number
@@ -761,14 +829,14 @@ await step('11', async () => {
   ok('11 el grupo viejo queda solo con la otra cuenta', g.cuentas.length === 1 && g.cuentas[0].yo === true)
   await db.exec('set role anon')
   const leidas: string[] = []
-  for (const t of ['parametros', 'enlaces', 'resumenes', 'retiradas']) {
+  for (const t of ['parametros', 'enlaces', 'resumenes', 'retiradas', 'visores']) {
     try {
       await db.query(`select * from x100_masters.${t} limit 1`)
       leidas.push(t)
     } catch {}
   }
   await db.exec('reset role')
-  ok('11 anon no lee las tablas nuevas (parametros, enlaces, resumenes, retiradas)', leidas.length === 0, leidas.join())
+  ok('11 anon no lee las tablas nuevas (parametros, enlaces, resumenes, retiradas, visores)', leidas.length === 0, leidas.join())
 
   // ── Las firmas 0.9.x siguen igual ──
   const f9 = must(await registra(K_A, 'v9.compat@a.test', 'a.test', 'org-a'), 'registro2 0.9')
@@ -782,7 +850,7 @@ await step('11', async () => {
   const e9 = must(await rpc('x100_masters_equipo2', { p_llave: f9.llave }), 'equipo2 0.9')
   ok('11 0.9.x: equipo2 sigue abriendo con K de la empresa', E.construyeEquipo(e9, [K_A]).abiertas >= 1 && e9.empresa === 'Cliente A')
   const g9 = must(await rpc('x100_masters_global', { p_llave: tokens.i1 as string, p_interna: SECRETO }), 'global 0.9')
-  ok('11 0.9.x: global sigue abriéndose con la privada de 100x', g9.filas.length > 0 && G.abreFilas(PRIV, g9.filas).omitidas === 0)
+  ok('11 0.9.x: global sigue abriéndose con la privada de 100x', g9.filas.length > 0 && G.abreFilas(PRIV, g9.filas.filter((f: any) => f.empresa !== null)).omitidas === 0 && G.abreFilas(PRIV, g9.filas.filter((f: any) => f.empresa === null)).omitidas === 1)
   const eqViejo = E.construyeEquipo(must(await rpc('x100_masters_equipo2', { p_llave: tokens.a2 as string }), 'equipo2 a2'), [K_A])
   ok('11 0.9.x: los sobres enviados antes de 0015 se siguen abriendo', eqViejo.abiertas >= 3, String(eqViejo.abiertas))
   r = await rpc('x100_masters_registro3', { p_persona: pkS })
