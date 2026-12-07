@@ -1,7 +1,8 @@
 // The keys of the AI Score (design: docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md, section 2).
 // Since 0.7.1 the key is per ORGANIZATION, not per computer: one computer can host accounts of two companies and each one
 // must seal with its own company's key. For the active account (its organization is the key's name) they are read in this order:
-//   1. `env` of ~/.claude/remote-settings.json: the Managed settings of the organization the account is signed into.
+//   1. The Managed settings of the organization the account is signed into. 0.9.3: from the managed policy as loaded, the
+//      file ~/.claude/remote-settings.json, or the process env (`managedDe`), not from the file alone.
 //      0.8.1: not used when the server already refused that very key for this organization (`ajenas`): on a computer with two
 //      organizations the file can still hold the other one's key, and an account must not stay locked out by it.
 //   2. ~/.claude/x100-score-keys.json: the file `/masters-llave` writes, one entry per organization.
@@ -56,6 +57,27 @@ const envOf = (raw: unknown): Record<string, unknown> => {
 }
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() !== '' ? value : undefined)
+
+// 0.9.3: the organization's Managed settings, wherever they reach this session. The Desktop app does not always write `env` to
+// ~/.claude/remote-settings.json, so that file alone left whole teams without their key. Per variable, in this order:
+//   1. `env` of the managed policy as the engine loaded it (`$.settings.read({ source: 'policy' })`);
+//   2. `env` of ~/.claude/remote-settings.json;
+//   3. the session's process env, only when ~/.claude/settings.json does not hold that very value (that one keeps its own,
+//      stricter rule in `llavesDe`).
+// Pure: answers an object shaped like a settings file, `{ env }`.
+const MANAGED_VARS = ['X100_SCORE_KEY', 'X100_SCORE_KEY_PREV', 'X100_SCORE_PRIVATE'] as const
+export const managedDe = (policy: unknown, file: unknown, proceso: Record<string, string | undefined>, local: unknown): { env: Record<string, string> } => {
+  const fromPolicy = envOf(policy)
+  const fromFile = envOf(file)
+  const fromLocal = envOf(local)
+  const env: Record<string, string> = {}
+  for (const name of MANAGED_VARS) {
+    const value = text(fromPolicy[name]) ?? text(fromFile[name]) ?? (text(proceso[name]) !== undefined && text(proceso[name]) !== text(fromLocal[name]) ? text(proceso[name]) : undefined)
+    if (value !== undefined) env[name] = value
+  }
+
+  return { env }
+}
 
 // The file `/masters-llave` keeps: only well-formed entries survive the read.
 export const almacenDe = (raw: unknown): Almacen => {
@@ -194,7 +216,7 @@ export const llavesDe = (remote: unknown, local: unknown, almacen: Almacen | str
   return { actual, anterior, privada100x, origen, org: cuenta.org, ...(reclama === undefined ? {} : { reclama }), ...(copiaPrivada === undefined ? {} : { copiaPrivada }) }
 }
 
-type Reach = Pick<EngineInterface, 'fs' | 'plugin' | 'store' | 'session'>
+type Reach = Pick<EngineInterface, 'fs' | 'plugin' | 'store' | 'session' | 'settings' | 'env'>
 
 // The active account: the organization names the key. The session's identity first, then ~/.claude.json (oauthAccount),
 // because on Team the organization's guard denies the first. With no organization the email's domain stands in.
@@ -311,8 +333,16 @@ export async function cambiaAlmacen($: Pick<EngineInterface, 'fs' | 'plugin'>, c
 export async function llaves($: Reach, reciente = false): Promise<Llaves> {
   const home = homeOf($.plugin.root)
   const sep = separatorOf(home)
-  const remote = await $.fs.read(`${home}${sep}.claude${sep}remote-settings.json`).catch(() => '')
+  const file = await $.fs.read(`${home}${sep}.claude${sep}remote-settings.json`).catch(() => '')
   const local = await $.fs.read(`${home}${sep}.claude${sep}settings.json`).catch(() => '')
+  // 0.9.3: the managed policy as loaded, and the process env, besides the file (see `managedDe`).
+  const policy = await $.settings.read({ source: 'policy' }).catch(() => ({}))
+  const proceso = {
+    X100_SCORE_KEY: await $.env.get('X100_SCORE_KEY').catch(() => undefined),
+    X100_SCORE_KEY_PREV: await $.env.get('X100_SCORE_KEY_PREV').catch(() => undefined),
+    X100_SCORE_PRIVATE: await $.env.get('X100_SCORE_PRIVATE').catch(() => undefined),
+  }
+  const remote = managedDe(policy, file, proceso, local)
   const almacen = await leeAlmacen($)
   const cuenta = await cuentaActiva($, reciente)
   // 100x's private key counts only for a registered 100x account: the alta says so, and only for this person.
