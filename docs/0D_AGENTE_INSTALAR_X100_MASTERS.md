@@ -46,11 +46,7 @@ Una última pregunta con el resumen de lo que va a hacer (tipo, dominios, cantid
 - Nunca muestres el correo de la persona ni envíes mensajes a su nombre.
 - Fusiona siempre: no borres ninguna llave que ya exista en un JSON. Antes de escribir un archivo de configuración, respáldalo con la fecha en el nombre (`<archivo>.respaldo-AAAA-MM-DD`).
 - Ventanas de PowerShell ocultas en Windows (`-WindowStyle Hidden`), salvo cuando la persona debe ver algo.
-- El mod necesita `git` (descarga el marketplace por HTTPS desde GitHub; el repo es público). Corre `git --version`. Si no responde, dilo en una línea e instálalo sin pedir confirmación:
-  - Windows: `winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements`, y abre una terminal nueva o recarga `PATH`.
-  - macOS: `brew install git` si hay Homebrew; si no, `xcode-select --install` (esa ventana del sistema sí exige que la persona pulse «Instalar»).
-  - Linux: `sudo apt-get install -y git`, o el gestor de paquetes de la distribución.
-  - Si falla, dilo con el error exacto y sigue: el mod se activa cuando git exista.
+- No instales `git` ni ningún otro programa: Claude Code ya lo necesita para funcionar, así que existe. Esta instalación solo escribe la configuración que dicen los pasos.
 
 ---
 
@@ -206,7 +202,7 @@ claude.ai conserva y reparte el `env` de Managed settings (plan Team), pero **la
 
 ### Informe final de Organización (máximo 6 líneas)
 
-Dominios, individuos aceptados (cantidad), si es llave nueva o rotación y su id, respaldos hechos, si `remote-settings.json` trajo la llave o falta que baje, git (ya estaba, instalado o falló), y lo que le queda al admin: guardar la llave, pegar el JSON, enviar el mensaje de alta a 100x y repartir la línea. Sin la llave.
+Dominios, individuos aceptados (cantidad), si es llave nueva o rotación y su id, respaldos hechos, si `remote-settings.json` trajo la llave o falta que baje, y lo que le queda al admin: guardar la llave, pegar el JSON, enviar el mensaje de alta a 100x y repartir la línea. Sin la llave.
 
 ---
 
@@ -214,7 +210,7 @@ Dominios, individuos aceptados (cantidad), si es llave nueva o rotación y su id
 
 Se llega aquí con «Individuo» o «Ya tengo la llave de mi empresa», tras la confirmación. **No hay llave que escribir: la pega la persona.**
 
-1. **Git.** Ver «Reglas».
+1. **Sin instalar programas.** Ver «Reglas».
 2. **Marketplace y plugin con el CLI del app.** Corre:
 
    ```text
@@ -229,7 +225,7 @@ Se llega aquí con «Individuo» o «Ya tengo la llave de mi empresa», tras la 
 
 ### Informe final de Individuo (máximo 4 líneas)
 
-Si el CLI instaló el plugin o se usó el respaldo por settings, git, archivo cambiado y su respaldo (si lo hubo), y que falta que pegue la línea `/masters-llave …` (o que ya está). Sin la llave.
+Si el CLI instaló el plugin o se usó el respaldo por settings, archivo cambiado y su respaldo (si lo hubo), y que falta que pegue la línea `/masters-llave …` (o que ya está). Sin la llave.
 
 ---
 
