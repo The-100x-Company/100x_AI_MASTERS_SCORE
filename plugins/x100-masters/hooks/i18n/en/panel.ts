@@ -76,6 +76,7 @@ export const panel: Textos['panel'] = {
     managedGana: 'Key {id} saved for {empresa}, but Managed settings carries another ({otra}) and takes priority.',
     sinConexion: 'Key {id} saved for {empresa}. No connection to register it: it retries on its own.',
     guardada: 'Key {id} saved for {empresa}',
+    origenBitwarden: 'Key {id} read from Bitwarden.',
     origenManaged: 'Key {id} read from Managed settings (your Claude organization provides it).',
     origenEquipo: 'Key {id} saved on this computer with /masters-llave.',
     origenSettings: 'Key {id} read from ~/.claude/settings.json (fallback of the first organization that used it).',

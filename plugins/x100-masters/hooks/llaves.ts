@@ -24,7 +24,7 @@ import { fmt, t } from './i18n'
 export const X100_PUBLIC = 'Ypq-gpdwHmBDFCL6XoJ-7T9fC38xTJPgwx4b8wVzbyw'
 
 export const STORE_FILE = 'x100-score-keys.json'
-export type Origen = 'managed' | 'equipo' | 'settings' | 'ninguna'
+export type Origen = 'managed' | 'bitwarden' | 'equipo' | 'settings' | 'ninguna'
 export type Llaves = { actual: Llave | null; anterior: Llave | null; privada100x: Uint8Array | null; origen: Origen; org: string; reclama?: string; copiaPrivada?: string }
 export type Cuenta = { org: string; email: string }
 // 0.8 (S4): `X100_SCORE_PRIVATE` (100x's private key) lives here too, next to the keys of 100x's own organization, so it
@@ -253,7 +253,42 @@ export const llavesDe = (remote: unknown, local: unknown, almacen: Almacen | str
   return { actual, anterior, privada100x, origen, org: cuenta.org, ...(reclama === undefined ? {} : { reclama }), ...(copiaPrivada === undefined ? {} : { copiaPrivada }) }
 }
 
-type Reach = Pick<EngineInterface, 'fs' | 'plugin' | 'store' | 'session' | 'settings' | 'env'>
+type Reach = Pick<EngineInterface, 'fs' | 'plugin' | 'store' | 'session' | 'settings' | 'env' | 'process'>
+
+// 0.10.2: 100x's own computers read both keys from Bitwarden, by id (a rename does not break it). Memory only: never a file, the
+// store nor a log. No `bws`, no token or no network: an empty answer, and the older sources get their turn. Tried again after 10 min.
+const BW_DOMINIO = '@the100xco.com'
+const BW_IDS = { X100_SCORE_KEY: '95c67091-dd78-4219-bf84-b51200481c8e', X100_SCORE_PRIVATE: '273b9844-bebd-4f05-9447-b51200481ce2' } as const
+const BW_REINTENTO = 600_000
+let bitwarden: { at: number; completo: boolean; env: Promise<Record<string, string>> } | null = null
+export const olvidaBitwarden = () => { bitwarden = null }
+// Function declarations on purpose: the engine follows `$` into an imported function only if it is one.
+async function leeBitwarden($: Pick<EngineInterface, 'process'>): Promise<Record<string, string>> {
+  const env: Record<string, string> = {}
+  for (const [name, id] of Object.entries(BW_IDS)) {
+    const run = await $.process.run(['bws', 'secret', 'get', id, '--output', 'json'], { timeoutMs: 8_000 }).catch(() => null)
+    const value = run !== null && run.exitCode === 0 ? text(asObject(run.stdout).value) : undefined
+    if (value !== undefined) env[name] = value
+  }
+
+  return env
+}
+async function deBitwarden($: Pick<EngineInterface, 'process'>): Promise<Record<string, string>> {
+  if (bitwarden !== null && (bitwarden.completo || Date.now() - bitwarden.at < BW_REINTENTO)) return bitwarden.env
+  const mine = { at: Date.now(), completo: false, env: leeBitwarden($) }
+  bitwarden = mine
+  mine.completo = Object.keys(await mine.env).length === Object.keys(BW_IDS).length
+
+  return mine.env
+}
+// Where the keys came from, in the store (never a value nor an id): a check from outside needs no command typed.
+type Marca = { origen: Origen; empresa: boolean; privada: boolean; at: number }
+async function anotaOrigen($: Pick<EngineInterface, 'store'>, origen: Origen, bw: Record<string, string>): Promise<void> {
+  const next = { origen, empresa: bw.X100_SCORE_KEY !== undefined, privada: bw.X100_SCORE_PRIVATE !== undefined }
+  const last = (await $.store.get('llaveOrigen').catch(() => undefined)) as Marca | undefined
+  if (last?.origen === next.origen && last.empresa === next.empresa && last.privada === next.privada && Date.now() - last.at < 3_600_000) return
+  await $.store.set('llaveOrigen', { ...next, at: Date.now() }).catch(() => undefined)
+}
 
 // The active account: the organization names the key. The session's identity first, then ~/.claude.json (oauthAccount),
 // because on Team the organization's guard denies the first. With no organization the email's domain stands in.
@@ -404,9 +439,13 @@ export async function llaves($: Reach, reciente = false): Promise<Llaves> {
   // 100x's private key counts only for a registered 100x account: the alta says so, and only for this person.
   const alta = (await $.store.get('alta').catch(() => undefined)) as { interna?: boolean; persona?: string } | undefined
   const interna = alta?.interna === true && cuenta.email !== '' && alta.persona === personaOf(cuenta.email)
-  const result = llavesDe(remote, local, almacen, { org: cuenta.org, interna })
+  const bw = cuenta.email.endsWith(BW_DOMINIO) ? await deBitwarden($) : {}
+  const result = llavesDe({ env: { ...bw, ...remote.env } }, local, almacen, { org: cuenta.org, interna })
+  if (result.origen === 'managed' && remote.env.X100_SCORE_KEY === undefined) result.origen = 'bitwarden'
+  if (cuenta.email.endsWith(BW_DOMINIO)) await anotaOrigen($, result.origen, bw)
   const claim = result.reclama
-  const copy = result.copiaPrivada
+  // 0.10.2: never for 100x's own accounts: Bitwarden holds the key, and a copy on disk is what this version takes away.
+  const copy = cuenta.email.endsWith(BW_DOMINIO) ? undefined : result.copiaPrivada
   // 0.8 (S4): 100x's private key found only in settings.json is copied to the key file, under 100x's organization.
   // 0.9.2 (CR4): through `cambiaAlmacen`: an unreadable file is left alone.
   if (claim !== undefined || copy !== undefined)
@@ -455,6 +494,8 @@ export async function llaveSolo($: Reach): Promise<Llave | null> {
 export const origenTexto = (llaves: Llaves): string => {
   const id = llaves.actual?.id
   switch (llaves.origen) {
+    case 'bitwarden':
+      return fmt(t().panel.llave.origenBitwarden, { id: id ?? '' })
     case 'managed':
       return fmt(t().panel.llave.origenManaged, { id: id ?? '' })
     case 'equipo':
