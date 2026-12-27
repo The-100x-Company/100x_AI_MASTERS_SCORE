@@ -78,6 +78,7 @@ export const panel = {
     managedGana: 'Llave {id} guardada para {empresa}, pero Managed settings trae otra ({otra}) y tiene prioridad.',
     sinConexion: 'Llave {id} guardada para {empresa}. Sin conexión para registrarla: se reintenta sola.',
     guardada: 'Llave {id} guardada para {empresa}',
+    origenBitwarden: 'Llave {id} leída de Bitwarden.',
     origenManaged: 'Llave {id} leída de Managed settings (la entrega la organización de Claude).',
     origenEquipo: 'Llave {id} guardada en este equipo con /masters-llave.',
     origenSettings: 'Llave {id} leída de ~/.claude/settings.json (respaldo de la primera organización que la usó).',
