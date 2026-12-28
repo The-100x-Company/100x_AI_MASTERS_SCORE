@@ -1,5 +1,7 @@
 # AI Score by The 100x Company
 
+> **Este repositorio es público. No subas datos de ISMO, clientes ni llaves.**
+
 **English** · [Español](README.es.md) · [Português](README.pt.md) · [Français](README.fr.md)
 
 AI Score is a Claude Code mod that measures how well each person uses Claude and shows it as a score, a level and a map of strengths. Everything is calculated on the person's computer and sent encrypted with a key that belongs to their company; the prompts never leave.
