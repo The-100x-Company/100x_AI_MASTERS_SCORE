@@ -58,3 +58,12 @@ test('«Oficio»: the subarea with the highest Expertise, and nothing until the 
   expect(oficioDe({ ...base, listo: true, s: { revops: [10, 72], software: [99, 40], fake: [99, 99] } })).toEqual({ sub: 'revops', puntaje: 72 })
   expect(oficioDe({ ...base, listo: true, s: { revops: [80, 0] } })).toBe(null)
 })
+
+test('the person\'s own tables show their rows: the ranking hides its rows until it is drawn, these are drawn from the start', () => {
+  const propio = { oficio: { sub: 'revops', puntaje: 60 }, impacto: null, resultados: [], entorno: [{ id: 'hooks' as const, hay: 9, usadas: 9 }, { id: 'skills' as const, hay: 0, usadas: 0 }], otras: [{ id: 'codex' as const, estado: 'activa' as const, dias: 5, ultimo: '2026-12-29' }] }
+  const page = portalFiles(syntheticProfile(null), null, null, 'x', 1, null, null, propio)[0]?.content ?? ''
+  expect(page).toContain('.ent tbody tr{opacity:1}')
+  expect(page).toContain('<td>Codex</td><td class="n">5</td><td class="n">29/12</td>')
+  expect(page.includes('Skills propios')).toBe(false)
+  expect(page).toContain('Oficio: RevOps')
+})

@@ -21,7 +21,7 @@ export const LECTURAS_CSS = `.lec{display:flex;gap:clamp(20px,4vw,56px);flex-wra
 .ent{margin-top:48px;padding-top:12px;border-top:1px solid var(--hair);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px 56px}
 .ent h3{margin:24px 0 10px;font-size:clamp(1.4rem,2.6vw,1.9rem)}
 .ent table{width:100%;border-collapse:collapse;font-size:14px}.ent td,.ent th{padding:7px 0;border-bottom:1px solid var(--hair);text-align:left;font-weight:400;white-space:nowrap}.ent th{color:var(--ink3);font-size:12px}
-.ent .n{text-align:right;font-variant-numeric:tabular-nums;padding-left:16px}.ent td:first-child{white-space:normal}.ent .no td{color:var(--ink3)}`
+.ent tbody tr{opacity:1}.ent td.n{font-family:inherit}.ent .n{text-align:right;font-variant-numeric:tabular-nums;padding-left:16px}.ent td:first-child{white-space:normal}.ent .no td{color:var(--ink3)}`
 
 export const tiraLecturas = (propio: Propio, nombreSub: (id: string) => string): string => {
   const { oficio, impacto } = propio
