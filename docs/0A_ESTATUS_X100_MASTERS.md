@@ -384,8 +384,8 @@ El artefacto lleva «Mi nivel» y el ranking que la persona ya ve. No lleva la p
 | Ranking | 15 filas, ancho completo, icono por columna, Impacto en la vista inicial |
 | Banda | 25 % menos. La evaluación diaria deja 12 mensajes escritos; el reloj los cambia cada 20 minutos sin otra llamada al modelo |
 
-**Error corregido:** cada apertura de una sesión contaba como sesión de la persona, también las automáticas. Ahora cuenta la sesión en la que la persona escribe. Las sesiones de los 60 días guardados se corrigen una vez, sin modelo; solo pueden bajar y no cambia nada más. Efecto medido en una computadora con muchas tareas automáticas: «Profundidad» pasa de 1 a 2, «Jornada» de 4,8 a 4,3, y el puntaje y el nivel real quedan iguales. La corrección relee los registros locales en segundo plano; con 9,5 GB tarda más de un minuto.
+**Error corregido:** cada apertura de una sesión contaba como sesión de la persona, también las automáticas. Ahora cuenta la sesión en la que la persona escribe. Las sesiones de los 60 días guardados se corrigen una vez, sin modelo; solo pueden bajar y no cambia nada más. Efecto medido en una computadora con muchas tareas automáticas: «Profundidad» pasa de 1 a 2, «Jornada» de 4,8 a 4,3, y el puntaje y el nivel real quedan iguales. La corrección relee los registros locales en segundo plano; con 26 GB, la lectura medida fuera de la app tardó 3 min 16 s.
 
-**Comprobado con datos reales:** el puntaje recalculado de cada día coincide con el que la persona vio en los 20 días comparados desde el 1 de diciembre.
+**Comprobado con datos reales:** el puntaje recalculado de cada día coincide con el que la persona vio en los 20 días comparados desde el 1 de diciembre. El nivel real recalculado queda hasta 2 puntos abajo.
 
 **Sin verificar:** una exportación real de claude.ai, una sesión real de Cowork y la banda en la app real. El formato de ambas fuentes no está documentado: si no se reconoce, no cambia nada.
