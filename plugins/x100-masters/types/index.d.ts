@@ -54,7 +54,9 @@ export type TeamCombinado = { puntaje: number; real?: number; nivel?: string; ca
 export type TeamPerfil = { forma: 'I' | 'T' | 'Pi' | 'Peine' | 'Generalista' | null; areas: string[] }
 // 0.11 `dia`: the day of the row on the server (YYYY-MM-DD).
 // 0.12 `id`: the row's persona_k, only in memory and in the local cache (never in the page); `impacto`: 0-100 from the published results.
-export type TeamPerson = { id?: string; impacto?: number; dia?: string; nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null; areas?: AreasPayload | null; combinado?: TeamCombinado | null; perfil?: TeamPerfil | null }
+// 0.12 `historia`: every figure over time, written by columns (hooks/historia.ts).
+export type Historia = { v: string; d: string[]; s: Record<string, string>; x?: string[] }
+export type TeamPerson = { historia?: Historia; id?: string; impacto?: number; dia?: string; nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null; areas?: AreasPayload | null; combinado?: TeamCombinado | null; perfil?: TeamPerfil | null }
 export type Team = {
   // The company's name and its ranking's name, both from the server: «ISMO Motors», «Ranking ISMO Motors».
   empresa?: string

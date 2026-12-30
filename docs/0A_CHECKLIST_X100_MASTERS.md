@@ -141,3 +141,8 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
 2. Todo en un pantallazo, media pantalla, sin desplazamiento horizontal.
 3. Nombres con mayúscula solo en la primera letra. Encabezados en «Nivel real», no en mayúsculas.
 4. El AI Score se abre desde cualquier sesión, también de nube; si no se puede, como artefacto.
+5. La medición incluye todo Claude, no solo Claude Code: Cowork, chat, proyectos y artefactos, por una vía oficial.
+6. El ranking muestra las primeras 15 filas, ocupa el ancho de la página y no se desplaza en horizontal. Cada columna tiene su icono. Impacto sale en la vista inicial.
+7. Cada gráfico de «Mi nivel», del ranking de la empresa y de 100x tiene el selector «Actual | Evolución». Los gráficos y las tablas no cambian de lugar.
+8. La banda sobre la barra de comandos mide 25 % menos y cambia de mensaje cada 20 minutos.
+9. Nada se publica hasta que Tomás lo diga.

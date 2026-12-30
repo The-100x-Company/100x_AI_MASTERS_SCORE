@@ -200,4 +200,4 @@ Si el CLI instaló el plugin o se usó el respaldo por settings, archivo cambiad
 
 ## Qué sale y qué controla la persona (dísela en una línea)
 
-Los prompts nunca salen. El resumen y las recomendaciones tampoco. El mod lee hasta 60 días de conversaciones locales con la propia cuenta de Claude. Lo que sale va sellado con la llave de la organización; 100x ve todo (organización, nombres y puntajes), la organización y los puntajes, o solo puntajes, según la pregunta 2. Cada persona ve un aviso una vez. `/masters-datos` muestra el último envío tal como salió; `/masters-pausa` detiene los envíos.
+Los prompts nunca salen. El resumen y las recomendaciones tampoco. El mod lee hasta 60 días de conversaciones locales de Claude Code y Cowork con la propia cuenta de Claude, y el chat solo si la persona usa `/masters chat`. Lo que sale va sellado con la llave de la organización; 100x ve todo (organización, nombres y puntajes), la organización y los puntajes, o solo puntajes, según la pregunta 2. Cada persona ve un aviso una vez. `/masters-datos` muestra el último envío tal como salió; `/masters-pausa` detiene los envíos.

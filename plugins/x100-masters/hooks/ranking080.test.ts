@@ -70,8 +70,8 @@ test('the ranking page: level filter, URL state, the columns in order, the score
   expect(at('real') < at('adn') && at('adn') < at('ocupa') && at('ocupa') < at('conoce')).toBe(true)
   const defs = [...page.matchAll(/\{ key: '([a-z]+)'[^\n]*?def: true/g)].map(match => match[1])
   // «Personas» (how many people stand behind a row) is on only among organizations.
-  // 0.12 (Tomás, 2026-12-30): real level, DNA, strongest area by occupation and by knowledge, then the four categories; the rest is optional.
-  expect(defs).toEqual(['real', 'adn', 'ocupa', 'conoce', 'activos'])
+  // 0.12 (Tomás, 2026-12-30): real level, DNA, strongest area by occupation and by knowledge, then the four categories and Impacto; the rest is optional.
+  expect(defs).toEqual(['real', 'adn', 'ocupa', 'conoce', 'impacto', 'activos'])
   expect(page).toMatch(/\.\.\.CAT_IDS\.map\(c => \(\{ key: 'cat:' \+ c, [^\n]*?def: true/)
   // The cell is the number; the name of the level shows on hover.
   const celda = /const tipCell = [^\n]+/.exec(page)?.[0] ?? ''

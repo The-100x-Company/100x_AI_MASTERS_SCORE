@@ -21,6 +21,7 @@ Mide qué tan bien usa Claude cada persona y envía los puntajes cifrados en la 
 
 ## Comandos
 
+- `/masters chat [ruta del ZIP]`: suma al puntaje el chat y los proyectos de claude.ai desde la exportación oficial de la persona. `/masters chat quitar` lo quita. La exportación se abre en la computadora, se lee y se borra la copia; el ZIP original no se toca.
 - `/masters-llave <llave> [todo|organizacion|anonimo]`: guarda la llave de la organización y, en el alta, el nivel de 100x.
 - `/masters-visores <correos>`: owner o admin de Claude; personas que ven toda la organización. Los correos no se guardan.
 - `/masters-enlazar`: une hasta 2 cuentas de la misma persona en un puntaje combinado (`salir`, `oculto`, `visible`).

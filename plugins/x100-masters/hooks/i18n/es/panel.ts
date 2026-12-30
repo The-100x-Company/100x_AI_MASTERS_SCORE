@@ -108,6 +108,16 @@ export const panel = {
     noExiste: 'La empresa de esta invitación no existe todavía. Pide una línea nueva a tu admin.',
   },
   // 0.12: el artefacto privado y los resultados de negocio.
+  // 0.12: `/masters chat`: suma el chat de claude.ai con la exportación oficial de la persona.
+  chat: {
+    pasos: 'Para sumar tu chat de Claude:\n1. En claude.ai abre Settings › Privacy y oprime «Export data».\n2. Descarga el ZIP que llega a tu correo (el enlace vence en 24 horas).\n3. Escribe otra vez /masters chat\nEn Team o Enterprise, el Owner activa antes «Allow members to export their own data».',
+    sumado: 'Sumé tu chat: {prompts} prompts en {dias} días. Tu puntaje se recalcula ahora. El ZIP sigue en tus descargas: bórralo si quieres.',
+    noAbre: 'El ZIP no trae conversaciones que pueda leer. No cambié nada.',
+    noEsZip: 'Dame la ruta del ZIP: /masters chat C:\\ruta\\data.zip',
+    otraCuenta: 'Esa exportación es de otra cuenta de Claude. No cambié nada.',
+    quitado: 'Quité tu chat del puntaje.',
+    nube: 'Hazlo en tu computadora: el ZIP y tu historial están ahí.',
+  },
   artefacto: {
     listo: 'Tu AI Score quedó como artefacto privado: ábrelo desde la nube o tu teléfono. Para quitarlo: /masters artefacto no',
     falta: 'Ábrelo una vez en tu computadora: después lo verás también aquí.',

@@ -200,4 +200,4 @@ Whether the CLI installed the plugin or the settings fallback was used, file cha
 
 ## What leaves and what the person controls (tell the person in one line)
 
-Prompts never leave. The summary and recommendations do not either. The mod reads up to 60 days of local conversations with the person's own Claude account. What leaves is sealed with the organization key; 100x sees everything (organization, names and scores), the organization and the scores, or scores only, according to question 2. Every person sees a notice once. `/masters-datos` shows the last send exactly as it left; `/masters-pausa` stops the sends.
+Prompts never leave. The summary and recommendations do not either. The mod reads up to 60 days of local Claude Code and Cowork conversations with the person's own Claude account, and the chat only if the person uses `/masters chat`. What leaves is sealed with the organization key; 100x sees everything (organization, names and scores), the organization and the scores, or scores only, according to question 2. Every person sees a notice once. `/masters-datos` shows the last send exactly as it left; `/masters-pausa` stops the sends.

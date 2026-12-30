@@ -1,6 +1,8 @@
 // 0.12: what «Mi nivel» draws of the person alone: the readings «Oficio» and «Impacto» beside the score, their results, and what they built and
 // use around Claude. The inventory and the other tools never leave the computer: they are drawn here and in no envelope.
 import type { Pieza } from './entorno'
+import type { Fuente } from './fuentes'
+import type { Historia } from './historia'
 import { fmt, t } from './i18n'
 import type { Publicado } from './impacto'
 import { mejoraDe } from './impacto'
@@ -8,7 +10,7 @@ import type { Oficio } from './lecturas'
 import type { OtraIA } from './otras'
 import { tipList } from './areas-view'
 
-export type Propio = { oficio: Oficio | null; impacto: number | null; resultados: Publicado[]; entorno: Pieza[]; otras: OtraIA[] }
+export type Propio = { oficio: Oficio | null; impacto: number | null; resultados: Publicado[]; entorno: Pieza[]; otras: OtraIA[]; fuentes?: Fuente[]; historia?: Historia | null }
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const L = () => t().portal.lecturas
@@ -53,5 +55,7 @@ export const seccionesPropias = (propio: Propio): string => {
   const vistas = propio.otras.filter(otra => otra.estado !== 'no_vista')
   const otras = vistas.length === 0 ? '' : `<div><h3>${esc(l.otras)}${bubble(l.otrasInfo)}</h3>${tabla([l.herramienta, l.dias, l.ultimo], vistas.map(otra => ({ cells: [l.nombres[otra.id], otra.dias === null ? '–' : String(otra.dias), dia(otra.ultimo)], no: otra.estado === 'antes' })))}</div>`
 
-  return `${resultados}${entorno === '' && otras === '' ? '' : `<section class="ent" id="entorno">${entorno}${otras}</section>`}`
+  const fuentes = propio.fuentes === undefined || propio.fuentes.length === 0 ? '' : `<div><h3>${esc(l.fuentes)}${bubble(l.fuentesInfo)}</h3>${tabla([l.fuente, l.dias, l.ultimo], propio.fuentes.map(f => ({ cells: [l.nombresFuente[f.id], f.dias === null ? '–' : String(f.dias), dia(f.ultimo)], no: f.dias === null })))}</div>`
+
+  return `${resultados}${entorno === '' && otras === '' && fuentes === '' ? '' : `<section class="ent" id="entorno">${fuentes}${entorno}${otras}</section>`}`
 }

@@ -72,6 +72,10 @@ export const portal = {
     piezas: { skills: 'Skills propios', comandos: 'Comandos', agentes: 'Agentes', reglas: 'Reglas', hooks: 'Hooks', plugins: 'Plugins', conectores: 'Conectores', tareas: 'Tareas programadas', memoria: 'Notas de memoria' },
     otras: 'Otras IA',
     otrasInfo: 'Se leen fechas de carpetas: nunca se abre un archivo\nSolo lo ves tú: no sale de tu computadora\nChatGPT web y Perplexity no dejan rastro: no se miden',
+    fuentes: 'Qué partes de Claude cuentan',
+    fuentesInfo: 'Suman a tu puntaje y nunca lo bajan por usarlas\nCowork se lee solo, en tu computadora\nChat, proyectos y artefactos de claude.ai: escribe /masters chat',
+    fuente: 'Parte',
+    nombresFuente: { code: 'Claude Code', cowork: 'Cowork', chat: 'Chat y proyectos' },
     herramienta: 'Herramienta', dias: 'Días en 60', ultimo: 'Último uso',
     nombres: { codex: 'Codex', copilot: 'Copilot', antigravity: 'Antigravity', opencode: 'OpenCode' },
   },
@@ -165,6 +169,7 @@ export const portal = {
     realShort: 'real {n}',
     realLevelN: 'Nivel real {n}',
     // Nombres cortos de las categorías (columnas), desempeño y unidades.
+    evoAria: 'Vista del gráfico', evoHoy: 'Actual', evoTiempo: 'Evolución', evoHoyCol: 'Hoy', evoCambio: 'Cambio', evoEscala: 'Cambió la escala del puntaje', evoMediana: 'Mediana', evoMitad: 'La mitad del centro', evoOchenta: '8 de cada 10',
     catShort: { herramienta: 'Herramienta', estructura: 'Estructura', sistema: 'Sistema', valor: 'Valor' },
     seg: { top: 'Alto', mid: 'Medio', low: 'Bajo', none: 'Sin dato' },
     unitOrg1: 'organización',

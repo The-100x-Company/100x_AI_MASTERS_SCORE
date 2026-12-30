@@ -10,7 +10,7 @@ import { PORTAL_NAME, improvements, portalFiles, spider, webIcon } from './visua
 import { candadoIcon, variasCuentasIcon } from './icons'
 import { nameOf, personaOf } from './hash'
 import { cleanPromptText, clipPrompt, fitBudget, sanitizeEntries, wrapPrompt } from './prompt-text'
-import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pickNudge, ruleTips } from './nudge'
+import { CONSEJOS_DIA, celebrations, faltaTurno, instruccionConsejos, instruccionDiaria, mezcla, parseNudges, pickNudge, ruleTips } from './nudge'
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
@@ -31,6 +31,10 @@ import type { Publicado, Resultado } from './impacto'
 import { oficioDe } from './lecturas'
 import type { Propio } from './lecturas-view'
 import { leeOtras } from './otras'
+import { agrega, historiaVacia, junta, mismo, puntoDe, reconstruye } from './historia'
+import type { Historia } from './historia'
+import { archivosCowork, correosDe, exportacionDe, leeConversacion, leeCowork, listaFuentes, raicesCowork, separador } from './fuentes'
+import type { Fuentes } from './fuentes'
 import { conLocal, construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
 import { b64u, huellaDe, huellaOrg, parseLlave, personaK, pruebaDe, secretoInterno, verificadorHex } from './cripto'
@@ -42,7 +46,7 @@ import type { Nudge, ScoreLog } from './nudge'
 import { addTalent, emptyTalent, parseLabels, talentProfile } from './talent-score'
 import type { TalentStore } from './talent-score'
 // areas: business areas (deep calculation once, then every 50 prompts) and their scores in each package.
-import { applyAreaBaseline, areasDeep, areasObserve, areasPayload, ask, readAreas } from './areas'
+import { applyAreaBaseline, areasDeep, areasObserve, areasPayload, areasSuma, ask, readAreas } from './areas'
 import { AREA_BASELINE_E } from './areas-baseline'
 
 // areas: hilo E's b4 cuts (0.8.0) (uniform bands, strong area from 20 % of Ocupación, Doctoral at 95). Module level, no `$`; the id travels in the package (areas.v = «r4.b4»).
@@ -509,8 +513,8 @@ const refreshNudge = async ($: EngineInterface, built: MastersProfile, usage: Us
   const before = Object.keys(ranks).filter(day => day < key).sort().pop()
   const lastRank = before === undefined ? null : (ranks[before] ?? null)
   const sonnet = await load<{ day: string; items: Nudge[] }>($, 'empujones', { day: '', items: [] })
-  const tips = sonnet.day >= dayKey(now - DAY) && sonnet.items.length > 0 ? sonnet.items : ruleTips(built)
-  const chosen = pickNudge([...celebrations(built, usage, log, team, lastRank, now), ...tips.map(item => ({ ...item, tip: true }))], usage[key]?.prompts ?? 0)
+  const tips = sonnet.day >= dayKey(now - DAY) && sonnet.items.length > 0 ? [...sonnet.items, ...ruleTips(built)].slice(0, CONSEJOS_DIA) : ruleTips(built)
+  const chosen = pickNudge(mezcla(celebrations(built, usage, log, team, lastRank, now), tips.map(item => ({ ...item, tip: true }))), now)
   await update($, nudge, () => chosen)
   // Today's score and place, for tomorrow's celebrations (two weeks kept).
   const keep = (record: Record<string, unknown>, days = 14) => Object.keys(record).sort().slice(0, -days).forEach(day => delete record[day])
@@ -525,38 +529,82 @@ const refreshNudge = async ($: EngineInterface, built: MastersProfile, usage: Us
   }
 }
 
+// 0.12: this computer's use plus what the person did in the rest of Claude (Cowork, chat); null when there is nothing else.
+const conFuentes = async ($: EngineInterface, usage: Usage, now: number): Promise<Usage | null> => {
+  const fuentes = await load<Fuentes>($, 'fuentes', {})
+  const extras = [fuentes.cowork?.usage, fuentes.chat?.usage].flatMap(found => (found === undefined ? [] : [prune(found, now)])).filter(found => Object.keys(found).length > 0)
+
+  return extras.length === 0 ? null : sumaUso([usage, ...extras])
+}
+
+// 0.12: today's point of the history. The first time after the sweep, and when a source is added, the last 60 days are read again.
+// `junta`: the history of the linked accounts, apart: an account that hides its combined score never sends it.
+const anotaHistoria = async ($: EngineInterface, cual: 'historia' | 'historiaJunta', built: MastersProfile, usage: Usage, dayText: DayText, todo: Usage | null, now: number): Promise<void> => {
+  if (built.days === 0 || (await enNube($))) return
+  const antes = await load<Historia>($, cual, historiaVacia())
+  const talento = await load<TalentStore>($, 'talento', emptyTalent())
+  const areas = await readAreas($)
+  let h = antes
+  const hecha = await load<Record<string, string>>($, 'historiaHecha', {})
+  const marca = `${SWEEP}|${(await load<number>($, 'fuentesAt', 0))}`
+  if (hecha[cual] !== marca && (await load<string>($, 'barrido', '')) === SWEEP) {
+    h = junta(h, reconstruye(usage, dayText, talento, areas, now, todo, memoryOf(await load<unknown>($, 'realMemory', null))), hecha[cual] !== undefined)
+    await $.store.set('historiaHecha', { ...hecha, [cual]: marca })
+  }
+  const mios = (await load<{ filas?: Publicado[] }>($, 'impactos', {})).filas?.filter(fila => fila.yo) ?? []
+  const punto = puntoDe(built, talentProfile(talento), areasPayload(areas, now), mios.length === 0 ? null : impactoDe(mios, now))
+  if (h === antes && mismo(h, dayKey(now), punto)) return
+  await $.store.set(cual, agrega(h, dayKey(now), punto))
+}
+
+// 0.12: the band's message changes with the clock, at the same minute in every open session. No model call: the messages are already written.
+function armaTurno($: EngineInterface): void {
+  $.clock.after(faltaTurno(Date.now()) + 1_000, () => {
+    void refresh($).catch(() => undefined)
+    armaTurno($)
+  })
+}
+
 const perfiles = async ($: EngineInterface) => {
   const now = Date.now()
   const { email } = await identity($)
   const usage = prune(await load<Usage>($, 'usage', {}), now)
   const memory = memoryOf(await load<unknown>($, 'realMemory', null))
+  const todo = await conFuentes($, usage, now)
+  const dayText = await load<DayText>($, 'dayText', {})
   const built = buildProfile(
     email,
     usage,
-    await load<DayText>($, 'dayText', {}),
+    dayText,
     await load<Record<string, TextLevel>>($, 'text', {}),
     await load<Recommendation[]>($, 'recs', []),
     await load<string>($, 'summary', ''),
     now,
     memory,
+    todo,
   )
   // The memory is this computer's own: what other computers contributed never enters it (leaving the link must leave nothing behind).
   if (Object.keys(built.realToday).length > 0) await $.store.set('realMemory', memoryStore(remember(memory, now, built.realToday)))
   // 0.11: with linked accounts the score is one and the same everywhere: this computer's use plus the other computers' (`enlaceOtros`).
   const otros = await enlaceVigente($)
+  const juntos = otros === null ? null : { uso: sumaUso([usage, otros.uso]), texto: sumaDiasTexto([dayText, otros.dayText]) }
+  const juntosTodo = juntos === null ? null : await conFuentes($, juntos.uso, now)
   const shown =
-    otros === null
+    otros === null || juntos === null
       ? built
       : buildProfile(
           email,
-          sumaUso([usage, otros.uso]),
-          sumaDiasTexto([await load<DayText>($, 'dayText', {}), otros.dayText]),
+          juntos.uso,
+          juntos.texto,
           mejorTexto([await load<Record<string, TextLevel>>($, 'text', {}), otros.texto]),
           await load<Recommendation[]>($, 'recs', []),
           await load<string>($, 'summary', ''),
           now,
           { [dayKey(now)]: mejorMemoria([remembered(memory, now), otros.memoria]) },
+          juntosTodo,
         )
+  await anotaHistoria($, 'historia', built, usage, dayText, todo, now).catch(() => undefined)
+  if (juntos !== null) await anotaHistoria($, 'historiaJunta', shown, juntos.uso, juntos.texto, juntosTodo, now).catch(() => undefined)
   await update($, profile, () => shown)
   await refreshNudge($, shown, usage).catch(() => undefined)
 
@@ -862,6 +910,7 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
     areas: areasPayload(await readAreas($)), // areas: scores only, never phrases or evidence
     consumo: consumoOf(await load<Spend>($, 'consumo', {}), now),
     combinado,
+    historia: await load<Historia | null>($, combinado === null ? 'historia' : 'historiaJunta', null),
   })
   await $.store.set('ultimoEnvio', { dia: day, enviado: at, ve, solo, claro } satisfies UltimoEnvio).catch(() => undefined)
   if (!avisado) {
@@ -929,8 +978,10 @@ const conPropia = async ($: EngineInterface, team: Team): Promise<Team> => {
   const both = await perfiles($)
   const combinado = await combinadoVigente($, alta, slotDe(alta), Date.now())
   const built = combinado === null ? both.propio : both.shown
+  const historia = await load<Historia | null>($, combinado === null ? 'historia' : 'historiaJunta', null)
 
   return conLocal(team, {
+    ...(historia === null ? {} : { historia }),
     nombre: who.nombre,
     puntaje: built.score,
     nivel: built.tier,
@@ -1075,6 +1126,7 @@ const evaluateDaily = async ($: EngineInterface) => {
   const key = today()
   if (await enNube($)) return
   if (isSweeping || (await load<string>($, 'daily', '')) === key) return
+  await actualizaCowork($).catch(() => undefined)
   const built = await refresh($)
   if (built.prompts < 5) return
   await $.store.set('daily', key)
@@ -1112,6 +1164,58 @@ const evaluateDaily = async ($: EngineInterface) => {
 
 // First run (and once per new sweep version or scale): rebuild the last 60 days from the person's local transcripts,
 // read one sample of each day with Haiku, then send. Runs once per person and machine, in the background.
+// Claude Code's own records of the last 60 days, line by line.
+const escanea = async ($: EngineInterface, state: ReturnType<typeof newSweep>): Promise<void> => {
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  const projects = `${home}${sep}.claude${sep}projects`
+  const folders = (await $.fs.list(projects).catch(() => [])).filter(entry => entry.kind === 'dir')
+  for (const folder of folders) {
+    const files = (await $.fs.list(`${projects}${sep}${folder.name}`).catch(() => [])).filter(entry => entry.kind === 'file' && entry.name.endsWith('.jsonl') && entry.mtimeMs >= state.since)
+    for (const file of files) await porLineas($, `${projects}${sep}${folder.name}${sep}${file.name}`, file.size, line => scanLine(state, line))
+  }
+}
+
+// 0.12: until this version every start of a session counted as a session of the person, also those no one typed in (scheduled runs, agents'
+// sessions): ten times too many on a busy computer, and «Profundidad» fell with it. Once per computer the sessions of the last 60 days are counted
+// again from the records, and the days the mod was off are filled in. No model call. Nothing else of a day already counted changes.
+const REVISION = 'sesiones-1'
+const revisaSesiones = async ($: EngineInterface): Promise<void> => {
+  if ((await enNube($)) || isSweeping || (await load<string>($, 'barrido', '')) !== SWEEP || (await load<string>($, 'revision', '')) === REVISION) return
+  if (Date.now() - (await load<number>($, 'barridoEnCurso', 0)) < 30 * 60_000) return
+  const mine = Date.now() + Math.random()
+  await $.store.set('barridoEnCurso', mine)
+  if ((await load<number>($, 'barridoEnCurso', 0)) !== mine) return
+  isSweeping = true
+  try {
+    const now = Date.now()
+    const state = newSweep(now)
+    await escanea($, state)
+    const visto = finishSweep(state)
+    if (Object.keys(visto).length > 0) await corrigeSesiones($, visto, now)
+    await $.store.set('revision', REVISION)
+    await $.store.set('fuentesAt', now)
+  } finally {
+    isSweeping = false
+    await $.store.set('barridoEnCurso', 0)
+  }
+}
+const corrigeSesiones = async ($: EngineInterface, visto: Usage, now: number): Promise<void> => {
+  const hoy = dayKey(now)
+  const usage = await load<Usage>($, 'usage', {})
+  const next: Usage = { ...usage }
+  for (const [key, day] of Object.entries(visto)) {
+    const live = usage[key]
+    if (live === undefined || live.prompts === 0) next[key] = key === hoy && live !== undefined ? { ...live, sessions: 0 } : day
+    else next[key] = { ...live, sessions: Math.max(1, Math.min(live.sessions, day.sessions)) }
+  }
+  // A day with prompts whose records are gone: a person cannot have more sessions than prompts.
+  for (const [key, day] of Object.entries(next)) if (visto[key] === undefined && day.sessions > day.prompts) next[key] = { ...day, sessions: day.prompts }
+  await $.store.set('usage', prune(next, now))
+  const rebuilt = rebuildScoreLog(next, await load<DayText>($, 'dayText', {}), now, KEEP_DAYS, await conFuentes($, next, now))
+  await $.store.set('scoreLog', { ...(await load<ScoreLog>($, 'scoreLog', {})), ...rebuilt })
+}
+
 const sweep = async ($: EngineInterface) => {
   if (await enNube($)) return
   if (isSweeping || (await load<string>($, 'barrido', '')) === SWEEP) return
@@ -1126,26 +1230,7 @@ const sweep = async ($: EngineInterface) => {
   try {
     const now = Date.now()
     const state = newSweep(now)
-    const home = homeOf($.plugin.root)
-    const sep = separatorOf(home)
-    const projects = `${home}${sep}.claude${sep}projects`
-    const folders = (await $.fs.list(projects).catch(() => [])).filter(entry => entry.kind === 'dir')
-    for (const folder of folders) {
-      const files = (await $.fs.list(`${projects}${sep}${folder.name}`).catch(() => [])).filter(entry => entry.kind === 'file' && entry.name.endsWith('.jsonl') && entry.mtimeMs >= state.since)
-      for (const file of files) {
-        const path = `${projects}${sep}${folder.name}${sep}${file.name}`
-        let carry = ''
-        for (let offset = 0; offset < file.size; offset += CHUNK) {
-          const chunk = await $.fs.read(path, { offset, length: CHUNK }).catch(() => '')
-          if (typeof chunk !== 'string' || chunk === '') break
-          const lines = (carry + chunk).split('\n')
-          carry = lines.pop() ?? ''
-          if (carry.length > 8 * CHUNK) carry = ''
-          for (const line of lines) scanLine(state, line)
-        }
-        if (carry !== '') scanLine(state, carry)
-      }
-    }
+    await escanea($, state)
     const swept = finishSweep(state)
     // The sweep is the truth for the days it saw; phone use seen live (prompts that arrived by Remote Control) is kept too, once.
     const live = await load<Usage>($, 'usage', {})
@@ -1184,10 +1269,11 @@ const sweep = async ($: EngineInterface) => {
       }
     }
     // 0.8.0: the past days of the score log, rebuilt on the current scale; entries of the live log of this scale stay.
-    const rebuilt = rebuildScoreLog(usage, await load<DayText>($, 'dayText', {}), now)
+    const rebuilt = rebuildScoreLog(usage, await load<DayText>($, 'dayText', {}), now, KEEP_DAYS, await conFuentes($, usage, now))
     const current = Object.fromEntries(Object.entries(await load<ScoreLog>($, 'scoreLog', {})).filter(([, entry]) => entry.escala === SCALE_VERSION))
     await $.store.set('scoreLog', { ...rebuilt, ...current })
     await $.store.set('barrido', SWEEP)
+    await $.store.set('revision', REVISION)
     await $.store.set('barridoLeidos', [])
     await $.store.set('barridoIntentos', null)
     await send($, 'barrido')
@@ -1197,12 +1283,148 @@ const sweep = async ($: EngineInterface) => {
   }
 }
 
+// ── 0.12 · the rest of Claude (fuentes.ts) ──────────────────────────────────────────────
+// The words of the days a source adds, read as the sweep reads them: ten prompts per day, each day once, at most 30 days per run.
+const DIAS_POR_VEZ = 30
+const leeDiasDe = async ($: EngineInterface, cual: 'cowork' | 'chat', samples: Record<string, Sample[]>, now: number): Promise<void> => {
+  const leidos = await load<Record<string, string[]>>($, 'fuentesLeidos', {})
+  const mios = (leidos[cual] ?? []).filter(dia => dia >= dayKey(now - KEEP_DAYS * DAY))
+  // Today is still open: it is read tomorrow, whole.
+  const dias = Object.keys(samples).filter(dia => dia < dayKey(now) && !mios.includes(dia)).sort().slice(-DIAS_POR_VEZ)
+  const frases: Sample[] = []
+  for (const dia of dias) {
+    const muestra = pickPrompts(samples[dia] ?? [])
+    if (muestra.length > 0) {
+      const parsed = await readPrompts($, muestra)
+      if (parsed === undefined) break
+      await keepLevels($, dia, (parsed.niveles ?? {}) as Record<string, unknown>, 'haiku', new Date(now).toISOString())
+      await keepTalent($, parsed.talento, muestra)
+      frases.push(...muestra)
+    }
+    mios.push(dia)
+    await $.store.set('fuentesLeidos', { ...leidos, [cual]: mios })
+  }
+  if (frases.length > 0) await areasSuma($, frases, now)
+}
+const guardaFuente = async ($: EngineInterface, cambio: Fuentes, releer: boolean): Promise<void> => {
+  await $.store.set('fuentes', { ...(await load<Fuentes>($, 'fuentes', {})), ...cambio })
+  if (releer) await $.store.set('fuentesAt', Date.now())
+}
+
+// Cowork: once a day, on its own. Its sessions stay on this computer.
+const actualizaCowork = async ($: EngineInterface): Promise<void> => {
+  if (await enNube($)) return
+  const antes = (await load<Fuentes>($, 'fuentes', {})).cowork
+  if (antes?.dia === today()) return
+  const now = Date.now()
+  const state = newSweep(now)
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  for (const file of await archivosCowork($, await raicesCowork($, home, sep), sep, state.since)) await porLineas($, file.path, file.size, line => leeCowork(state, line))
+  const usage = finishSweep(state)
+  // Days whose session the app already deleted keep their count.
+  const primera = antes === undefined || Object.keys(antes.usage).length === 0
+  await guardaFuente($, { cowork: { usage: prune({ ...antes?.usage, ...usage }, now), dia: today() } }, primera && Object.keys(usage).length > 0)
+  await leeDiasDe($, 'cowork', state.samples, now)
+}
+async function porLineas($: EngineInterface, path: string, size: number, linea: (line: string) => void): Promise<void> {
+  let carry = ''
+  for (let offset = 0; offset < size; offset += CHUNK) {
+    const chunk = await $.fs.read(path, { offset, length: CHUNK }).catch(() => '')
+    if (typeof chunk !== 'string' || chunk === '') break
+    const lines = (carry + chunk).split('\n')
+    carry = lines.pop() ?? ''
+    if (carry.length > 8 * CHUNK) carry = ''
+    for (const line of lines) linea(line)
+  }
+  if (carry !== '') linea(carry)
+}
+
+// Chat: `/masters chat` reads the export the person downloaded from claude.ai. Unzipped beside Claude's settings, read and deleted.
+const CARPETA_CHAT = 'x100-chat-tmp'
+const sumaChat = async ($: EngineInterface, args: string): Promise<string> => {
+  const tx = t().panel.chat
+  if (await enNube($)) return tx.nube
+  if (/^\s*(quita|quitar|remove)\s*$/i.test(args)) {
+    const { chat: _chat, ...resto } = await load<Fuentes>($, 'fuentes', {})
+    await $.store.set('fuentes', resto)
+    await $.store.set('fuentesAt', Date.now())
+    void refresh($).catch(() => undefined)
+    return tx.quitado
+  }
+  const now = Date.now()
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  const dada = args.trim().replace(/^["']|["']$/g, '')
+  const descargas = `${home}${sep}Downloads`
+  const zips = dada !== '' ? [dada] : exportacionDe(await $.fs.list(descargas).catch(() => []), now).map(name => `${descargas}${sep}${name}`)
+  if (zips.length === 0) return tx.pasos
+  if (!zips.every(zip => /\.zip$/i.test(zip))) return tx.noEsZip
+  const dir = `${home}${sep}.claude${sep}${CARPETA_CHAT}`
+  const state = newSweep(now)
+  let correos: string[] = []
+  let leidas = 0
+  let rotas = 0
+  // Windows brings bsdtar, which opens a zip; the `tar` of a Git terminal does not: the full path.
+  const tar = sep === '\\' ? `${(await $.env.get('SystemRoot').catch(() => undefined)) ?? 'C:\\Windows'}\\System32\\tar.exe` : /^\/Users\//.test(home) ? '/usr/bin/tar' : null
+  try {
+    for (const zip of zips) {
+      await $.fs.write(`${dir}${sep}0`, '')
+      for (const nombre of ['users.json', 'conversations.json']) {
+        await $.process.run(tar === null ? ['unzip', '-o', '-j', '-q', zip, `*${nombre}`, '-d', dir] : [tar, '-xf', zip, '-C', dir, nombre], { timeoutMs: 300_000 }).catch(() => undefined)
+      }
+      const users = await $.fs.read(`${dir}${sep}users.json`).catch(() => '')
+      if (typeof users === 'string' && users !== '') correos = [...correos, ...correosDe(users)]
+      const size = (await $.fs.stat(`${dir}${sep}conversations.json`).catch(() => null))?.size ?? 0
+      const separa = separador()
+      for (let offset = 0; offset < size; offset += CHUNK) {
+        const chunk = await $.fs.read(`${dir}${sep}conversations.json`, { offset, length: CHUNK }).catch(() => '')
+        if (typeof chunk !== 'string' || chunk === '') break
+        for (const raw of separa(chunk)) if (leeConversacion(state, raw, now)) leidas += 1; else rotas += 1
+      }
+      await limpiaChat($, dir, sep)
+    }
+  } finally {
+    await limpiaChat($, dir, sep)
+    await $.fs.remove(dir).catch(() => undefined)
+  }
+  if (leidas === 0) return tx.noAbre
+  const mio = (await identity($)).email.trim().toLowerCase()
+  // No account in the export, or another one's: it is not this person's use.
+  if (mio === '' || !correos.includes(mio)) return tx.otraCuenta
+  if (rotas > leidas) return tx.noAbre
+  const usage = finishSweep(state)
+  const dias = Object.keys(usage).length
+  await guardaFuente($, { chat: { usage: prune(usage, now), al: dayKey(now) } }, true)
+  void leeDiasDe($, 'chat', state.samples, now).catch(() => undefined).then(() => refresh($)).catch(() => undefined)
+
+  return fmt(tx.sumado, { dias, prompts: numero(Object.values(usage).reduce((total, day) => total + day.prompts, 0)) })
+}
+async function limpiaChat($: EngineInterface, dir: string, sep: string): Promise<void> {
+  for (const nombre of ['0', 'users.json', 'conversations.json']) await $.fs.remove(`${dir}${sep}${nombre}`).catch(() => undefined)
+}
+
+// A session counts on the day the person types in it, once: the same rule the sweep reads the records with.
+const sesionNueva = async ($: EngineInterface, now: number): Promise<boolean> => {
+  const id = await $.session.id().catch(() => '')
+  if (typeof id !== 'string' || id === '') return false
+  const dia = dayKey(now)
+  const vistas = await load<{ dia: string; ids: string[] }>($, 'sesionesHoy', { dia: '', ids: [] })
+  const ids = vistas.dia === dia ? vistas.ids : []
+  if (ids.includes(id)) return false
+  await $.store.set('sesionesHoy', { dia, ids: [...ids, id].slice(-500) })
+
+  return true
+}
+
 // Counts a person's prompt and queues it for the next Haiku window. Never blocks the prompt.
 const observePrompt = async ($: EngineInterface, raw: string, fromPhone: boolean) => {
   const now = Date.now()
   // Everything below reads what the person wrote, not the system notices the app puts around it.
   const text = cleanPromptText(raw)
+  const estrena = await sesionNueva($, now)
   await touchDay($, day => {
+    if (estrena || day.sessions === 0) day.sessions += 1
     if (day.prompts > 0) {
       day.gaps += 1
       if (now - day.last < 10 * 60_000) day.quick += 1
@@ -1340,6 +1562,8 @@ const propioDe = async ($: EngineInterface, filas: readonly Publicado[], now: nu
   const piezas = await leeEntorno($, home, sep, now, usos).catch(() => [])
 
   return {
+    fuentes: listaFuentes(await load<Usage>($, 'usage', {}), await load<Fuentes>($, 'fuentes', {}), now),
+    historia: await load<Historia | null>($, (await enlaceVigente($)) === null ? 'historia' : 'historiaJunta', null),
     oficio: oficioDe(areasPayload(await readAreas($))),
     impacto: mias.length === 0 ? null : impactoDe(mias, now),
     resultados: [...mias, ...propuestos.map(mio => ({ ...mio, persona: '', yo: true, confirmado: 0, confirmeYo: false }))],
@@ -2211,16 +2435,14 @@ export const register: Register = (on, options) => {
     } catch {
       // No env: homeOf keeps the plugin path, as before 0.10.1.
     }
-    await touchDay($, day => {
-      day.sessions += 1
-    })
     // Before anything registers the account on its own: who comes with an invitation starts in the company.
     const union = aplicaInvitacion($, invitacionPuesta).catch(() => 'falla' as const)
     void refresh($).catch(() => undefined)
     void avisaVersion($).catch(() => undefined)
     void enlaceArtefacto($).catch(() => undefined)
+    armaTurno($)
     // areas: after the 60-day sweep, the deep business-area calculation over the whole history (once per rubric).
-    void union.then(() => sweep($)).catch(() => undefined).then(async () => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return (await enNube($)) ? undefined : areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
+    void union.then(() => sweep($)).catch(() => undefined).then(() => revisaSesiones($)).catch(() => undefined).then(async () => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return (await enNube($)) ? undefined : areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
 
     return next(e)
   })
@@ -2234,6 +2456,8 @@ export const register: Register = (on, options) => {
 
       return { text: no ? t().panel.artefacto.no : t().panel.artefacto.si }
     }
+    const chat = /^\s*chat\b(.*)$/is.exec(e.args ?? '')
+    if (chat !== null) return { text: await sumaChat($, chat[1] ?? ''), isTextDisplayOnly: true }
     if (/reporte|report|portal|html|grande/i.test(e.args ?? '')) {
       await openReport($)
 
@@ -2368,19 +2592,19 @@ export const register: Register = (on, options) => {
       <Box flexDirection="row" alignItems="center" gap={1}>
         {inner}
         <Box key="masters" flexDirection="row" alignItems="center" gap={1}>
-          {Svg ? <Svg key="masters-web" source={webIcon(20)} alt={t().panel.titulo} width={20} height={20} /> : null}
+          {Svg ? <Svg key="masters-web" source={webIcon(15)} alt={t().panel.titulo} width={15} height={15} /> : null}
           {/* The name is the link: it opens the web portal; /masters still opens the panel. */}
           {lejos ? <Link href={enlace} label={`${t().panel.banda.titulo} ↗`} /> : <Button key="masters-open" plain label={`${t().panel.banda.titulo} ↗`} onPress={() => openReport($)}>
-            <Text color="#A9ADB1" hover={{ color: '#E6E8EA' }}>{`${t().panel.banda.titulo} ↗`}</Text>
+            <Text size="caption" color="#A9ADB1" hover={{ color: '#E6E8EA' }}>{`${t().panel.banda.titulo} ↗`}</Text>
           </Button>}
           {hint === null ? null : (
             <Button key="masters-nudge" plain label={hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`} onPress={() => openReport($)}>
-              <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`}</Text>
+              <Text size="caption" color="#E9D25B" hover={{ color: '#E6E8EA' }}>{hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`}</Text>
             </Button>
           )}
           {nueva === null ? null : (
             <Button key="masters-version" plain label={textoNueva} onPress={pulsaNueva}>
-              <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{textoNueva}</Text>
+              <Text size="caption" color="#E9D25B" hover={{ color: '#E6E8EA' }}>{textoNueva}</Text>
             </Button>
           )}
         </Box>

@@ -577,6 +577,26 @@ export async function areasDeep($: EngineInterface, paths: Paths) {
   }
 }
 
+// 0.12: the phrases of another part of Claude (Cowork, chat: fuentes.ts), once per day of use and only after the deep calculation. At most 300.
+export async function areasSuma($: EngineInterface, seen: readonly Seen[], now = Date.now()): Promise<boolean> {
+  if (busy || !(await readAreas($)).deep) return false
+  const frases = uniquePhrases(seen.flatMap(item => { const text = phraseOf(item.text); return text === null || dayKey(item.at) < occCutoff(now) ? [] : [{ at: item.at, text }] }))
+  const { picked } = sampleEven(frases, 300)
+  busy = true
+  try {
+    for (let at = 0; at < picked.length; at += BATCH) {
+      const batch = picked.slice(at, at + BATCH)
+      const readings = await classify($, batch.map(item => item.text))
+      if (readings === undefined) return false
+      await $.store.set('areas', addReadings(await readAreas($), readings, batch.map(item => item.at), now))
+    }
+
+    return true
+  } finally {
+    busy = false
+  }
+}
+
 // Live: each person's prompt queues its phrase with its time; at 50 the queue is read (only after the deep calculation).
 export async function areasObserve($: EngineInterface, text: string, now = Date.now()) {
   const phrase = phraseOf(text)

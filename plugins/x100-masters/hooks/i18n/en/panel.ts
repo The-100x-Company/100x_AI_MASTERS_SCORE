@@ -107,6 +107,15 @@ export const panel: Textos['panel'] = {
     dominiosTope: 'Up to {max} domains. Nothing changed.',
     noExiste: 'The company of this invitation does not exist yet. Ask your admin for a new line.',
   },
+  chat: {
+    pasos: 'To add your Claude chat:\n1. On claude.ai open Settings › Privacy and press “Export data”.\n2. Download the ZIP that arrives by email (the link expires in 24 hours).\n3. Type /masters chat again\nOn Team or Enterprise, the Owner first turns on “Allow members to export their own data”.',
+    sumado: 'Your chat was added: {prompts} prompts over {dias} days. Your score is being recalculated. The ZIP is still in your downloads: delete it if you like.',
+    noAbre: 'The ZIP has no conversations I can read. Nothing changed.',
+    noEsZip: 'Give me the path of the ZIP: /masters chat C:\\path\\data.zip',
+    otraCuenta: 'That export belongs to another Claude account. Nothing changed.',
+    quitado: 'Your chat was removed from the score.',
+    nube: 'Do it on your computer: the ZIP and your history are there.',
+  },
   artefacto: {
     listo: 'Your AI Score is now a private artifact: open it from the cloud or your phone. To stop it: /masters artifact no',
     falta: 'Open it once on your computer: after that you will see it here too.',

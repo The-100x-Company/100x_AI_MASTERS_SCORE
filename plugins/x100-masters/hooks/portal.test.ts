@@ -101,10 +101,10 @@ test('a member opens any sheet: webs, talent DNA, partners and areas of that per
   expect(page.includes("tr.insertAdjacentHTML('afterend', detail(")).toBe(false)
 })
 
-test('the ranking starts at 10 rows with Mostrar más / todo / menos and no #team-web link', () => {
+test('the ranking starts at 15 rows with Mostrar más / todo / menos and no #team-web link', () => {
   const team = syntheticTeam(18, true)
   const page = portalFiles(syntheticProfile(team), team, null)[0]?.content ?? ''
-  expect(page).toMatch(/const STEP = 10/)
+  expect(page).toMatch(/const STEP = 15/)
   expect(page).not.toMatch(/limit = 50|limit \+ 50/)
   for (const label of ['Mostrar más', 'Mostrar todo', 'Mostrar menos']) expect(page.includes(label)).toBe(true)
   expect(page.includes('href="#team-web"')).toBe(false)
@@ -265,14 +265,14 @@ test('the ranking fits its default columns without a scrollbar, on a computer an
   const team = syntheticTeam(17, true)
   const page = portalFiles(syntheticProfile(team), team, syntheticTalent())[0]?.content ?? ''
   // Desktop: # and Persona narrow, the Profile text wraps in its cell (it is the column that used to run out of the page).
-  expect(page).toMatch(/\.tbl-wrap\{position:relative;--s0:40px;--s1:clamp\(180px,14vw,250px\);width:max\(50vw,min\(100%,820px\)\);max-width:100%\}/)
+  expect(page).toMatch(/\.tbl-wrap\{position:relative;--s0:40px;--s1:clamp\(180px,20vw,270px\);width:100%\}/)
   expect(page).toMatch(/\.pf-c\{white-space:normal;min-width:150px;max-width:195px;/)
   // The name column wraps its tags instead of clipping them; there is still no scrollbar (edge icons glide the table).
   expect(page).toMatch(/td\.s1\{white-space:normal\}/)
   expect(page).toMatch(/\.scroller\{overflow-x:auto;overflow-y:hidden;scrollbar-width:none\}/)
-  // 0.12: icons and numbers: on a phone the headers stand upright so the eight columns fit with no scroll.
+  // 0.12: icons and numbers: on a phone each header is its icon alone so the nine columns fit with no scroll.
   expect(page).toMatch(/@media \(max-width:720px\)\{\.tbl-wrap\{--s0:24px;--s1:92px;width:100%\}/)
-  expect(page).toMatch(/writing-mode:vertical-rl/)
+  expect(page).toMatch(/#rank-table th \.ct\{display:none\}/)
 })
 
 // 0.8.1 · interfaz: the summary and the advice stay in the language they were generated in; the page says so.

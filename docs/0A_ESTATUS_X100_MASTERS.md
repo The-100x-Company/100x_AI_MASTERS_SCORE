@@ -1,6 +1,6 @@
 # Tu Claude Score (x100-masters) · Estatus
 
-Corte: **2026-12-30 13:30, hora de México**. Fuente única de estado. Este repo es PÚBLICO: sin llaves, verificadores, correos, hashes ni nombres de personas.
+Corte: **2026-12-30 16:32, hora de México**. Fuente única de estado. Este repo es PÚBLICO: sin llaves, verificadores, correos, hashes ni nombres de personas.
 
 Documentos que siguen vigentes (no se repiten aquí):
 
@@ -369,3 +369,20 @@ El artefacto lleva «Mi nivel» y el ranking que la persona ya ve. No lleva la p
 **Sin verificar:** publicar y abrir el artefacto en una cuenta real, y la banda en una sesión de nube real.
 
 **Límite conocido:** quien tiene la llave de la empresa puede registrar una segunda identidad y confirmarse. El nombre de quien confirma debe revisarse antes de usar el impacto en decisiones sobre personas.
+
+### 0.12 · segunda ronda
+
+| Qué | Cómo |
+|---|---|
+| Todo Claude en el puntaje | `fuentes.ts`. **Cowork** se lee solo, una vez al día, en la computadora. **Chat y proyectos** entran con `/masters chat`, desde la exportación oficial de claude.ai. Cada medida toma el mejor valor entre «solo Code» y «todo»: usar más partes nunca baja el puntaje |
+| Lo que no se puede leer | claude.ai no da una vía automática en Pro, Max ni Team. Claude in Chrome y Office solo se consultan con Enterprise |
+| Evolución | `historia.ts` y `evolucion.ts`. La computadora guarda un punto por día (60 días) y uno por semana antes, sin borrar el primero. El sobre diario lleva 24 puntos sellados. **Sin cambio en el servidor** |
+| Qué recibe 100x de la evolución | Solo puntaje, nivel real y las cuatro categorías |
+| Desde cuándo | Los 60 días que la computadora todavía tiene. El Expertise empieza con esta versión |
+| Selector | En el lugar de siempre. Se oculta si no hay dos días de datos. El estado va en la URL (`evo=`) |
+| Ranking | 15 filas, ancho completo, icono por columna, Impacto en la vista inicial |
+| Banda | 25 % menos. La evaluación diaria deja 12 mensajes escritos; el reloj los cambia cada 20 minutos sin otra llamada al modelo |
+
+**Error corregido:** cada apertura de una sesión contaba como sesión de la persona, también las automáticas. En una computadora con muchas tareas, una medida («Profundidad») caía de 5 a 1. Ahora cuenta la sesión en la que la persona escribe. Los 60 días guardados se corrigen una vez, sin modelo. Esa corrección relee los registros locales: en una computadora con 9,5 GB tarda más de un minuto, en segundo plano.
+
+**Sin verificar:** una exportación real de claude.ai, una sesión real de Cowork y la banda en la app real. El formato de ambas fuentes no está documentado: si no se reconoce, no cambia nada.

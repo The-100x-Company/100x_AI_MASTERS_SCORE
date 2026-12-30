@@ -3,6 +3,7 @@
 // the same way: deploy/sql/0008_x100_masters_areas.sql is the reference. Pure: no `$`, no clock.
 import type { Category, Consumo, Team, TeamPerson, TeamTalent, AreasPayload } from '../types'
 import { normalizaNombre } from './nombre'
+import { parseHistoria } from './historia'
 import { abre } from './cripto'
 import type { Llave } from './cripto'
 import { CATEGORIES, levelName } from './rubric'
@@ -89,6 +90,8 @@ const personOf = (fila: FilaEquipo, cifrado: Record<string, unknown>, admin: Rec
     talento: talentoOf(cifrado.talento),
     areas: areasOf(cifrado.areas),
   }
+  const historia = parseHistoria(cifrado.historia)
+  if (historia !== null) person.historia = historia
   if (merged) {
     const found = cifrado.combinado as Record<string, unknown>
     person.combinado = { puntaje: found.puntaje as number, nivel: str(found.nivel, 80) ?? undefined, categorias: categoriesOf(found.categorias), cuentas: num(found.cuentas) ?? 2, ...(num(found.real) === null ? {} : { real: num(found.real) as number }) }
@@ -140,7 +143,7 @@ const sinHistoria = (person: TeamPerson) => person.puntaje === 0 && person.dias 
 
 // 0.11: the caller's own row, as this computer has it now: the server's one is as old as the last send, or came from another install with
 // less history. Only when this computer knows at least as many days of use. The order and the means follow.
-export const conLocal = (team: Team, local: Pick<TeamPerson, 'nombre' | 'puntaje' | 'nivel' | 'categorias' | 'potencial' | 'dias' | 'dia' | 'metricas'> & { combinado?: TeamPerson['combinado'] }): Team => {
+export const conLocal = (team: Team, local: Pick<TeamPerson, 'nombre' | 'puntaje' | 'nivel' | 'categorias' | 'potencial' | 'dias' | 'dia' | 'metricas' | 'historia'> & { combinado?: TeamPerson['combinado'] }): Team => {
   const own = team.personas.find(person => person.yo)
   if (local.dias === 0 || (own !== undefined && own.dias > local.dias)) return team
   const { combinado: _viejo, ...base } = own ?? { yo: true }
