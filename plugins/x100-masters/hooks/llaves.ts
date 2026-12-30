@@ -25,7 +25,8 @@ export const X100_PUBLIC = 'Ypq-gpdwHmBDFCL6XoJ-7T9fC38xTJPgwx4b8wVzbyw'
 
 export const STORE_FILE = 'x100-score-keys.json'
 export type Origen = 'managed' | 'bitwarden' | 'equipo' | 'settings' | 'ninguna'
-export type Llaves = { actual: Llave | null; anterior: Llave | null; privada100x: Uint8Array | null; origen: Origen; org: string; reclama?: string; copiaPrivada?: string }
+// 0.11 `maestra`: 100x's own company key, when the «100x» tab is open from an account of another organization (see `llavesMaestras`).
+export type Llaves = { maestra?: Llave; actual: Llave | null; anterior: Llave | null; privada100x: Uint8Array | null; origen: Origen; org: string; reclama?: string; copiaPrivada?: string }
 export type Cuenta = { org: string; email: string }
 // 0.8 (S4): `X100_SCORE_PRIVATE` (100x's private key) lives here too, next to the keys of 100x's own organization, so it
 // does not depend on `env` (which any process of the session can read). Never the store, a log or the portal.
@@ -39,7 +40,9 @@ const ENLACE_FORMA = /^e1\.[A-Za-z0-9_-]{43}$/
 // ranking for days. A key the server takes again is forgotten at once (`sinAjena`).
 export const AJENA_DIAS = 1
 // 0.9.0 `_solo`: the personal key of a person with no company key (made on this computer by `llaveSolo`).
-export type Almacen = { _settings?: string; _solo?: string } & Record<string, Entrada | string | undefined>
+// 0.11 `_maestra`: this computer proved to hold 100x's private key (the server took it): from then on Bitwarden may be asked for the
+// keys whatever account is active. Never set on a client's computer.
+export type Almacen = { _settings?: string; _solo?: string; _maestra?: true } & Record<string, Entrada | string | true | undefined>
 
 // Home folder, taken from where the mod is installed (under <home>/.claude/ when it comes from a marketplace or from claude.ai).
 // 0.10.1: a plugin installed from a local folder (a downloaded zip, no git) is read in place, e.g. from Downloads, and that path has
@@ -98,6 +101,8 @@ export const almacenDe = (raw: unknown): Almacen => {
   for (const [name, value] of Object.entries(asObject(raw))) {
     if (name === '_settings') {
       if (typeof value === 'string' && value !== '') out._settings = value
+    } else if (name === '_maestra') {
+      if (value === true) out._maestra = true
     } else if (name === '_solo') {
       if (typeof value === 'string' && parseLlave(value) !== null) out._solo = value
     } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
@@ -314,12 +319,28 @@ export async function leeClaudeJson($: Pick<EngineInterface, 'fs' | 'plugin'>, r
   claudeJson = { at: Date.now(), path, raw }
   return raw
 }
+// 0.11: the account of THIS session. ~/.claude.json is written by the login of the terminal: a computer that only has the desktop app may
+// not have it, or it may hold another account. The app hands its account over in the environment; when they differ, the session's wins and
+// what only the file knows (role, name, seat) is unknown.
+export const cuentaDeSesion = (raw: unknown, correo: string | undefined, organizacion: string | undefined): Record<string, unknown> => {
+  const account = asObject(asObject(raw).oauthAccount)
+  const email = (correo ?? '').trim().toLowerCase()
+  const org = (organizacion ?? '').trim()
+  if (email === '') return account
+  const mismo = String(account.emailAddress ?? '').trim().toLowerCase() === email && (org === '' || account.organizationUuid === org)
+
+  return mismo ? account : { emailAddress: email, ...(org === '' ? {} : { organizationUuid: org }) }
+}
+export async function leeCuenta($: Pick<EngineInterface, 'fs' | 'plugin' | 'env'>, reciente = false): Promise<Record<string, unknown>> {
+  const raw = await leeClaudeJson($, reciente)
+
+  return cuentaDeSesion(raw, await $.env.get('CLAUDE_CODE_USER_EMAIL').catch(() => undefined), await $.env.get('CLAUDE_CODE_ORGANIZATION_UUID').catch(() => undefined))
+}
 export async function cuentaActiva($: Reach, reciente = false): Promise<Cuenta> {
   const who = await $.session.identity().catch(() => undefined)
   let email = who?.email ?? ''
   let org = who?.organizationId ?? ''
-  const raw = await leeClaudeJson($, reciente)
-  const account = asObject(asObject(raw).oauthAccount)
+  const account = await leeCuenta($, reciente)
   email ||= typeof account.emailAddress === 'string' ? account.emailAddress : ''
   org ||= typeof account.organizationUuid === 'string' ? account.organizationUuid : ''
   email = email.trim().toLowerCase()
@@ -334,7 +355,8 @@ export const nombreOrg = (claudeJson: unknown, dominio: string): string => {
   const account = asObject(asObject(claudeJson).oauthAccount)
   const limpia = (value: string) => value.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 60)
   const given = typeof account.organizationName === 'string' ? limpia(account.organizationName) : ''
-  if (given.length >= 2) return given
+  // A personal account's organization is named after the person's email: that never travels as a company name.
+  if (given.length >= 2 && !given.includes('@')) return given
   const label = limpia(dominio.split('.')[0] ?? '')
   const name = label === '' ? '' : `${label.charAt(0).toUpperCase()}${label.slice(1)}`
 
@@ -498,6 +520,36 @@ export async function llaveSolo($: Reach): Promise<Llave | null> {
   soloEnMemoria = llave === null ? null : { home: homeOf($.plugin.root), llave }
 
   return llave
+}
+
+// 0.11: 100x's pair of keys (the company key and the private one) on a computer of 100x, whatever account is active: the owner works from a
+// client's account too and must see every company there. Only a computer that already holds the private key has them: `env` of
+// ~/.claude/settings.json, an entry of the key file, or Bitwarden once the computer was proved (`_maestra`). A client's computer has none
+// of the three, and `bws` is never run there. Holding them proves nothing by itself: the server decides (registro3 says `interna`).
+export type Maestras = { llave: Llave; privada: Uint8Array }
+const privadaDe = (value: unknown): Uint8Array | null => {
+  try {
+    const bytes = deB64u((text(value) ?? '').trim())
+
+    return bytes.length === 32 ? bytes : null
+  } catch {
+    return null
+  }
+}
+export async function llavesMaestras($: Reach): Promise<Maestras | null> {
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  const almacen = await leeAlmacen($)
+  const local = envOf(await $.fs.read(`${home}${sep}.claude${sep}settings.json`).catch(() => ''))
+  const pares: Record<string, unknown>[] = [local, ...Object.values(almacen).filter((entry): entry is Entrada => typeof entry === 'object')]
+  if (almacen._maestra === true) pares.unshift(await deBitwarden($))
+  for (const par of pares) {
+    const llave = parseLlave(text(par.X100_SCORE_KEY))
+    const privada = privadaDe(par.X100_SCORE_PRIVATE)
+    if (llave !== null && privada !== null) return { llave, privada }
+  }
+
+  return null
 }
 
 // What a person is told about where the key comes from (never its value).

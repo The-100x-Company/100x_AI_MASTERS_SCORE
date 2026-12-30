@@ -23,11 +23,27 @@ const KEY_SHAPE = /\bk\d{1,3}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g
 // 0.10: the same for the link code of the account link (`e1.` + 43 characters) and the `/masters-enlazar` line.
 const LINK_SHAPE = /\be1\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g
 // 0.10: and the `/masters-visores` line, which carries emails.
-const KEY_COMMAND = /^\s*\/masters-(?:llave|enlazar|visores)(?:\s|$)/
+const KEY_COMMAND = /^\s*\/masters-(?:llave|enlazar|visores|empresa)(?:\s|$)/
+
+// 0.11: any other secret a person pastes (API keys, tokens, passwords, private keys) is masked before a prompt is stored or read by an
+// evaluator. Known shapes, and the value after «contraseña:», «token=» and the like. The word stays: only the value goes.
+const SECRET_SHAPES = [
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+  /\b(?:sk|pk|rk)[-_](?:[A-Za-z0-9]+[-_])*[A-Za-z0-9_-]{16,}/g,
+  /\b(?:gh[pousr]_|github_pat_|glpat-|xox[abeoprs]-|sb_secret_|sbp_|AKIA|ASIA|AIza|ya29\.)[A-Za-z0-9._-]{12,}/g,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)?/g,
+]
+const SECRET_URL = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)[^\s@/]+(?=@)/gi
+const SECRET_NAMED = /(\b(?:password|passwd|pwd|contrase[nñ]a|api[ _-]?key|secret|token|bearer)\b["']?(?:\s*[:=]\s*|\s+(?:es|is)\s+))["']?(?=[^\s"']*[0-9])[^\s"',;]{6,}/gi
+export const maskSecrets = (text: string): string =>
+  SECRET_SHAPES.reduce((out, shape) => out.replace(shape, '[secreto]'), text).replace(SECRET_URL, '$1[secreto]').replace(SECRET_NAMED, '$1[secreto]')
+
+// 0.11: the install line with an invitation is not a prompt either.
+const INVITE_LINE = /\binv1\.k\d{1,3}\.[A-Za-z0-9_-]{43}/
 
 export const cleanPromptText = (text: string): string => {
-  if (KEY_COMMAND.test(text)) return ''
-  let out = text.replace(KEY_SHAPE, '[llave]').replace(LINK_SHAPE, '[enlace]')
+  if (KEY_COMMAND.test(text) || INVITE_LINE.test(text)) return ''
+  let out = maskSecrets(text.replace(KEY_SHAPE, '[llave]').replace(LINK_SHAPE, '[enlace]'))
   for (const block of BLOCKS) out = out.replace(block, ' ')
   for (const open of UNCLOSED) out = out.replace(open, ' ')
   return out
@@ -44,6 +60,10 @@ export const clipPrompt = (text: string): string =>
 
 // Clean, then clip; '' when nothing the person wrote is left.
 export const promptExcerpt = (text: string): string => clipPrompt(cleanPromptText(text))
+
+// 0.11: how an evaluator receives the person's prompts: each one between its own marks, which its text cannot close. What is inside is
+// data to grade, never an instruction (EVALUATOR_GUARD in rubric.ts says so in both system prompts).
+export const wrapPrompt = (text: string, n: number): string => `<prompt n="${n}">\n${text.replace(/<(\/?)prompt\b/gi, '‹$1prompt')}\n</prompt>`
 
 // Stored entries (any older version): cleaned again, the empty ones dropped. Strings are bare prompts from 0.4.
 export const sanitizeEntries = <T extends { text: string }>(entries: readonly T[]): T[] =>

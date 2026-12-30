@@ -1,7 +1,16 @@
 {
   "name": "x100-masters",
-  "version": "0.10.3",
+  "version": "0.11.0",
   "description": "Tu AI Score by The 100x Co: scores how well each person uses Claude (tool use, structure, systems, business value) on 41 metrics and sends the scores sealed on the computer with the company key, never the prompts nor the email.",
   "author": { "name": "The 100x Company", "url": "https://www.the100xco.com/" },
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "invitacion": {
+      "type": "string",
+      "title": "Invitación de tu empresa",
+      "description": "Opcional. La trae la línea que te dio tu empresa (inv1.…). Sin ella, tu score es solo tuyo.",
+      "sensitive": true,
+      "required": false
+    }
+  }
 }

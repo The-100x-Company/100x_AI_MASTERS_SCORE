@@ -81,7 +81,7 @@ test('the combined profile is what buildProfile gives over the added usage and t
   // The same figures written by hand, not through sumaUso.
   const byHand: Usage = Object.fromEntries(DIAS.map(key => [key, day({ prompts: 20, sessions: 3, quick: 8, gaps: 14, tokens: 100_000, files: 6, plans: 2, auto: 1, first: NOW - 9 * 3_600_000, last: NOW - 2 * 3_600_000, tools: { Read: 8, Skill: 1, Agent: 2, 'mcp:bitrix': 3 } })]))
   const expected = buildProfile('', byHand, Object.fromEntries(DIAS.map(key => [key, { criterios: { sum: 13, n: 5, v: SCALE_VERSION }, objetivo: { sum: 5, n: 1, sonnet: 5, v: SCALE_VERSION } }])), { criterios: nivel(4), contexto: nivel(4), objetivo: nivel(5) }, [], '', NOW)
-  expect(calculated).toEqual({ puntaje: expected.score, nivel: expected.tier, categorias: expected.categories, cuentas: 2, calculado: '2026-11-29T18:00:00.000Z' })
+  expect(calculated).toEqual({ puntaje: expected.score, nivel: expected.tier, categorias: expected.categories, cuentas: 2, calculado: '2026-11-29T18:00:00.000Z', real: expected.potential?.score })
   // More use and better text than the first account alone.
   expect(calculated?.puntaje ?? 0).toBeGreaterThan(built().score)
   expect(combina([{ persona: P1, uso: uso1(), texto: texto1(), dayText: dayText1() }], NOW)).toBeNull()

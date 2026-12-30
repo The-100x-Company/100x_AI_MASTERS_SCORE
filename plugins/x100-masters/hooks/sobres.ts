@@ -15,7 +15,7 @@ export const ESQUEMA = 'x100-masters/6'
 export const HERRAMIENTA = 'claude-code'
 
 // The profile that 100x computed from all the accounts of one person (design section 6). Arrives sealed to the install.
-export type Combinado = { puntaje: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number; calculado?: string }
+export type Combinado = { puntaje: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number; calculado?: string; real?: number }
 
 // What the company's own computers read (key K): the ranking row.
 export type Cifrado = {
@@ -30,7 +30,7 @@ export type Cifrado = {
   talento: TeamTalent
   areas: AreasPayload | null
   tendencia: MastersProfile['trend']
-  combinado?: { puntaje: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number }
+  combinado?: CopiaCombinado
   // 0.8: the real instant of the send (the server keeps only the day).
   enviado?: string
 }
@@ -51,7 +51,8 @@ export const veDe = (value: unknown): Ve | undefined => (esVe(value) ? value : t
 export type CopiaPotencial = { puntaje: number; nivel: string; confianza: number }
 export type CopiaTalento = { listo: boolean; par: string | null; top: string[] }
 // 0.10: `nombre` only with `nombres` and once the person saw the notice (D8); `combinado` when a combined profile is at hand (D4).
-export type CopiaCombinado = { puntaje: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number }
+export type CopiaCombinado = { puntaje: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number; real?: number }
+const combinadoSellado = (found: Combinado): CopiaCombinado => ({ puntaje: found.puntaje, nivel: found.nivel, categorias: found.categorias, cuentas: found.cuentas, ...(found.real === undefined ? {} : { real: found.real }) })
 export type Copia = { org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; potencial: CopiaPotencial | null; talento: CopiaTalento | null; areas: CopiaAreas | null; nombre?: string; combinado?: CopiaCombinado }
 export type Aporte = { persona: string; uso: Usage; texto: Record<string, TextLevel>; dayText: DayText }
 
@@ -124,7 +125,7 @@ const copiaDe = (ctx: Contexto, dia: string, entrada: Entrada): Copia => {
     talento: entrada.talento.listo ? { listo: true, par: entrada.talento.par, top: entrada.talento.top.slice(0, 2) } : null,
     areas: copiaAreas(entrada.areas),
     ...(conNombre(ctx) && entrada.nombre.trim() !== '' ? { nombre: entrada.nombre.trim().slice(0, 60) } : {}),
-    ...(entrada.combinado === null ? {} : { combinado: { puntaje: entrada.combinado.puntaje, nivel: entrada.combinado.nivel, categorias: entrada.combinado.categorias, cuentas: entrada.combinado.cuentas } }),
+    ...(entrada.combinado === null ? {} : { combinado: combinadoSellado(entrada.combinado) }),
   }
 }
 
@@ -162,7 +163,7 @@ export const armaSobreCon = (ctx: Contexto, dia: string, enviado: string, entrad
     areas: entrada.areas,
     tendencia: built.trend,
     enviado,
-    ...(entrada.combinado === null ? {} : { combinado: { puntaje: entrada.combinado.puntaje, nivel: entrada.combinado.nivel, categorias: entrada.combinado.categorias, cuentas: entrada.combinado.cuentas } }),
+    ...(entrada.combinado === null ? {} : { combinado: combinadoSellado(entrada.combinado) }),
   }
   // 0.10 (D7): the summary and the advice do not leave the computer.
   const admin: CifradoAdmin = { consumo: entrada.consumo, rol: entrada.rol }

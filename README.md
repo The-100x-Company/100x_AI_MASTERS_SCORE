@@ -47,20 +47,21 @@ The full contract: [docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md](docs/0A_DISENO_C
 
 ## Install
 
-One prompt, the same for everyone. Paste it into Claude Code; the agent reads the account and asks what it needs.
+**One person.** Paste this line in Claude Code (terminal or the app's Code tab). No `git` needed.
 
 ```text
-Install the mod "AI Score by The 100x Co". Follow the instructions at:
-https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md
+Install Tu AI Score: run claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json (instead of "claude" use the executable in the CLAUDE_CODE_EXECPATH variable, if it is set) and then tell me to open a new session and type /masters.
 ```
 
-**Organization** (an Owner of the Claude organization, once). Paste the prompt in Claude, answer a few questions (company domains, people outside those domains who should join). The agent creates the company key on that computer and prepares a JSON. The admin saves the key in a password manager, pastes the JSON in claude.ai under **Organization settings > Claude Code > Managed settings**, and sends 100x a registration message with the key's verifier (it is not the key) and no emails. After that every person in the company receives the mod by itself.
+**Your company.** An Owner or Admin installs with the line above, types `/masters` and chooses what 100x sees. The mod makes the key on that computer and copies the team's line. Each person pastes that line and is in the ranking.
 
-**Individual** (a personal account, a member without owner role). One line: paste the same prompt. The agent installs the plugin and you paste, yourself, the `/masters-llave …` line your admin gave you, in a new session, then type `/clear`. The agent never asks for the key in the chat and never writes it to a file.
+**With nobody pasting anything** (Team or Enterprise). The Owner presses "Copy the JSON for claude.ai" and pastes it once in **Organization settings > Claude Code > Managed settings**.
 
-Requirements: Claude Code 2.1.286 or later, and `git` (the agent installs it if missing).
+- The team's line carries the company key. Send it over a private channel and keep it in your password manager.
+- A personal account does not join the company ranking on its own: the person presses "Join with this account".
+- New version: the mod says so and updates with one click. With Managed settings it arrives by itself.
 
-Guides: [docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md](docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md) (what each person does, key rotation, key recovery) and [docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md](docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md) (the agent's steps).
+Tested with Claude Code 2.1.332 and 2.1.358 on Windows.
 
 ## Languages
 

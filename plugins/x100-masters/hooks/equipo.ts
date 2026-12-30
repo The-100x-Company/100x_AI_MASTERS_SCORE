@@ -81,6 +81,7 @@ const personOf = (fila: FilaEquipo, cifrado: Record<string, unknown>, admin: Rec
     categorias: categoriesOf(cifrado.categorias),
     potencial,
     dias: num(cifrado.dias) ?? 0,
+    ...(/^\d{4}-\d{2}-\d{2}/.test(String(fila.dia ?? '')) ? { dia: String(fila.dia).slice(0, 10) } : {}),
     yo: fila.yo === true,
     metricas,
     licencia: str(cifrado.licencia, 40),
@@ -89,7 +90,7 @@ const personOf = (fila: FilaEquipo, cifrado: Record<string, unknown>, admin: Rec
   }
   if (merged) {
     const found = cifrado.combinado as Record<string, unknown>
-    person.combinado = { puntaje: found.puntaje as number, nivel: str(found.nivel, 80) ?? undefined, categorias: categoriesOf(found.categorias), cuentas: num(found.cuentas) ?? 2 }
+    person.combinado = { puntaje: found.puntaje as number, nivel: str(found.nivel, 80) ?? undefined, categorias: categoriesOf(found.categorias), cuentas: num(found.cuentas) ?? 2, ...(num(found.real) === null ? {} : { real: num(found.real) as number }) }
   }
   if (admin !== null) {
     const given = admin as Partial<CifradoAdmin>
@@ -102,7 +103,7 @@ const personOf = (fila: FilaEquipo, cifrado: Record<string, unknown>, admin: Rec
 }
 
 // The score a person is ordered by: the combined profile when there is one, else the real level, else today's.
-const orderKey = (person: TeamPerson) => person.combinado?.puntaje ?? person.potencial?.puntaje ?? person.puntaje
+const orderKey = (person: TeamPerson) => person.combinado?.real ?? person.combinado?.puntaje ?? person.potencial?.puntaje ?? person.puntaje
 const realCategory = (person: TeamPerson, category: Category) => person.potencial?.categorias?.[category] ?? person.categorias[category] ?? null
 
 // mean per metric (one decimal) and per category (integer), «master» = the person with the highest real level.
@@ -132,7 +133,26 @@ export const calculaMedias = (personas: readonly TeamPerson[]): Pick<Team, 'metr
   return { metricas, categorias }
 }
 
-export type Equipo = { team: Team; abiertas: number; omitidas: number }
+// 0.11: a row of an install with no history (a cloud container of Claude Code: empty store, sent 0 points over 0 days until 0.10.3). It says
+// nothing about the person: it is not drawn and weighs nothing. A past day resent (`armaSobrePasado`) has no days but it has a score.
+const sinHistoria = (person: TeamPerson) => person.puntaje === 0 && person.dias === 0
+
+// 0.11: the caller's own row, as this computer has it now: the server's one is as old as the last send, or came from another install with
+// less history. Only when this computer knows at least as many days of use. The order and the means follow.
+export const conLocal = (team: Team, local: Pick<TeamPerson, 'nombre' | 'puntaje' | 'nivel' | 'categorias' | 'potencial' | 'dias' | 'dia' | 'metricas'> & { combinado?: TeamPerson['combinado'] }): Team => {
+  const own = team.personas.find(person => person.yo)
+  if (local.dias === 0 || (own !== undefined && own.dias > local.dias)) return team
+  const { combinado: _viejo, ...base } = own ?? { yo: true }
+  const mine: TeamPerson = { ...base, ...local, nombre: own?.nombre ?? local.nombre, yo: true }
+  if (mine.combinado === undefined || mine.combinado === null) delete mine.combinado
+  const personas = [...team.personas.filter(person => !person.yo), mine].sort((a, b) => orderKey(b) - orderKey(a) || b.puntaje - a.puntaje)
+  const { estado: _estado, ...rest } = team
+
+  return { ...rest, personas, ...calculaMedias(personas) }
+}
+
+// `propia`: the day and the days of use of the caller's own row on the server, whatever is drawn.
+export type Equipo = { team: Team; abiertas: number; omitidas: number; propia: { dia: string; dias: number } | null }
 
 // Opens every row with the company key (the current one, then the previous one during a rotation) and builds the Team.
 // `propio`: the combined profile of the caller, already opened (design section 6).
@@ -163,7 +183,7 @@ export const construyeEquipo = (respuesta: RespuestaEquipo, llaves: readonly Lla
     const known = latest.get(fila.persona)
     if (known === undefined || `${dia}|${enviado}` > `${known.fila.dia.slice(0, 10)}|${known.fila.enviado ?? ''}`) latest.set(fila.persona, { fila: { ...fila, dia, enviado }, persona: person })
   }
-  const personas = [...latest.values()].map(item => item.persona).sort((a, b) => orderKey(b) - orderKey(a) || b.puntaje - a.puntaje)
+  const personas = [...latest.values()].map(item => item.persona).filter(person => !sinHistoria(person)).sort((a, b) => orderKey(b) - orderKey(a) || b.puntaje - a.puntaje)
   const empresa = respuesta.empresa ?? undefined
   const team: Team = {
     ...(empresa === undefined ? {} : { empresa, ranking: `Ranking ${empresa}` }),
@@ -172,8 +192,10 @@ export const construyeEquipo = (respuesta: RespuestaEquipo, llaves: readonly Lla
     personas,
     ...calculaMedias(personas),
     ...(omitidas > 0 ? { omitidas } : {}),
-    ...(filas.length > 0 && personas.length === 0 ? { estado: 'no-coincide' as const } : {}),
+    ...(filas.length > 0 && latest.size === 0 ? { estado: 'no-coincide' as const } : {}),
   }
 
-  return { team, abiertas: personas.length, omitidas }
+  const mia = [...latest.values()].find(item => item.persona.yo)
+
+  return { team, abiertas: personas.length, omitidas, propia: mia === undefined ? null : { dia: mia.fila.dia, dias: mia.persona.dias } }
 }

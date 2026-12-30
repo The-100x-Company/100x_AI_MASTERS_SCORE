@@ -158,6 +158,8 @@ export const portal: Textos['portal'] = {
     colAdn: 'DNA',
     colProfile: 'Profile',
     colDays: 'Days',
+    colDia: 'Last data',
+    colDiaInfo: 'Day of the last score they sent\nOver 7 days old: in grey',
     colPeople: 'People',
     colUsage: 'Usage',
     colRealInfo: 'Their highest level, reached on 10 days in the last 60\n3 of them within 15 days in a row\nIt stays for 180 days',

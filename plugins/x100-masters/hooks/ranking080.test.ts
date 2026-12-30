@@ -60,7 +60,7 @@ test('a copy /5 (no real level, DNA nor areas) opens with those columns empty, a
   expect(people.map(person => person.perfil?.forma ?? null).sort()).toEqual(['I', null])
 })
 
-test('the ranking page: level filter, URL state, the five columns in order and rank names only', () => {
+test('the ranking page: level filter, URL state, the columns in order, the score in front of the rank and the day of the row', () => {
   const files = render()
   const page = files[0]?.content ?? ''
   expect(page.includes('id="f-lvl"')).toBe(true)
@@ -70,7 +70,12 @@ test('the ranking page: level filter, URL state, the five columns in order and r
   expect(at('real') < at('now') && at('now') < at('adn') && at('adn') < at('perfil')).toBe(true)
   const defs = [...page.matchAll(/\{ key: '([a-z]+)'[^\n]*?def: true/g)].map(match => match[1])
   // «Personas» (how many people stand behind a row) is on only among organizations.
-  expect(defs).toEqual(['real', 'now', 'adn', 'perfil', 'activos'])
+  // 0.11: and the day of the person's last score, only among people.
+  expect(defs).toEqual(['real', 'now', 'adn', 'perfil', 'dia', 'activos'])
+  // 0.11: the number is in the cell, not only in the hover.
+  const celda = /const lvCell = [^\n]+/.exec(page)?.[0] ?? ''
+  expect(celda).toMatch(/<b class="lv-n">' \+ num1\(v\) \+ '<\/b> ' \+ esc\(levelOnly\(v\)\)/)
+  expect(celda).toContain('v == null ?')
   // The level cells draw the rank's name: never «Nivel N» there.
   expect(page.includes('lvCell(realOf(p)')).toBe(true)
   expect(page.includes('barCell')).toBe(false)

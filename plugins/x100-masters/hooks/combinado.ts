@@ -4,7 +4,7 @@
 // by 100x's own computers with 100x's private key. Pure: no `$`, no clock (the caller passes the instant).
 import type { Category } from '../types'
 import { abreCon, deB64u, sellaC1 } from './cripto'
-import { SCALE_VERSION, buildProfile } from './score'
+import { SCALE_VERSION, buildProfile, dayKey } from './score'
 import type { DayReading, DayText, TextLevel, Usage } from './score'
 import { aadCombinado, aadDe, HERRAMIENTA } from './sobres'
 import type { Aporte } from './sobres'
@@ -90,14 +90,24 @@ export const sumaDiasTexto = (lists: readonly DayText[]): DayText => {
   return out
 }
 
-export type Calculado = { puntaje: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number; calculado: string }
+// 0.11: `real` = the combined real level. The ranking orders by the real level, and the combined profile carried only today's score: a
+// linked person fell below people whose real level was lower.
+export type Calculado = { puntaje: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number; calculado: string; real?: number }
+
+// The best level per metric of several computers' memories.
+export const mejorMemoria = (lists: readonly (Record<string, number> | undefined)[]): Record<string, number> => {
+  const out: Record<string, number> = {}
+  for (const memoria of lists) for (const [id, level] of Object.entries(memoria ?? {})) out[id] = Math.max(out[id] ?? 0, count(level))
+
+  return out
+}
 
 // The combined profile of the contributions of one person's accounts, or null with fewer than two.
-export const combina = (aportes: readonly Aporte[], now: number): Calculado | null => {
+export const combina = (aportes: readonly (Aporte & { memoria?: Record<string, number> })[], now: number): Calculado | null => {
   if (aportes.length < 2) return null
-  const built = buildProfile('', sumaUso(aportes.map(item => item.uso)), sumaDiasTexto(aportes.map(item => item.dayText)), mejorTexto(aportes.map(item => item.texto)), [], '', now)
+  const built = buildProfile('', sumaUso(aportes.map(item => item.uso)), sumaDiasTexto(aportes.map(item => item.dayText)), mejorTexto(aportes.map(item => item.texto)), [], '', now, { [dayKey(now)]: mejorMemoria(aportes.map(item => item.memoria)) })
 
-  return { puntaje: built.score, nivel: built.tier, categorias: built.categories, cuentas: aportes.length, calculado: new Date(now).toISOString() }
+  return { puntaje: built.score, nivel: built.tier, categorias: built.categories, cuentas: aportes.length, calculado: new Date(now).toISOString(), ...(built.potential === null ? {} : { real: built.potential.score }) }
 }
 
 // From the server's answer to the sealed rows to send back. Each account of a profile receives the same result sealed to its

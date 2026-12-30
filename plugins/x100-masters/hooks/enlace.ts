@@ -8,6 +8,7 @@ import { abre, b64u, deB64u, derive, hexDe, sella, utf8 } from './cripto'
 import type { Llave } from './cripto'
 import { combina } from './combinado'
 import type { Calculado } from './combinado'
+import { dayKey } from './score'
 import type { DayText, TextLevel, Usage } from './score'
 import { sha256 } from './vendor/hashes/sha2.ts'
 
@@ -58,6 +59,102 @@ export const sellaResumen = (p: Uint8Array, grupo: string, empresa: string, pers
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
+// ── 0.11: one row per account, one entry per computer ─────────────────────────────────────────────────────────────────────────
+// The server keeps ONE summary per account, so two computers of the same account overwrote each other; and the mod store belongs to the
+// computer, so two accounts used on the same computer uploaded the very same usage and it was added twice. Now the sealed summary holds
+// an entry per computer (`equipos`, by an id made once in the mod store): each computer replaces only its own entry, and the reader takes
+// each computer once, wherever it finds it. A summary of 0.10 (no `equipos`) reads as one computer.
+// `memoria`: the best level per metric this computer remembers (180 days, score.ts `remembered`), so the real level does not drop.
+export type ResumenEquipo = Resumen & { at: number; memoria?: Record<string, number> }
+export type Equipos = Record<string, ResumenEquipo>
+const EQUIPO_ID = /^[0-9a-f]{16}$/
+const DAY = 86_400_000
+// A computer that has not uploaded for this long is no longer counted.
+export const EQUIPO_VENCE = 60 * DAY
+// `x100_masters_resumen` refuses more than 200 000 bytes.
+export const RESUMEN_MAX = 200_000
+
+const equipoDe = (value: unknown): ResumenEquipo | null => {
+  if (!isObject(value) || !isObject(value.uso)) return null
+  const memoria = isObject(value.memoria) ? Object.fromEntries(Object.entries(value.memoria).filter((pair): pair is [string, number] => typeof pair[1] === 'number' && pair[1] >= 1 && pair[1] <= 5)) : undefined
+
+  return { at: typeof value.at === 'number' && Number.isFinite(value.at) ? value.at : 0, uso: value.uso as Usage, texto: (isObject(value.texto) ? value.texto : {}) as Record<string, TextLevel>, dayText: (isObject(value.dayText) ? value.dayText : {}) as DayText, ...(memoria === undefined ? {} : { memoria }) }
+}
+
+// Every computer inside one account's summary. Empty when it does not open.
+export const abreEquipos = (p: Uint8Array, grupo: string, empresa: string, persona: string, sobre: unknown): Equipos => {
+  if (typeof sobre !== 'string') return {}
+  const text = abre([llaveDe(p)], aadResumen(grupo, empresa, persona), sobre)
+  if (text === null) return {}
+  try {
+    const found: unknown = JSON.parse(text)
+    if (!isObject(found)) return {}
+    if (!isObject(found.equipos)) {
+      const uno = equipoDe(found)
+
+      // 0.10 wrote no instant: it counts as just uploaded, under an id of its own.
+      return uno === null ? {} : { [`v1:${empresa}|${persona}`]: { ...uno, at: Number.MAX_SAFE_INTEGER } }
+    }
+
+    return Object.fromEntries(Object.entries(found.equipos).flatMap(([id, value]) => {
+      const uno = EQUIPO_ID.test(id) ? equipoDe(value) : null
+
+      return uno === null ? [] : [[id, uno]]
+    }))
+  } catch {
+    return {}
+  }
+}
+
+// The computers of the whole group, each one once (its newest entry), without this very computer nor the expired ones.
+export const otrosEquipos = (p: Uint8Array, grupo: string, respuesta: RespuestaGrupo, equipo: string, now: number): Equipos => {
+  const out: Equipos = {}
+  for (const fila of Array.isArray(respuesta.cuentas) ? respuesta.cuentas : []) {
+    if (!isObject(fila) || typeof fila.empresa !== 'string' || typeof fila.persona !== 'string') continue
+    for (const [id, uno] of Object.entries(abreEquipos(p, grupo, fila.empresa, fila.persona, fila.sobre))) {
+      if (id === equipo || now - uno.at > EQUIPO_VENCE) continue
+      // The own row of 0.10 is this same computer.
+      if (id.startsWith('v1:') && fila.yo === true) continue
+      if (out[id] === undefined || uno.at > (out[id] as ResumenEquipo).at) out[id] = uno
+    }
+  }
+
+  return out
+}
+
+// The entries this account's row keeps besides this computer's: the ones already in it.
+export const equiposPropios = (p: Uint8Array, grupo: string, respuesta: RespuestaGrupo, equipo: string, now: number): Equipos => {
+  const mia = (Array.isArray(respuesta.cuentas) ? respuesta.cuentas : []).find(fila => isObject(fila) && fila.yo === true)
+  if (mia === undefined || typeof mia.empresa !== 'string' || typeof mia.persona !== 'string') return {}
+
+  return Object.fromEntries(Object.entries(abreEquipos(p, grupo, mia.empresa, mia.persona, mia.sobre)).filter(([id, uno]) => id !== equipo && !id.startsWith('v1:') && now - uno.at <= EQUIPO_VENCE))
+}
+
+const recorta = (uno: ResumenEquipo, now: number, dias: number): ResumenEquipo => {
+  const from = dayKey(now - dias * DAY)
+  const days = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([key]) => key >= from))
+
+  return { ...uno, uso: days(uno.uso), dayText: days(uno.dayText) }
+}
+
+// Seals the row with every computer. Over the server's limit, the oldest days go first (all computers alike); then the computers that
+// uploaded longest ago. This computer's entry always stays.
+export const sellaEquipos = (p: Uint8Array, grupo: string, empresa: string, persona: string, equipo: string, propio: ResumenEquipo, otros: Equipos, now: number): string => {
+  const seal = (equipos: Equipos) => sella(llaveDe(p), aadResumen(grupo, empresa, persona), JSON.stringify({ v: 2, equipos }))
+  // Base64url alone takes 4/3 of the bytes: what cannot fit is not sealed just to measure it (each try took most of a second).
+  const cabe = (equipos: Equipos) => Math.ceil((utf8(JSON.stringify({ v: 2, equipos })).length * 4) / 3) <= RESUMEN_MAX
+  const ids = Object.keys(otros).sort((a, b) => (otros[b] as ResumenEquipo).at - (otros[a] as ResumenEquipo).at)
+  for (;;) {
+    for (const dias of [DIAS_RESUMEN, 30, 20]) {
+      const equipos = { ...Object.fromEntries(ids.map(id => [id, recorta(otros[id] as ResumenEquipo, now, dias)])), [equipo]: recorta(propio, now, dias) }
+      if (!cabe(equipos)) continue
+      const text = seal(equipos)
+      if (text.length <= RESUMEN_MAX) return text
+    }
+    if (ids.pop() === undefined) return seal({ [equipo]: recorta(propio, now, 10) })
+  }
+}
+
 // Null when the envelope does not open under P and this row, or does not hold a summary.
 export const abreResumen = (p: Uint8Array, grupo: string, empresa: string, persona: string, sobre: unknown): Resumen | null => {
   if (typeof sobre !== 'string') return null
@@ -91,4 +188,4 @@ export const abreOtros = (p: Uint8Array, grupo: string, respuesta: RespuestaGrup
 
 // The combined profile of this account and the others that opened: the rule of section 6 (`combina` of combinado.ts: usage added per
 // day, the best text level per metric, the same `buildProfile`). Fewer than two summaries in all: no combined profile.
-export const combinaGrupo = (propio: Resumen, otros: readonly Resumen[], now: number): Calculado | null => combina([propio, ...otros].map(item => ({ persona: '', ...item })), now)
+export const combinaGrupo = (propio: Resumen & { memoria?: Record<string, number> }, otros: readonly (Resumen & { memoria?: Record<string, number> })[], now: number): Calculado | null => combina([propio, ...otros].map(item => ({ persona: '', ...item })), now)
