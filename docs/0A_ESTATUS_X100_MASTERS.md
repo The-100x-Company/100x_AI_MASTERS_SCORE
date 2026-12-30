@@ -349,3 +349,23 @@ Haiku, ventanas sintéticas de 10 prompts, a través de un subagente y no del pl
 - Una fuga por `instala/` no es posible: el zip solo lleva archivos que git conoce.
 - Un equipo con el mod por Managed settings (`ism-mods`) no debe usar la línea: tendría el mod dos veces.
 - Una organización que bloquea plugins de terceros necesita que su Owner los permita.
+
+## 11. Versión 0.12 (2026-12-30, rama `feat/masters-012`, sin publicar)
+
+| Qué | Cómo |
+|---|---|
+| Ranking en un pantallazo | Nivel real, ADN, área más fuerte en ocupación y en conocimiento, y las cuatro categorías. Iconos y números; el nombre sale al pasar el cursor. Lo demás sigue en «Columnas» |
+| ADN | Un icono por par: los dos arquetipos en orden fijo. 11 arquetipos dan 55 pares distintos |
+| Nombres | Una mayúscula por palabra (`nombre.ts`). El nombre de una empresa no se toca |
+| Abrir desde la nube, SSH o teléfono | La computadora publica el portal una vez al día como artefacto privado de la persona (`artefacto.ts`). La nube solo lo busca y lo enlaza: no calcula, no registra y no publica. Se apaga con `/masters artefacto no` |
+| Otras IA y entorno | Solo cantidades y fechas, solo en el portal propio. No viajan en ningún sobre ni cambian el puntaje |
+| Oficio e impacto | Lecturas aparte del puntaje (`lecturas.ts`) |
+| Impacto comparable | Porcentaje contra la base propia, nunca dinero ni tamaño. Sale de lo que Claude entregó, los prompts y las notas de memoria. Sin confirmar por otra persona vale 25 como máximo |
+
+El artefacto lleva «Mi nivel» y el ranking que la persona ya ve. No lleva la pestaña 100x ni los datos que solo ven los admins.
+
+**Pendiente de aprobación:** `deploy/sql/0016_x100_masters_impacto.sql`. Sin ella, publicar un resultado responde «El servidor todavía no recibe resultados» y lo demás funciona.
+
+**Sin verificar:** publicar y abrir el artefacto en una cuenta real, y la banda en una sesión de nube real.
+
+**Límite conocido:** quien tiene la llave de la empresa puede registrar una segunda identidad y confirmarse. El nombre de quien confirma debe revisarse antes de usar el impacto en decisiones sobre personas.

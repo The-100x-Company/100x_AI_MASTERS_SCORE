@@ -134,3 +134,10 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
   - `orden` y `dir` viajan en la URL; «←» en cada nivel.
   - La copia anónima no trae nombre, nivel real, días, ADN, áreas, licencia, resumen, recomendaciones ni consumo: esas columnas, filtros, ejes y bloques NO se dibujan (nunca «en formación» ni un cero). **0.8:** esto quedó viejo para el nivel real, el ADN y el perfil: desde 0.8 la copia /6 SÍ trae el nivel real, el ADN y el perfil (Expertise por área), y esas columnas, filtros y ejes se dibujan en el tab «100x» (decisión de Tomás del 2026-11-29/30; ver `docs/0A_PLAN_X100_MASTERS_080.md`, trabajo 6). Siguen sin viajar: nombre, días, licencia, resumen, recomendaciones, consumo, Ocupación y evidencia de las áreas.
   - Regla para lo que venga: lo nuevo del ranking de empresa llega solo al tab «100x»; no crear vistas propias en `global-portal.ts`.
+
+## Ronda 2026-12-30 (0.12)
+
+1. Ranking: solo Nivel real, ADN, área más fuerte en ocupación, área más fuerte en conocimiento y las cuatro categorías. Iconos y números; la etiqueta sale al pasar el cursor. Un icono distinto por ADN.
+2. Todo en un pantallazo, media pantalla, sin desplazamiento horizontal.
+3. Nombres con mayúscula solo en la primera letra. Encabezados en «Nivel real», no en mayúsculas.
+4. El AI Score se abre desde cualquier sesión, también de nube; si no se puede, como artefacto.

@@ -12,7 +12,7 @@ import type { Idioma } from './i18n'
 import type { Category, MastersProfile, MetricResult, Team, TeamPerson } from '../types'
 import { ARCHETYPES } from './talent'
 import type { ArchetypeId } from './talent'
-import { ARCHETYPE_COLOR, archetypeIcon, candadoIcon, variasCuentasIcon } from './icons'
+import { ARCHETYPE_COLOR, archetypeIcon, areaIcon, candadoIcon, variasCuentasIcon } from './icons'
 import type { TalentProfile } from './talent-score'
 // areas: business-area bars and the team's consolidated view (hooks/areas-view.ts); the filter registers from register.tsx.
 import { HASH_JS, TAB_100X, equiposGlobal, ranking100x } from './global-portal'
@@ -20,6 +20,9 @@ import { diccionarioPerfil, nivelesDe, perfilDe } from './perfil'
 import type { Global } from './global'
 import { areasAssets, areasPortalFilter, areasSection, areasTeamSection, clip, tipList } from './areas-view'
 import type { AreasPayload } from './areas'
+import { AREAS } from './areas'
+import type { Propio } from './lecturas-view'
+import { LECTURAS_CSS, seccionesPropias, tiraLecturas } from './lecturas-view'
 import { AREAS_RUBRIC_VERSION } from './areas-rubric'
 import { VERSION } from './version'
 
@@ -459,9 +462,9 @@ registerPortalFilter(STRONG_FILTER)
 // What travels with each person to the page. Advice and summary only for owners and admins (the member's view).
 const slim = (person: TeamPerson, admin: boolean) => {
   // The level's name is drawn on the page from the number (LEVELS); the stored names (three generations) do not travel.
-  const { recomendaciones, resumen, nivel, combinado, ...base } = person
+  const { recomendaciones, resumen, nivel, combinado, id, ...base } = person
   const { nivel: realNivel, ...potencial } = base.potencial ?? {}
-  void nivel, realNivel
+  void nivel, realNivel, id
   // 0.7.0: of the combined profile the page needs the score (it orders by it) and the account count (the icon).
   const perfil = base.perfil !== undefined && base.perfil !== null ? base.perfil : (() => { const found = nivelesDe(base.areas); return perfilDe(found.niveles, found.puntajes) })()
   const rest = { ...base, perfil, potencial: base.potencial === null || base.potencial === undefined ? null : potencial, ...(combinado === null || combinado === undefined ? {} : { combinado: { puntaje: combinado.puntaje, cuentas: combinado.cuentas, ...(combinado.real === undefined ? {} : { real: combinado.real }) } }) }
@@ -739,12 +742,20 @@ const PORTAL_JS = String.raw`(() => {
   const PAIRS = J('pairs') || {}
   const adnText = p => { const t = p.talento; if (!t || !t.listo || !t.top || !t.top[0]) return ''; if (t.par) { const o = Object.keys(ARCH), a = t.top[0], b = t.top[1]; if (b) { const k = o.indexOf(a) < o.indexOf(b) ? a + '+' + b : b + '+' + a; if (PAIRS[k]) return PAIRS[k] } return t.top.slice(0, 2).map(id => (ARCH[id] || [id])[0]).join(' + ') } return t.top.map(id => (ARCH[id] || [id])[0]).join(' + ') }
   const leadArch = p => { const t = p.talento; return t && t.listo && t.top && t.top[0] ? t.top[0] : null }
-  const lvCell = (v, cls) => v == null ? '<td class="lv-c dash">—</td>' : '<td class="lv-c ' + cls + '" "><b class="lv-n">' + num1(v) + '</b> ' + esc(levelOnly(v)) + '</td>'
   const pfCell = p => { const t = perfilText(p); return t ? '<td class="pf-c" data-tip="' + esc(t) + '">' + esc(t) + '</td>' : '<td class="pf-c dash">—</td>' }
   // 0.11: the day behind each row: the server keeps 60 days, so an old score looked like today's. Over a week old it goes dimmer.
   const diaText = d => { const m = /^[0-9]{4}-([0-9]{2})-([0-9]{2})$/.exec(d || ''); return m ? Number(m[2]) + '/' + Number(m[1]) : '' }
   const diaCell = d => { const x = diaText(d); return x ? '<td class="n dia' + (Date.now() - Date.parse(d + 'T12:00:00Z') > 7 * 864e5 ? ' old' : '') + '" data-tip="' + esc(d) + '">' + x + '</td>' : '<td class="n">–</td>' }
   const numCell = v => '<td class="n">' + (v == null ? '–' : num1(v)) + '</td>'
+  // 0.12 (Tomás, 2026-12-30): the ranking is numbers and icons in one glance; every name shows on hover.
+  const AIC = J('aicons') || {}
+  const tipCell = (v, tip, cls) => v == null ? '<td class="n c">–</td>' : '<td class="n c ' + (cls || '') + '" data-tip="' + esc(tip) + '">' + Math.round(v) + '</td>'
+  // The icon of a DNA is its two archetypes in catalog order, so each different DNA has its own icon and the same DNA always the same one.
+  const adnIds = p => { const t = p.talento; if (!t || !t.listo || !t.top || !t.top[0]) return []; const o = Object.keys(ARCH); return (t.par ? t.top.slice(0, 2) : t.top).filter(id => ARCH[id]).sort((a, b) => o.indexOf(a) - o.indexOf(b)) }
+  // 100x's copy carries only the level (1 to 5) of an area: there the icon goes alone, never a number on another scale.
+  // The strongest business area: k 0 = Ocupación (what they do), 1 = Conocimiento (what they know).
+  const areaTop = (p, k) => { const a = p.areas && p.areas.listo !== false && p.areas.a; let b = null; for (const id in a || {}) { const v = typeof a[id] === 'number' ? (k === 1 ? a[id] : null) : a[id] && a[id][k]; if (AIC[id] && typeof v === 'number' && v > 0 && (b === null || v > b[1])) b = [id, v] } return b }
+  const areaCell = (p, k) => { const b = areaTop(p, k); return b ? '<td class="n c ic" data-tip="' + esc(AIC[b[0]][0]) + '">' + AIC[b[0]][1] + (b[1] === p.areas.a[b[0]] ? '' : Math.round(b[1])) + '</td>' : '<td class="n c">–</td>' }
   let cols = [], colBy = {}, order = []
   const vis = new Set()
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k)
@@ -757,14 +768,17 @@ const PORTAL_JS = String.raw`(() => {
   cols = [
     { key: 'pos', label: '#', num: true, fixed: true, get: p => rankOf.get(p) },
     { key: 'nombre', label: T(orgRows() ? 'colOrg' : 'colPerson'), fixed: true, get: p => p.nombre || '' },
-    { key: 'real', label: T('realName'), num: true, def: true, nofilter: true, group: T('grpBase'), info: T('colRealInfo'), get: p => realOf(p), cell: p => lvCell(realOf(p), 'real') },
-    { key: 'now', label: T('colNow'), num: true, def: true, nofilter: true, group: T('grpBase'), info: T('colNowInfo'), get: p => p.puntaje, cell: p => lvCell(p.puntaje, 'now') },
+    { key: 'real', label: T('realName'), num: true, def: true, nofilter: true, group: T('grpBase'), info: T('colRealInfo'), get: p => realOf(p), cell: p => tipCell(realOf(p), levelOnly(realOf(p)), 'real') },
+    { key: 'now', label: T('colNow'), num: true, nofilter: true, group: T('grpBase'), info: T('colNowInfo'), get: p => p.puntaje, cell: p => tipCell(p.puntaje, levelOnly(p.puntaje)) },
     { key: 'adn', label: T('colAdn'), def: true, group: T('grpBase'), info: T('colAdnInfo'), get: p => adnText(p),
-      cell: p => { const a = leadArch(p) ? ARCH[leadArch(p)] : null; return a ? '<td class="adn-c"><span class="adn-i">' + a[3] + '</span><span class="adn-t">' + esc(adnText(p)) + '</span></td>' : '<td class="adn-c dash">—</td>' } },
-    { key: 'perfil', label: T('colProfile'), def: true, group: T('grpBase'), info: T('colProfileInfo'), get: p => perfilText(p), cell: p => pfCell(p) },
+      cell: p => { const ids = adnIds(p); return ids.length ? '<td class="c adn-m" data-tip="' + esc(adnText(p)) + '">' + ids.map(id => ARCH[id][3]).join('') + '</td>' : '<td class="n c">–</td>' } },
+    { key: 'ocupa', label: T('colOcupa'), num: true, def: true, nofilter: true, group: T('grpBase'), info: T('colOcupaInfo'), get: p => (areaTop(p, 0) || [])[1], cell: p => areaCell(p, 0) },
+    { key: 'conoce', label: T('colConoce'), num: true, def: true, nofilter: true, group: T('grpBase'), info: T('colConoceInfo'), get: p => (areaTop(p, 1) || [])[1], cell: p => areaCell(p, 1) },
+    ...CAT_IDS.map(c => ({ key: 'cat:' + c, label: CAT_SHORT[c], num: true, def: true, nofilter: true, group: T('grpCats'), info: (CATS[c] || ['', ''])[1], get: p => catVal(p, c), cell: p => tipCell(catVal(p, c), (CATS[c] || [c])[0] + NL + levelOnly(catVal(p, c))) })),
+    { key: 'impacto', label: T('colImpacto'), num: true, nofilter: true, group: T('grpBase'), info: T('colImpactoInfo'), get: p => p.impacto, cell: p => numCell(p.impacto) },
+    { key: 'perfil', label: T('colProfile'), group: T('grpBase'), info: T('colProfileInfo'), get: p => perfilText(p), cell: p => pfCell(p) },
   ]
-  if (!orgRows()) cols.push({ key: 'dia', label: T('colDia'), num: true, def: true, nofilter: true, group: T('grpBase'), info: T('colDiaInfo'), get: p => p.dia ? Date.parse(p.dia) : null, cell: p => diaCell(p.dia) })
-  CAT_IDS.forEach(c => cols.push({ key: 'cat:' + c, label: CAT_SHORT[c], num: true, group: T('grpCats'), infoHtml: catInfo(c), get: p => catVal(p, c), cell: p => numCell(catVal(p, c)) }))
+  if (!orgRows()) cols.push({ key: 'dia', label: T('colDia'), num: true, nofilter: true, group: T('grpBase'), info: T('colDiaInfo'), get: p => p.dia ? Date.parse(p.dia) : null, cell: p => diaCell(p.dia) })
   cols.push({ key: 'dias', label: T('colDays'), num: true, group: T('grpBase'), info: T('colDaysInfo'), get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
   if (orgRows()) cols.push({ key: 'activos', label: T('colPeople'), num: true, def: true, group: T('grpBase'), info: T('colPeopleInfo'), get: p => p.activos, cell: p => '<td class="n">' + nf.format(p.activos) + '</td>' })
   if (hasCons) cols.push({ key: 'consumo', label: T('colUsage'), num: true, group: T('grpBase'), info: T('colUsageInfo'), get: p => tok(p),
@@ -802,8 +816,9 @@ const PORTAL_JS = String.raw`(() => {
     $('#rank-head').innerHTML = '<tr>' + keys.map(k => {
       const c = colBy[k], f = filters[k] || '', open = openF.has(k) || f !== ''
       const cls = (k === 'pos' ? 's0 ' : k === 'nombre' ? 's1 ' : '') + (k === measure ? 'hl ' : '') + (c.num ? 'tn' : '')
-      const infoMark = c.infoHtml ? info(c.infoHtml) : c.info ? infoT(c.info) : ''
-      return '<th class="' + cls + '" data-k="' + esc(k) + '"><div class="th-in"><span class="th-lab" data-k="' + esc(k) + '"' + (c.fixed ? '' : ' draggable="true"') + '>' + esc(c.label) + arrow(k) + '</span>' + infoMark +
+      // 0.12: the help of a column opens on its own name: no extra mark widens the table.
+      const infoMark = c.infoHtml ? info(c.infoHtml) : ''
+      return '<th class="' + cls + '" data-k="' + esc(k) + '"><div class="th-in"><span class="th-lab" data-k="' + esc(k) + '"' + (c.fixed ? '' : ' draggable="true"') + (c.info ? ' data-tip="' + esc(c.info) + '"' : '') + '>' + esc(c.label) + arrow(k) + '</span>' + infoMark +
         (k === 'pos' || c.nofilter ? '' : '<button class="th-f' + (f !== '' ? ' on' : '') + '" data-k="' + esc(k) + '" aria-label="' + esc(fm(T('filterBy'), { name: c.label })) + '">' + funnel + '</button>') + '</div>' +
         (open && k !== 'pos' && !c.nofilter ? '<input class="fi" data-k="' + esc(k) + '" value="' + esc(f) + '" placeholder="' + esc(T(c.num ? 'phMin' : 'phContains')) + '" aria-label="' + esc(fm(T('filterOf'), { name: c.label })) + '">' : '') + '</th>'
     }).join('') + '</tr>'
@@ -844,8 +859,8 @@ const PORTAL_JS = String.raw`(() => {
     const s = segOf(p)
     return '<td class="s1"><span class="nm" title="' + esc(p.nombre) + '">' + (s === 'none' ? '' : '<i class="seg" style="background:' + SEGC[s] + '" title="' + SEGN[s] + '"></i>') +
       (p.licencia === 'premium' ? '<i class="prem" data-tip="' + esc(T('premium')) + '" aria-label="' + esc(T('premium')) + '"></i>' : '') + esc(p.nombre) + multiMark(p) + '</span>' +
-      (p === crownReal ? '<span class="crown" data-tip="' + esc(T('crownReal')) + '">👑</span>' : '') + (p === crownNow ? '<span class="crown" data-tip="' + esc(T('crownNow')) + '">👑</span>' : '') +
-      (p.yo ? '<span class="tag">' + esc(T('you')) + '</span>' : '') + (p.potencial && p.potencial.puntaje >= 80 && (p.potencial.confianza || 0) >= .75 ? '<span class="tag crack">' + esc(T('standout')) + '</span>' : '') + '</td>'
+      (p === crownReal ? '<span class="crown" data-tip="' + esc(T('crownReal')) + '">👑</span>' : '') + (p === crownNow && vis.has('now') ? '<span class="crown" data-tip="' + esc(T('crownNow')) + '">👑</span>' : '') +
+      (p.yo ? '<span class="tag">' + esc(T('you')) + '</span>' : '') + (p.potencial && p.potencial.puntaje >= 80 && (p.potencial.confianza || 0) >= .75 ? '<span class="crown st" data-tip="' + esc(T('standout')) + '">★</span>' : '') + '</td>'
   }
   const drawBody = () => {
     hideTip()
@@ -1500,7 +1515,7 @@ const PORTAL_JS = String.raw`(() => {
 export type PortalFile = { name: string; content: string }
 export const PORTAL_NAME = 'tu-ai-score'
 
-export const portalFiles = (profile: MastersProfile, team: Team | null = null, talent: TalentProfile | null = null, base = PORTAL_NAME, stamp = Date.now(), areas: { view: AreasPayload | null; evidence: Record<string, string[]> } | null = null, global100x: Global | null = null): PortalFile[] => {
+export const portalFiles = (profile: MastersProfile, team: Team | null = null, talent: TalentProfile | null = null, base = PORTAL_NAME, stamp = Date.now(), areas: { view: AreasPayload | null; evidence: Record<string, string[]> } | null = null, global100x: Global | null = null, propio: Propio | null = null): PortalFile[] => {
   // 0.6.2: business areas sent before rubric r3 meant something else (Ocupación and Expertise were one formula);
   // they do not travel, so the team views only mix r3 readings. Each person reappears with their next send.
   team = team === null ? null : { ...team, personas: team.personas.map(person => (person.areas !== null && person.areas !== undefined && !String(person.areas.v ?? '').startsWith(`${AREAS_RUBRIC_VERSION}.`) ? { ...person, areas: null } : person)) }
@@ -1521,7 +1536,7 @@ export const portalFiles = (profile: MastersProfile, team: Team | null = null, t
   // One page per registered language: the main one in the language in force (`<base>.html`) and, for each other language,
   // a sibling `<base>.<lang>.html` (the shell only: the people's data files are shared by all of them).
   const main = idiomaActual()
-  const cx: PortalContext = { profile, team, talent, base, areas, stamp, main, x100, company, omitted, equipos, frame, peopleFiles, orgFiles }
+  const cx: PortalContext = { profile, team, talent, base, areas, stamp, main, x100, company, omitted, equipos, frame, peopleFiles, orgFiles, propio }
   const siblings = registrados()
     .filter(id => id !== main)
     .map(id => ({ name: `${base}.${id}.html`, content: conIdioma(id, () => renderPortal(cx, id)) }))
@@ -1550,6 +1565,7 @@ document.addEventListener('click',function(e){if(open()&&!box.contains(e.target)
 
 // Everything the page of one language needs, computed once by `portalFiles`.
 type PortalContext = {
+  propio: Propio | null
   profile: MastersProfile
   team: Team | null
   talent: TalentProfile | null
@@ -1568,7 +1584,7 @@ type PortalContext = {
 
 // The page, in the language in force (`conIdioma` sets it for the siblings). Every visible text comes from the dictionary.
 const renderPortal = (cx: PortalContext, lang: Idioma): string => {
-  const { profile, team, talent, base, areas, stamp, main, x100, company, omitted, equipos, frame, peopleFiles, orgFiles } = cx
+  const { profile, team, talent, base, areas, stamp, main, x100, company, omitted, equipos, frame, peopleFiles, orgFiles, propio } = cx
   const real = profile.potential
   const PG = P().page
   const rankName = team?.ranking ?? W().ranking
@@ -1694,12 +1710,12 @@ select{appearance:none;-webkit-appearance:none;background:transparent url("data:
 .cp-g{margin-bottom:12px}.cp-g b{display:block;font:500 10px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);margin-bottom:4px}
 .cp-g label{display:inline-block;width:48%;font-size:13px;color:var(--ink2);padding:2px 0;cursor:pointer}.cp-g input{accent-color:${ACCENT}}
 .cp-reset{background:none;border:1px solid var(--hair2);border-radius:99px;color:var(--ink2);font:inherit;font-size:12px;padding:5px 12px;cursor:pointer}
-.tbl-wrap{position:relative;--s0:48px;--s1:240px}
+.tbl-wrap{position:relative;--s0:40px;--s1:clamp(180px,14vw,250px);width:max(50vw,min(100%,820px));max-width:100%}
 .scroller{overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.scroller::-webkit-scrollbar{display:none}
 .edge{position:absolute;top:0;bottom:0;z-index:6;width:34px;display:flex;align-items:flex-start;justify-content:center;background:linear-gradient(90deg,transparent,rgba(13,14,17,.92) 45%);border:0;color:var(--ink2);cursor:pointer;padding:0;transition:color .2s}.edge.l{background:linear-gradient(270deg,transparent,rgba(13,14,17,.92) 45%)}.edge svg{position:sticky;top:46vh;margin-top:56px;animation:nudgeX 2.4s cubic-bezier(.16,1,.3,1) infinite}.edge.l svg{animation-name:nudgeXl}@keyframes nudgeX{0%,100%{transform:translateX(0)}50%{transform:translateX(3px)}}@keyframes nudgeXl{0%,100%{transform:translateX(0)}50%{transform:translateX(-3px)}}@media (prefers-reduced-motion:reduce){.edge svg{animation:none}}
 .edge:hover{color:var(--ink)}.edge.l{left:calc(var(--s0) + var(--s1));border-radius:0 4px 4px 0}.edge.r{right:0;border-radius:4px 0 0 4px}
-table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0}
-th{font:500 10.5px ${MONO};letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);text-align:left;padding:8px;border-bottom:1px solid var(--hair2);vertical-align:top;white-space:nowrap}
+table{width:100%;border-collapse:separate;border-spacing:0}
+th{font-size:12px;font-weight:500;color:var(--ink3);text-align:left;padding:8px 6px;position:relative;border-bottom:1px solid var(--hair2);vertical-align:top;white-space:nowrap}
 td{padding:10px 8px;border-bottom:1px solid var(--hair);white-space:nowrap;font-size:14.5px}
 th.s0,td.s0{position:sticky;left:0;z-index:3;width:var(--s0);min-width:var(--s0);max-width:var(--s0);background:var(--paper)}
 th.s1,td.s1{position:sticky;left:var(--s0);z-index:3;width:var(--s1);min-width:var(--s1);max-width:var(--s1);background:var(--paper);border-right:1px solid var(--hair2);overflow:hidden}
@@ -1710,6 +1726,10 @@ th.s1,td.s1{position:sticky;left:var(--s0);z-index:3;width:var(--s1);min-width:v
 .fi{display:block;width:92px;margin-top:5px;background:#111316;border:1px solid var(--hair2);color:var(--ink);border-radius:3px;font:12px ${MONO};padding:3px 6px;text-transform:none;letter-spacing:0}
 th.over{background:rgba(109,146,214,.12)}th.hl,td[data-hl]{background:rgba(109,146,214,.06)}
 th.tn{text-align:left}
+#rank-table td.n,#rank-table td.c,#rank-table th:not(.s0):not(.s1){text-align:center}#rank-table th:not(.s0):not(.s1) .th-in{justify-content:center}
+td.c{padding:9px 4px;font-variant-numeric:tabular-nums}td.c.real{color:var(--warm);font-weight:560}td.c svg{width:18px;height:18px;vertical-align:-4px}td.ic svg{margin-right:5px}td.adn-m svg+svg{margin-left:3px}
+.th-in .th-f{position:absolute;right:0;top:7px;margin:0;opacity:0;background:var(--paper)}th:hover .th-f,.th-f:focus-visible,.th-f.on{opacity:1}
+.st{color:var(--accent);font-size:12px}
 tbody tr.row{cursor:pointer}tbody tr.row:hover td{background:rgba(255,255,255,.025)}tbody tr.row:hover td.s0,tbody tr.row:hover td.s1{background:#14161A}
 .info{position:relative;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;margin-left:6px;border:1px solid var(--hair2);border-radius:50%;font:italic 600 10px Georgia,serif;color:var(--ink3);cursor:help;vertical-align:middle;text-transform:none;letter-spacing:0}
 .info:hover,.info:focus{color:var(--ink);border-color:var(--ink3)}
@@ -1788,7 +1808,7 @@ td.adn-c{display:table-cell}td.adn-c .adn-i{display:inline-block;vertical-align:
 @keyframes rise{to{opacity:1;transform:none}}@keyframes fade{to{opacity:1}}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}@keyframes blink{0%,100%{opacity:.3}50%{opacity:1}}
 @keyframes nudge{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(5px);opacity:1}}
-.f-tog{display:none}.f-tog.on{border-color:var(--accent);color:var(--ink)}@media (max-width:720px){.tbl-wrap{--s0:36px;--s1:150px}.lv-c{white-space:normal;min-width:120px;max-width:123px;line-height:1.3;text-wrap:balance}td.s1{white-space:normal}.nm{display:inline;max-width:none;overflow:visible;white-space:normal}.tag{display:block;width:fit-content;margin:4px 0 0}.fb-r{margin-left:0}.fbar{position:static;gap:8px}.f-tog{display:inline-flex}.fbar:not(.open)>:not(.f-tog):not(.fb-r){display:none}canvas#field{opacity:.12}.tabs{gap:8px;padding:10px 72px 12px 16px}.tabs a{font-size:16px;padding:10px 20px}.lang{--tabh:calc(16px * 1.5 + 22px);top:0;right:0;padding:10px 16px 12px 0;background:linear-gradient(var(--paper) 75%,transparent)}.lang::before{top:0;bottom:0}.lm{right:16px;top:calc(100% - 6px)}}
+.f-tog{display:none}.f-tog.on{border-color:var(--accent);color:var(--ink)}@media (max-width:720px){.tbl-wrap{--s0:24px;--s1:92px;width:100%}td.c{padding:9px 1px;font-size:12px}td.c svg{width:13px;height:13px;vertical-align:-2px}td.ic svg{margin-right:2px}td.adn-m svg+svg{margin-left:0}th{padding:6px 1px}#rank-table th:not(.s0):not(.s1) .th-lab{writing-mode:vertical-rl;transform:rotate(180deg);max-height:90px}.tbl-wrap td.s0,.tbl-wrap td.s1{padding-left:2px;padding-right:4px;font-size:12.5px}td.s1{white-space:normal}.nm{display:inline;max-width:none;overflow:visible;white-space:normal}.tag{display:block;width:fit-content;margin:4px 0 0}.fb-r{margin-left:0}.fbar{position:static;gap:8px}.f-tog{display:inline-flex}.fbar:not(.open)>:not(.f-tog):not(.fb-r){display:none}canvas#field{opacity:.12}.tabs{gap:8px;padding:10px 72px 12px 16px}.tabs a{font-size:16px;padding:10px 20px}.lang{--tabh:calc(16px * 1.5 + 22px);top:0;right:0;padding:10px 16px 12px 0;background:linear-gradient(var(--paper) 75%,transparent)}.lang::before{top:0;bottom:0}.lm{right:16px;top:calc(100% - 6px)}}
 @media (prefers-reduced-motion:no-preference){ html{scroll-behavior:smooth}
 @keyframes mi-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes mi-row{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -1804,6 +1824,7 @@ tbody tr.row td{transition:background-color 180ms cubic-bezier(.16,1,.30,1)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.g-draw{stroke-dashoffset:0}h1 span,.by,.big,.ring,.cat,.cue,tbody tr{opacity:1;transform:none}.lane i{opacity:.45;left:calc(var(--k)*20%)}.g-draw{stroke-dashoffset:0}}
 .solo .hero{min-height:100vh;padding-top:clamp(28px,5vw,64px)}
 ${areasKit.css /* areas: */}
+${LECTURAS_CSS}
 .anon [data-ax=arch],.anon [data-ax=area],.anon button[data-pf=arch],.anon button[data-pf=area],.anon .tw-k{display:none}
 </style></head><body${company || x100 ? '' : ' class="solo"'}><canvas id="field"></canvas><div id="gtip" role="tooltip" hidden></div>
 ${company || x100 ? `<nav class="tabs"><a href="#mi-nivel" data-tab="me" class="on">${esc(PG.tabMe)}</a>${company ? `<a href="#ranking" data-tab="rank">${esc(rankName)}</a>` : ''}${x100 ? `<a href="#${TAB_100X}" data-tab="x">100x</a>` : ''}</nav>` : ''}
@@ -1814,6 +1835,7 @@ ${langBox}
 <h1>${title().split(' ').map((word, i) => `<span style="animation-delay:${0.08 * i}s">${esc(word)}</span>`).join(' ')}</h1>
 <div class="by">${esc(byline())}</div>
 ${head}
+${propio === null ? '' : tiraLecturas(propio, id => c().subareas[id]?.nombre ?? id)}
 <nav class="rings">${CATEGORIES.map((category, i) => ring(category, profile.categories[category], real?.categories[category] ?? null, i, howTo(profile, category))).join('')}</nav>
 <a class="cue" href="#cat-herramienta">${esc(PG.cue)}<svg width="28" height="34" viewBox="0 0 28 34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8l8 8 8-8"/><path d="M6 18l8 8 8-8"/></svg></a>
 </header>
@@ -1821,6 +1843,7 @@ ${sections}
 ${talent === null ? '' : `<section class="talent" id="talento">${talentBox(talent)}</section>`}
 <section class="buddies" id="buddies" hidden><div class="bd"><h3>${esc(PG.mateTitle)}</h3><div id="bd-mate"></div></div><div class="bd"><h3>${esc(PG.masterTitle)}</h3><div id="bd-master"></div></div></section>
 ${areasSection(areas?.view ?? null, areas?.evidence ?? {}) /* areas: end of «Mi nivel» */}
+${propio === null ? '' : seccionesPropias(propio)}
 <footer>${esc(fmt(PG.footer, { version: VERSION, n: numero(profile.prompts), days: profile.days }))}</footer>
 </div>
 ${company || x100 ? `<section id="pane-rank" class="rank" hidden>
@@ -1853,6 +1876,7 @@ ${equipos === null ? '' : `<script type="application/json" id="g100x">${json(fra
 <script type="application/json" id="cats">${catNames}</script>
 <script type="application/json" id="guide">${guideJson}</script>
 <script type="application/json" id="arch">${archJson}</script>
+<script type="application/json" id="aicons">${json(Object.fromEntries(AREAS.map(area => [area.id, [c().areas[area.id]?.nombre ?? area.name, areaIcon(area.id, area.color, 16)]])))}</script>
 <script type="application/json" id="pairs">${pairsJson}</script>
 <script type="application/json" id="multi">${json(variasCuentasIcon(16))}</script>
 <script type="application/json" id="lock">${json(omitted > 0 || (equipos?.raiz.omitidas ?? 0) > 0 ? omitOpen : '')}</script>

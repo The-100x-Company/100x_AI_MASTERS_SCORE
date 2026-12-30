@@ -117,6 +117,20 @@ export const archetypeIcon = (id: ArchetypeId, size: number, x?: number, y?: num
   )
 }
 
+// 0.12: one still icon per business area, in the area's own color (areas.ts). The ranking draws it beside the number.
+const AREA_BODY: Record<string, string> = {
+  growth: '<path d="M4 14v-4l11-5v14L4 14z"/><path d="M7 15v4h3v-3M18 9.5a3.5 3.5 0 0 1 0 5"/>',
+  ventas: '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-1-1.5-1.5-2.8-1.5-1.600 0-2.800.8-2.800 2.100 0 2.900 5.800 1.400 5.800 4.300 0 1.300-1.300 2.200-3 2.200-1.500 0-2.600-.6-3-1.700M12 6v12"/>',
+  producto: '<path d="M12 3.500l7.500 4.200v8.600L12 20.500l-7.500-4.200V7.700z"/><path d="M4.500 7.700L12 12l7.500-4.300M12 12v8.500"/>',
+  ingenieria: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14"/>',
+  operaciones: '<path d="M2.500 6.500h11v10h-11zM13.500 10h4l4 3.500v3h-8z"/><circle cx="7" cy="17.500" r="1.800"/><circle cx="17" cy="17.500" r="1.800"/>',
+  talento: '<circle cx="9" cy="8" r="3.200"/><path d="M3 19c0-3.500 2.600-5.500 6-5.500s6 2 6 5.500M16 5.300a3.200 3.200 0 0 1 0 5.400M18 14c2 .8 3 2.600 3 5"/>',
+  finanzas: '<path d="M3 9.500L12 4l9 5.500zM5.500 10v7M10 10v7M14 10v7M18.500 10v7M3.500 19.500h17"/>',
+  rd: '<path d="M9.500 3.500h5M10.500 3.500v6L5 18.500c-.6 1.100.1 2 1.300 2h11.400c1.200 0 1.900-.9 1.300-2L13.500 9.500v-6M8 15h8"/>',
+}
+export const areaIcon = (id: string, color: string, size: number): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${AREA_BODY[id] ?? ''}</svg>`
+
 // 0.7.0: «Varias cuentas», two linked hexagons with no text. Marks a person whose profile combines several accounts
 // (hooks/equipo.ts); the page puts it beside the name. Static, matte, `currentColor` unless a color is given.
 export const variasCuentasIcon = (size: number, color = '#A9ADB1'): string => {

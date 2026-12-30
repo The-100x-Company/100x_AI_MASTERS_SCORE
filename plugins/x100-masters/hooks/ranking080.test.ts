@@ -66,18 +66,18 @@ test('the ranking page: level filter, URL state, the columns in order, the score
   expect(page.includes('id="f-lvl"')).toBe(true)
   // Default columns, in this order; the rest stays available in the column chooser.
   const at = (key: string) => page.indexOf(`{ key: '${key}'`)
-  expect([at('real'), at('now'), at('adn'), at('perfil')].every(index => index > 0)).toBe(true)
-  expect(at('real') < at('now') && at('now') < at('adn') && at('adn') < at('perfil')).toBe(true)
+  expect([at('real'), at('now'), at('adn'), at('ocupa'), at('conoce'), at('perfil')].every(index => index > 0)).toBe(true)
+  expect(at('real') < at('adn') && at('adn') < at('ocupa') && at('ocupa') < at('conoce')).toBe(true)
   const defs = [...page.matchAll(/\{ key: '([a-z]+)'[^\n]*?def: true/g)].map(match => match[1])
   // «Personas» (how many people stand behind a row) is on only among organizations.
-  // 0.11: and the day of the person's last score, only among people.
-  expect(defs).toEqual(['real', 'now', 'adn', 'perfil', 'dia', 'activos'])
-  // 0.11: the number is in the cell, not only in the hover.
-  const celda = /const lvCell = [^\n]+/.exec(page)?.[0] ?? ''
-  expect(celda).toMatch(/<b class="lv-n">' \+ num1\(v\) \+ '<\/b> ' \+ esc\(levelOnly\(v\)\)/)
+  // 0.12 (Tomás, 2026-12-30): real level, DNA, strongest area by occupation and by knowledge, then the four categories; the rest is optional.
+  expect(defs).toEqual(['real', 'adn', 'ocupa', 'conoce', 'activos'])
+  expect(page).toMatch(/\.\.\.CAT_IDS\.map\(c => \(\{ key: 'cat:' \+ c, [^\n]*?def: true/)
+  // The cell is the number; the name of the level shows on hover.
+  const celda = /const tipCell = [^\n]+/.exec(page)?.[0] ?? ''
+  expect(celda).toMatch(/data-tip="' \+ esc\(tip\) \+ '">' \+ Math\.round\(v\)/)
   expect(celda).toContain('v == null ?')
-  // The level cells draw the rank's name: never «Nivel N» there.
-  expect(page.includes('lvCell(realOf(p)')).toBe(true)
+  expect(page.includes("tipCell(realOf(p), levelOnly(realOf(p)), 'real')")).toBe(true)
   expect(page.includes('barCell')).toBe(false)
   expect(page.includes("levelLabel(realOf(p)")).toBe(false)
   // The dictionary of the profile travels apart from the logic; the ten ranks are the filter's options.

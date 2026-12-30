@@ -38,7 +38,8 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], o: Opc
   const calls: { url: string; body: Record<string, unknown> }[] = []
   const modelo: unknown[] = []
   const procesos: string[][] = []
-  on('ui.toast', () => ({ value: undefined }) as never)
+  const toasts: string[] = []
+  on('ui.toast', (_$, e) => { toasts.push(String((e as unknown as { text?: unknown }).text)); return { value: undefined } as never })
   // The real store copies what it hands over and takes a moment.
   on('store.get', async (_$, e) => { const found = structuredClone(mem.get(e.key)); await new Promise(resolve => setTimeout(resolve, 1)); return { value: found } })
   on('store.set', (_$, e) => { mem.set(e.key, e.value); return { value: undefined } })
@@ -79,7 +80,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], o: Opc
   const panel = () => $.command.run({ command: 'masters', args: '' } as Parameters<typeof $.command.run>[0])
   const de = (name: string) => calls.filter(call => call.url.endsWith(`x100_masters_${name}`))
 
-  return { mem, files, calls, modelo, procesos, prompts, panel, de }
+  return { mem, files, calls, toasts, modelo, procesos, prompts, panel, de }
 }
 
 test('a cloud container neither registers nor sends, and calls no model', async ($, on) => {
@@ -291,4 +292,72 @@ test('a computer already proved keeps the tab with the keys only in Bitwarden', 
   await wait(() => h.mem.get('global') !== undefined)
   expect(h.de('global').length).toBeGreaterThan(0)
   expect(h.procesos.every(argv => argv[0] === 'bws')).toBe(true)
+})
+
+// ── 0.12 · the artifact opens where the portal cannot ─────────────────────────────────────
+const BANDA = { plugin: 'x100-masters', surface: 'desktop', component: 'AbovePrompt', requestId: 'r', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 9 }, view: {} } } as const
+const MIO = 'https://claude.ai/code/artifact/0123456789abcdef'
+// The engine's tool as it answers: the list, a read, a publish (refused over an artifact not read).
+const artefactos = (on: Parameters<TestBody>[1], lista: { title: string; url: string }[]) => {
+  const vistos: Record<string, unknown>[] = []
+  on('tool.call', (_$, e) => {
+    const call = e as unknown as Record<string, unknown>
+    vistos.push(call)
+    const result = call.action === 'list' ? { artifacts: lista } : call.action === 'read' ? { read: {} } : { url: (call.url as string | undefined) ?? MIO, path: String(call.file_path) }
+
+    return { result } as never
+  })
+
+  return vistos
+}
+const vacia = (on: Parameters<TestBody>[1]) => on('ui.render', { component: 'AbovePrompt' }, ($, e) => $.ui.resolve(e).Text({ children: '' } as never) as never)
+
+test('in a cloud session the name above the prompt is the link to the artifact the computer published', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8', CLAUDE_CODE_REMOTE: 'true' })
+  const h = harness($, on)
+  vacia(on)
+  const vistos = artefactos(on, [{ title: 'Tu AI Score by The 100x Co', url: MIO }])
+  await $.command.run({ command: 'masters', args: 'portal' } as never)
+  const banda = await $.ui.mount(BANDA as never)
+  expect((await banda.find({ type: 'Link' }) as unknown as { props: { href: string } }).props.href).toBe(MIO)
+  expect(await banda.find({ key: 'masters-open' })).toBeUndefined()
+  await banda.unmount()
+  // Nothing is opened, registered, sent nor published from there.
+  expect([h.procesos.length, h.calls.length, vistos.filter(call => call.action === 'publish').length]).toEqual([0, 0, 0])
+})
+
+test('in a cloud session with no artifact yet, the button stays and says what to do; on a computer nothing changes', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8', CLAUDE_CODE_REMOTE: 'true' })
+  const h = harness($, on)
+  vacia(on)
+  artefactos(on, [])
+  await $.command.run({ command: 'masters', args: 'portal' } as never)
+  const banda = await $.ui.mount(BANDA as never)
+  expect(await banda.find({ key: 'masters-open' })).toBeDefined()
+  expect(await banda.find({ type: 'Link' })).toBeUndefined()
+  await banda.unmount()
+  expect(h.toasts).toContain('Ábrelo una vez en tu computadora: después lo verás también aquí.')
+  expect(h.procesos.length).toBe(0)
+})
+
+test('the computer publishes the page once a day: no other company, no admin data, one artifact; `/masters artefacto no` stops it', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const hoy = dayKey(Date.now())
+  const h = harness($, on, { usage: dias(12), filas: [fila('f'.repeat(64), false, hoy, { nombre: 'BETO RUIZ', puntaje: 30, dias: 9 })] })
+  const vistos = artefactos(on, [])
+  await $.command.run({ command: 'masters', args: 'artefacto' } as never)
+  await wait(() => vistos.some(call => call.action === 'publish'))
+  await wait(() => h.mem.get('artefactos') !== undefined)
+  const page = h.files.get('tu-ai-score.artefacto.html') ?? ''
+  expect(page).toContain('Beto Ruiz')
+  expect(page.includes('id="g100x"')).toBe(false)
+  expect(page.includes('data-tab="x"')).toBe(false)
+  expect(page.includes('"admin":true')).toBe(false)
+  await $.command.run({ command: 'masters', args: 'artefacto' } as never)
+  await new Promise(resolve => setTimeout(resolve, 60))
+  expect(vistos.filter(call => call.action === 'publish').length).toBe(1)
+  h.mem.set('artefactos', {})
+  await $.command.run({ command: 'masters', args: 'artefacto no' } as never)
+  await new Promise(resolve => setTimeout(resolve, 60))
+  expect(vistos.filter(call => call.action === 'publish').length).toBe(1)
 })

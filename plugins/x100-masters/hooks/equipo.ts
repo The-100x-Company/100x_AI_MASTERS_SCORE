@@ -2,6 +2,7 @@
 // `x100_masters_equipo` used to compute (people ordered, mean and «master» per metric and per category) is computed here
 // the same way: deploy/sql/0008_x100_masters_areas.sql is the reference. Pure: no `$`, no clock.
 import type { Category, Consumo, Team, TeamPerson, TeamTalent, AreasPayload } from '../types'
+import { normalizaNombre } from './nombre'
 import { abre } from './cripto'
 import type { Llave } from './cripto'
 import { CATEGORIES, levelName } from './rubric'
@@ -75,7 +76,7 @@ const personOf = (fila: FilaEquipo, cifrado: Record<string, unknown>, admin: Rec
   const potencial = potencialOf(cifrado.potencial)
   const merged = isObject(cifrado.combinado) && num(cifrado.combinado.puntaje) !== null
   const person: TeamPerson = {
-    nombre: cifrado.nombre.slice(0, 60),
+    nombre: normalizaNombre(cifrado.nombre).slice(0, 60),
     puntaje,
     nivel: str(cifrado.nivel, 80) ?? levelName(puntaje),
     categorias: categoriesOf(cifrado.categorias),
@@ -143,7 +144,7 @@ export const conLocal = (team: Team, local: Pick<TeamPerson, 'nombre' | 'puntaje
   const own = team.personas.find(person => person.yo)
   if (local.dias === 0 || (own !== undefined && own.dias > local.dias)) return team
   const { combinado: _viejo, ...base } = own ?? { yo: true }
-  const mine: TeamPerson = { ...base, ...local, nombre: own?.nombre ?? local.nombre, yo: true }
+  const mine: TeamPerson = { ...base, ...local, nombre: own?.nombre ?? normalizaNombre(local.nombre), yo: true }
   if (mine.combinado === undefined || mine.combinado === null) delete mine.combinado
   const personas = [...team.personas.filter(person => !person.yo), mine].sort((a, b) => orderKey(b) - orderKey(a) || b.puntaje - a.puntaje)
   const { estado: _estado, ...rest } = team
@@ -171,6 +172,7 @@ export const construyeEquipo = (respuesta: RespuestaEquipo, llaves: readonly Lla
     const cifrado = parse(text)
     const extra = admin && typeof fila.cifrado_admin === 'string' ? parse(abre(llaves, aad('admin'), fila.cifrado_admin)) : null
     const person = cifrado === null ? null : personOf(fila, cifrado, extra)
+    if (person !== null) person.id = fila.persona
     if (person === null) {
       omitidas += 1
       continue

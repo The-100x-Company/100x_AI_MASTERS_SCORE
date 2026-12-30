@@ -1,6 +1,7 @@
 // The «100x» tab's data (design: docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md, section 7). 100x's own computers get, from
 // `x100_masters_global`, one sealed copy per (company, person, day); here each one is opened with 100x's private key and
 // every figure of the tab is computed. Pure: no `$`, no clock (the caller passes today's day). Nothing opened is kept.
+import { normalizaNombre } from './nombre'
 import type { Category } from '../types'
 import { abreCon } from './cripto'
 import { CATEGORIES, LEVELS, levelName } from './rubric'
@@ -54,7 +55,7 @@ const areasOf = (value: unknown): CopiaAreas | null => (isObject(value) ? { v: t
 // 0.10: a name is plain text and short; nothing that could draw as markup or break a line survives.
 const nombreOf = (value: unknown): string | undefined => {
   if (typeof value !== 'string') return undefined
-  const clean = value.replace(/[\u0000-\u001f\u007f<>&"`]/g, '').trim().slice(0, 60)
+  const clean = normalizaNombre(value.replace(/[\u0000-\u001f\u007f<>&"`]/g, '')).slice(0, 60)
 
   return clean === '' ? undefined : clean
 }

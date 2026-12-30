@@ -58,6 +58,23 @@ export const portal = {
   },
 
   // La plantilla de la página.
+  // 0.12: lo que solo ve la persona en «Mi nivel».
+  lecturas: {
+    local: 'es-MX',
+    oficio: 'Oficio: {area}',
+    impacto: 'Impacto',
+    resultados: 'Tus resultados de negocio',
+    resultadosInfo: 'Cada mejora se mide contra su propia base: así se compara entre áreas\nSin confirmar vale 25 como máximo\nLa confirma otra persona de tu empresa',
+    indicador: 'Indicador', base: 'Base', hoy: 'Hoy', mejora: 'Mejora', confirman: 'Confirman',
+    entorno: 'Tu entorno de Claude',
+    entornoInfo: 'Solo cantidades: nunca nombres ni contenido\nSolo lo ves tú: no sale de tu computadora\nNo cambia tu puntaje',
+    pieza: 'Pieza', hay: 'Existe', usadas: 'Usado en 60 días',
+    piezas: { skills: 'Skills propios', comandos: 'Comandos', agentes: 'Agentes', reglas: 'Reglas', hooks: 'Hooks', plugins: 'Plugins', conectores: 'Conectores', tareas: 'Tareas programadas', memoria: 'Notas de memoria' },
+    otras: 'Otras IA',
+    otrasInfo: 'Se leen fechas de carpetas: nunca se abre un archivo\nSolo lo ves tú: no sale de tu computadora\nChatGPT web y Perplexity no dejan rastro: no se miden',
+    herramienta: 'Herramienta', dias: 'Días en 60', ultimo: 'Último uso',
+    nombres: { codex: 'Codex', copilot: 'Copilot', antigravity: 'Antigravity', opencode: 'OpenCode' },
+  },
   page: {
     tabMe: 'Mi nivel',
     cue: 'Baja para ver tus Spiderweb Charts',
@@ -171,6 +188,12 @@ export const portal = {
     colAdn: 'ADN',
     colProfile: 'Perfil',
     colDays: 'Días',
+    colOcupa: 'Ocupación',
+    colOcupaInfo: 'El área de negocio donde más trabaja con Claude\nPasa el cursor por el icono para ver su nombre',
+    colConoce: 'Conocimiento',
+    colConoceInfo: 'El área de negocio donde muestra más experiencia\nPasa el cursor por el icono para ver su nombre',
+    colImpacto: 'Impacto',
+    colImpactoInfo: 'Sus tres mejores resultados de negocio de los últimos 180 días\nCada mejora contra su propia base\nSin confirmar por otra persona: 25 como máximo',
     colDia: 'Último dato',
     colDiaInfo: 'Día del último puntaje que envió\nMás de 7 días: en gris',
     colPeople: 'Personas',

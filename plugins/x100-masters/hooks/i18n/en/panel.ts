@@ -107,6 +107,22 @@ export const panel: Textos['panel'] = {
     dominiosTope: 'Up to {max} domains. Nothing changed.',
     noExiste: 'The company of this invitation does not exist yet. Ask your admin for a new line.',
   },
+  artefacto: {
+    listo: 'Your AI Score is now a private artifact: open it from the cloud or your phone. To stop it: /masters artifact no',
+    falta: 'Open it once on your computer: after that you will see it here too.',
+    ver: 'Open as an artifact ↗',
+    si: 'Your AI Score is saved as a private artifact once a day.',
+    no: 'The artifact is no longer updated. The existing one stays in claude.ai › Artifacts: delete it there if you do not want it.',
+  },
+  impacto: {
+    titulo: 'Business results',
+    propuesto: '{indicador}: {base} → {hoy} {unidad} ({mejora} %)',
+    publicar: 'Publish in my company', descartar: 'Discard', confirmar: 'Confirm',
+    publicado: 'Published. It counts in full when someone in your company confirms it.',
+    confirmado: 'Confirmed.',
+    falla: 'It could not be saved. Try again.',
+    falta: 'The server does not take results yet.',
+  },
   llave: {
     invalida: 'Invalid key',
     sinEmpresa: 'This account does not belong to a registered company',

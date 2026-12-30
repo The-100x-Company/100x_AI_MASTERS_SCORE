@@ -107,6 +107,23 @@ export const panel = {
     dominiosTope: 'Máximo {max} dominios. No se cambió nada.',
     noExiste: 'La empresa de esta invitación no existe todavía. Pide una línea nueva a tu admin.',
   },
+  // 0.12: el artefacto privado y los resultados de negocio.
+  artefacto: {
+    listo: 'Tu AI Score quedó como artefacto privado: ábrelo desde la nube o tu teléfono. Para quitarlo: /masters artefacto no',
+    falta: 'Ábrelo una vez en tu computadora: después lo verás también aquí.',
+    ver: 'Abrir como artefacto ↗',
+    si: 'Tu AI Score se guarda como artefacto privado una vez al día.',
+    no: 'Ya no se actualiza el artefacto. El que existe sigue en claude.ai › Artefactos: bórralo ahí si no lo quieres.',
+  },
+  impacto: {
+    titulo: 'Resultados de negocio',
+    propuesto: '{indicador}: {base} → {hoy} {unidad} ({mejora} %)',
+    publicar: 'Publicar en mi empresa', descartar: 'Descartar', confirmar: 'Confirmar',
+    publicado: 'Publicado. Cuenta completo cuando alguien de tu empresa lo confirme.',
+    confirmado: 'Confirmado.',
+    falla: 'No se pudo guardar. Vuelve a intentarlo.',
+    falta: 'El servidor todavía no recibe resultados.',
+  },
   llave: {
     invalida: 'Llave no válida',
     sinEmpresa: 'Esta cuenta no pertenece a una empresa registrada',

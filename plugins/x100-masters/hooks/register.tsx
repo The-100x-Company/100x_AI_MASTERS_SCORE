@@ -23,6 +23,14 @@ import { codigoDe, combinaGrupo, DIAS_RESUMEN, equiposPropios, generaEnlace, gru
 import type { RespuestaGrupo, ResumenEquipo } from './enlace'
 import { mejorMemoria, mejorTexto, sumaDiasTexto, sumaUso } from './combinado'
 import { enNube } from './nube'
+import { buscaArtefacto, publicaArtefacto, unaPagina } from './artefacto'
+import { anotaComando, anotaUso, leeEntorno, podaUsos, usosVacios } from './entorno'
+import type { Usos } from './entorno'
+import { IMPACTO_SYSTEM, abreFilas, envuelveMaterial, impactoDe, mejoraDe, parseResultados, sellaResultado } from './impacto'
+import type { Publicado, Resultado } from './impacto'
+import { oficioDe } from './lecturas'
+import type { Propio } from './lecturas-view'
+import { leeOtras } from './otras'
 import { conLocal, construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
 import { b64u, huellaDe, huellaOrg, parseLlave, personaK, pruebaDe, secretoInterno, verificadorHex } from './cripto'
@@ -104,6 +112,9 @@ const nudge = atom({ plugin: 'x100-masters', key: 'nudge' } as const, null as Nu
 // 0.10.1: the newer published version an owner or admin of a zip install should upload (actualiza.ts), or null.
 const versionAviso = atom({ plugin: 'x100-masters', key: 'versionAviso' } as const, null as string | null)
 // 0.11: the last answer of the company block of the panel (created, copied, joined).
+// 0.12: the link of the person's own artifact, when this session cannot open the portal; and a counter that redraws the results.
+const artefacto = atom({ plugin: 'x100-masters', key: 'artefacto' } as const, null as string | null)
+const impactoVer = atom({ plugin: 'x100-masters', key: 'impactoVer' } as const, 0)
 const empresaAviso = atom({ plugin: 'x100-masters', key: 'empresaAviso' } as const, null as string | null)
 // The pane's selected tab (see PANE_TABS).
 const paneTab = atom({ plugin: 'x100-masters', key: 'paneTab' } as const, 'mi-nivel')
@@ -1095,6 +1106,8 @@ const evaluateDaily = async ($: EngineInterface) => {
   const nudges = parseNudges(parsed.empujones)
   if (nudges.length > 0) await $.store.set('empujones', { day: key, items: nudges })
   await send($, 'diaria')
+  await buscaResultados($).catch(() => undefined)
+  await guardaArtefacto($).catch(() => undefined)
 }
 
 // First run (and once per new sweep version or scale): rebuild the last 60 days from the person's local transcripts,
@@ -1224,6 +1237,161 @@ const openPane = async ($: EngineInterface) => {
   await $.ui.open({ id: PANE, title: t().panel.tituloPanel })
 }
 
+// ── 0.12 · business results (P4) ────────────────────────────────────────────────────────
+// Proposed on this computer from what Claude delivered, the person's prompts and their memory notes; nothing leaves until they publish it.
+type Mio = Resultado & { estado: 'propuesto' | 'publicado' | 'descartado' }
+const IMPACTO = (accion: 'publica' | 'lista' | 'confirma') => `${BASE}/x100_masters_impacto_${accion}`
+const CON_CIFRAS = /\d[\s\S]*\d/
+
+// Memory notes written in the last week: at most ten, short, cleaned as a prompt is.
+const notasRecientes = async ($: EngineInterface, now: number): Promise<string[]> => {
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  const root = `${home}${sep}.claude${sep}projects`
+  const found: { path: string; at: number }[] = []
+  for (const folder of (await $.fs.list(root).catch(() => [])).filter(entry => entry.kind === 'dir').slice(0, 300))
+    for (const file of await $.fs.list(`${root}${sep}${folder.name}${sep}memory`).catch(() => []))
+      if (file.kind === 'file' && file.name.endsWith('.md') && file.mtimeMs > now - 7 * DAY) found.push({ path: `${root}${sep}${folder.name}${sep}memory${sep}${file.name}`, at: file.mtimeMs })
+  const notes: string[] = []
+  for (const { path } of found.sort((a, b) => b.at - a.at).slice(0, 10)) {
+    const text = await $.fs.read(path).catch(() => '')
+    if (typeof text === 'string') notes.push(clipPrompt(cleanPromptText(text)))
+  }
+
+  return notes
+}
+
+const buscaResultados = async ($: EngineInterface): Promise<void> => {
+  const entregas = sanitizeEntries(await load<Sample[]>($, 'entregas', []))
+  const extractos = sanitizeEntries(await load<Excerpt[]>($, 'excerpts', []))
+  const material = [...entregas.map(item => item.text), ...(await notasRecientes($, Date.now())), ...extractos.map(item => item.text)].filter(text => CON_CIFRAS.test(text))
+  const cabe: string[] = []
+  let largo = 0
+  for (const text of material) if ((largo += text.length) <= 24_000) cabe.push(text)
+  if (cabe.length === 0) return
+  const result = await ask($, { model: 'haiku', system: IMPACTO_SYSTEM, prompt: envuelveMaterial(cabe), maxTokens: 1_200, timeoutMs: 90_000 }).catch(() => undefined)
+  if (result?.isAnswered !== true) return
+  await $.store.set('entregas', [])
+  const mios = await load<Record<string, Mio>>($, 'impactoMios', {})
+  for (const r of parseResultados(parseJson(result.text), cabe.join('\n'), today())) {
+    const antes = mios[r.id]
+    // The same figures change nothing; a discarded indicator stays discarded.
+    if (antes !== undefined && (antes.estado === 'descartado' || (antes.base === r.base && antes.hoy === r.hoy))) continue
+    mios[r.id] = { ...r, estado: 'propuesto' }
+  }
+  await $.store.set('impactoMios', Object.fromEntries(Object.entries(mios).sort(([, a], [, b]) => (a.dia < b.dia ? 1 : -1)).slice(0, 50)))
+  await update($, impactoVer, n => n + 1)
+}
+
+// The company's published results, opened here with its key. Ten minutes of cache; [] while the server does not have them.
+const traeImpactos = async ($: EngineInterface, vence = 10 * 60_000): Promise<Publicado[]> => {
+  const { key, alta, solo } = await activa($)
+  if (key === null || solo || alta?.llave === undefined || alta.empresa_id === undefined) return []
+  const slot = slotDe(alta)
+  const cached = await load<{ at: number; k: string; filas: Publicado[] }>($, 'impactos', { at: 0, k: '', filas: [] })
+  if (cached.k === slot && Date.now() - cached.at < vence) return cached.filas
+  const answer = await rpc($, IMPACTO('lista'), { p_llave: alta.llave })
+  if (!answer.ok) return cached.k === slot ? cached.filas : []
+  const filas = abreFilas([key], alta.empresa_id, answer.data)
+  await $.store.set('impactos', { at: Date.now(), k: slot, filas })
+
+  return filas
+}
+
+const respuestaImpacto = (answer: Rpc, bien: string): string => (answer.ok ? bien : answer.motivo === 'falta' ? t().panel.impacto.falta : t().panel.impacto.falla)
+const publicaResultado = async ($: EngineInterface, r: Resultado): Promise<string> => {
+  const { key, alta, solo } = await activa($)
+  if (key === null || solo || alta?.llave === undefined || alta.empresa_id === undefined || alta.personaK === undefined) return t().panel.impacto.falla
+  const answer = await rpc($, IMPACTO('publica'), { p_llave: alta.llave, p_id: r.id, p_dia: r.dia, p_sobre: sellaResultado(key, alta.empresa_id, alta.personaK, r) })
+  if (answer.ok) await marcaResultado($, r.id, 'publicado')
+
+  return respuestaImpacto(answer, t().panel.impacto.publicado)
+}
+const marcaResultado = async ($: EngineInterface, id: string, estado: Mio['estado']): Promise<void> => {
+  const mios = await load<Record<string, Mio>>($, 'impactoMios', {})
+  const mio = mios[id]
+  if (mio !== undefined) await $.store.set('impactoMios', { ...mios, [id]: { ...mio, estado } })
+  await $.store.set('impactos', { at: 0, k: '', filas: [] })
+}
+const confirmaResultado = async ($: EngineInterface, r: Publicado): Promise<string> => {
+  const { alta } = await activa($)
+  const answer = await rpc($, IMPACTO('confirma'), { p_llave: alta?.llave ?? '', p_persona: r.persona, p_id: r.id, p_si: true, p_sobre: r.sobre ?? '' })
+  if (answer.ok) await $.store.set('impactos', { at: 0, k: '', filas: [] })
+
+  return respuestaImpacto(answer, t().panel.impacto.confirmado)
+}
+
+const conImpacto = (team: Team | null, filas: readonly Publicado[], now: number): Team | null =>
+  team === null || filas.length === 0
+    ? team
+    : { ...team, personas: team.personas.map(person => { const suyas = filas.filter(fila => (person.yo ? fila.yo : fila.persona === person.id)); return suyas.length === 0 ? person : { ...person, impacto: impactoDe(suyas, now) } }) }
+
+// What only the person sees in «Mi nivel»: read at the moment of opening, kept in no store and sent nowhere.
+const propioDe = async ($: EngineInterface, filas: readonly Publicado[], now: number): Promise<Propio> => {
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  const mias = filas.filter(fila => fila.yo)
+  const publicados = new Set(mias.map(fila => fila.id))
+  const propuestos = Object.values(await load<Record<string, Mio>>($, 'impactoMios', {})).filter(mio => mio.estado === 'propuesto' && !publicados.has(mio.id))
+
+  // Until something was seen in use on this computer, «used» is unknown, not zero.
+  const usos = await load<Usos>($, 'usos', usosVacios())
+  const sinUsos = Object.values(usos).every(kind => Object.keys(kind).length === 0)
+  const piezas = await leeEntorno($, home, sep, now, usos).catch(() => [])
+
+  return {
+    oficio: oficioDe(areasPayload(await readAreas($))),
+    impacto: mias.length === 0 ? null : impactoDe(mias, now),
+    resultados: [...mias, ...propuestos.map(mio => ({ ...mio, persona: '', yo: true, confirmado: 0, confirmeYo: false }))],
+    entorno: sinUsos ? piezas.map(pieza => (['skills', 'comandos', 'agentes', 'conectores'].includes(pieza.id) ? { ...pieza, usadas: null } : pieza)) : piezas,
+    otras: await leeOtras($, home, sep, now).catch(() => []),
+  }
+}
+
+// ── 0.12 · the artifact ─────────────────────────────────────────────────────────────────
+// Once a day, after the evaluation, on the computer that holds the history. The page is the person's own view and the ranking they already
+// see, without what only admins see nor other companies: if they share it one day, nothing else goes along.
+const guardaArtefacto = async ($: EngineInterface): Promise<void> => {
+  if ((await enNube($)) || (await load<boolean>($, 'artefactoNo', false)) === true || (await load<boolean>($, 'pausa', false)) === true) return
+  const quien = (await identity($)).persona
+  const antes = await load<Record<string, { url: string; dia: string }>>($, 'artefactos', {})
+  if (quien === '' || antes[quien]?.dia === today()) return
+  // Asked first: an account that already has one (another computer made it) gets that one updated, never a second.
+  const url = antes[quien]?.url ?? (await buscaArtefacto($))
+  if (url === undefined) return
+  const built = await refresh($)
+  if (built.days === 0) return
+  const now = Date.now()
+  const areas = await readAreas($)
+  const team = await fetchTeam($).catch(() => null)
+  const suyo = team === null ? null : { ...team, admin: false, personas: team.personas.map(({ resumen: _r, recomendaciones: _c, consumo: _k, ...person }) => person) }
+  const filas = await traeImpactos($).catch(() => [])
+  const files = portalFiles(built, conImpacto(suyo, filas, now), talentProfile(await load<TalentStore>($, 'talento', emptyTalent())), PORTAL_NAME, now, { view: areasPayload(areas), evidence: {} }, null, await propioDe($, filas, now))
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  const path = `${home}${sep}.claude${sep}${PORTAL_NAME}.artefacto.html`
+  await $.fs.write(path, unaPagina(files))
+  const hecho = await publicaArtefacto($, path, url)
+  if (hecho === null) {
+    // It was deleted on claude.ai, or it cannot be read: looked up again tomorrow, never created twice today.
+    const { [quien]: _viejo, ...resto } = antes
+    await $.store.set('artefactos', resto)
+    return
+  }
+  await $.store.set('artefactos', { ...antes, [quien]: { url: hecho, dia: today() } })
+  await update($, artefacto, () => hecho)
+  if (url === null) $.ui.toast(t().panel.artefacto.listo)
+}
+
+// This session draws far from the computer that would open the browser: the cloud, SSH, or a phone.
+const esLejos = async ($: EngineInterface): Promise<boolean> => surface === 'mobile' || (await enNube($)) || Boolean(await $.env.get('SSH_CONNECTION').catch(() => undefined))
+const enlaceArtefacto = async ($: EngineInterface): Promise<void> => {
+  const quien = (await identity($)).persona
+  const sabido = (await load<Record<string, { url: string }>>($, 'artefactos', {}))[quien]?.url
+  const url = sabido ?? ((await esLejos($)) ? await buscaArtefacto($) : undefined)
+  if (typeof url === 'string') await update($, artefacto, () => url)
+}
+
 // The portal: a page and its data files (each under the host's 4 MB write limit), written next to the person's Claude
 // settings and opened in the browser. A managed mod may be refused a write under ~/.claude, so the files try the
 // plugin's own folder and the home folder after it; each refusal is kept and shown, never swallowed.
@@ -1231,6 +1399,12 @@ const reason = (x: unknown) => (x instanceof Error ? x.message : String(x)).slic
 
 const openReport = async ($: EngineInterface) => {
   const failed: string[] = []
+  // Far from the computer there is no browser to open: the row carries the link to the artifact; without one, say how to get it.
+  if (await esLejos($)) {
+    await enlaceArtefacto($)
+    if ((await read($, artefacto)) === null) $.ui.toast(t().panel.artefacto.falta)
+    return
+  }
   try {
     const built = await refresh($)
     const home = homeOf($.plugin.root)
@@ -1243,11 +1417,13 @@ const openReport = async ($: EngineInterface) => {
     void send($, 'cierre').catch(() => undefined)
     const global100x = await globalParaPortal($).catch(() => null) // 0.7.1: the «100x» tab of the portal (only with 100x's private key)
     const stamp = Date.now()
+    const impactos = await traeImpactos($, 60_000).catch(() => [])
+    const propio = await propioDe($, impactos, stamp).catch(() => null)
     const places: [string, string][] = [[`${home}${sep}.claude`, PORTAL_NAME], [$.plugin.root, PORTAL_NAME], [home, 'mi-ai-score']]
     let path: string | null = null
     for (const [folder, base] of places) {
       // The data first and the page last: a page is never left pointing at files that were not written.
-      const files = portalFiles(built, team, talent, base, stamp, areasView, global100x)
+      const files = portalFiles(built, conImpacto(team, impactos, stamp), talent, base, stamp, areasView, global100x, propio)
       const page = files[0]
       try {
         for (const file of [...files.slice(1), ...(page === undefined ? [] : [page])]) await $.fs.write(`${folder}${sep}${file.name}`, file.content)
@@ -1325,6 +1501,42 @@ const bloqueEmpresa = async ($: EngineInterface, elements: ReturnType<EngineInte
   )
 }
 
+// 0.12: results waiting for the person (publish or discard) and those of colleagues waiting for a confirmation, at most five of each.
+const bloqueImpacto = async ($: EngineInterface, elements: ReturnType<EngineInterface['ui']['resolve']>, team: Team | null) => {
+  const { Box, Button, Text } = elements
+  const l = t().panel.impacto
+  await read($, impactoVer)
+  const filas = await traeImpactos($).catch(() => [])
+  const propuestos = Object.values(await load<Record<string, Mio>>($, 'impactoMios', {})).filter(mio => mio.estado === 'propuesto').slice(0, 5)
+  const ajenos = filas.filter(fila => !fila.yo && !fila.confirmeYo).slice(0, 5)
+  if (propuestos.length + ajenos.length === 0) return null
+  const linea = (r: Resultado) => fmt(l.propuesto, { indicador: r.indicador, base: numero(r.base), hoy: numero(r.hoy), unidad: r.unidad, mejora: mejoraDe(r) ?? '–' })
+  const pulsa = (tarea: () => Promise<string | null>) => async () => {
+    const dicho = await tarea().catch(() => l.falla)
+    if (dicho !== null) $.ui.toast(dicho)
+    await update($, impactoVer, n => n + 1)
+  }
+
+  return (
+    <Box key="impacto" flexDirection="column" gap={1}>
+      <Text bold>{l.titulo}</Text>
+      {propuestos.map(r => (
+        <Box key={`imp-${r.id}`} flexDirection="row" gap={2}>
+          <Text color={INK_2}>{linea(r)}</Text>
+          <Button key={`imp-si-${r.id}`} label={l.publicar} onPress={pulsa(() => publicaResultado($, r))} />
+          <Button key={`imp-no-${r.id}`} label={l.descartar} onPress={pulsa(async () => { await marcaResultado($, r.id, 'descartado'); return null })} />
+        </Box>
+      ))}
+      {ajenos.map(r => (
+        <Box key={`imp-${r.persona.slice(0, 12)}-${r.id}`} flexDirection="row" gap={2}>
+          <Text color={INK_2}>{`${team?.personas.find(person => person.id === r.persona)?.nombre ?? '–'} · ${linea(r)}`}</Text>
+          <Button key={`imp-ok-${r.persona.slice(0, 12)}-${r.id}`} label={l.confirmar} onPress={pulsa(() => confirmaResultado($, r))} />
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
 const panelMiNivel = async ($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0]) => {
   const elements = $.ui.resolve(e)
   const { Box, Button, Text } = elements
@@ -1352,6 +1564,7 @@ const panelMiNivel = async ($: EngineInterface, e: Parameters<EngineInterface['u
           ))}
         </Box>
       ))}
+      {await bloqueImpacto($, elements, team)}
       {await bloqueEmpresa($, elements, invitacionPuesta)}
       <Text key="count" color="#84888E">{fmt(t().panel.mi.conteo, { version: VERSION, n: numero(shown.prompts), dias: shown.days })}</Text>
     </Box>
@@ -2005,6 +2218,7 @@ export const register: Register = (on, options) => {
     const union = aplicaInvitacion($, invitacionPuesta).catch(() => 'falla' as const)
     void refresh($).catch(() => undefined)
     void avisaVersion($).catch(() => undefined)
+    void enlaceArtefacto($).catch(() => undefined)
     // areas: after the 60-day sweep, the deep business-area calculation over the whole history (once per rubric).
     void union.then(() => sweep($)).catch(() => undefined).then(async () => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return (await enNube($)) ? undefined : areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
 
@@ -2013,6 +2227,13 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'masters' }, async ($, e) => {
     await asegura($)
+    if (/^\s*arte?i?fact/i.test(e.args ?? '')) {
+      const no = /\bno\b/i.test(e.args ?? '')
+      await $.store.set('artefactoNo', no)
+      if (!no) void guardaArtefacto($).catch(() => undefined)
+
+      return { text: no ? t().panel.artefacto.no : t().panel.artefacto.si }
+    }
     if (/reporte|report|portal|html|grande/i.test(e.args ?? '')) {
       await openReport($)
 
@@ -2070,6 +2291,8 @@ export const register: Register = (on, options) => {
   // Observe only: the prompt goes on untouched.
   on('prompt.submit', async ($, e, next) => {
     if (isScheduledRun(e.text)) await touchDay($, day => { day.cloud = (day.cloud ?? 0) + 1 }).catch(() => undefined)
+    const usos = PERSON.has(e.origin.kind) ? anotaComando(await load<Usos>($, 'usos', usosVacios()), e.text, today()) : null
+    if (usos !== null) await $.store.set('usos', podaUsos(usos, Date.now())).catch(() => undefined)
     if (PERSON.has(e.origin.kind)) await observePrompt($, e.text, e.origin.kind === 'bridge' || surface === 'mobile').catch(() => undefined)
 
     return next(e)
@@ -2088,6 +2311,8 @@ export const register: Register = (on, options) => {
       if (isCloudLaunch(name, input)) day.cloud = (day.cloud ?? 0) + 1
       if (isMemoryWrite(name, input)) day.memory = (day.memory ?? 0) + 1
     }).catch(() => undefined)
+    const usos = anotaUso(await load<Usos>($, 'usos', usosVacios()), name, input, today())
+    if (usos !== null) await $.store.set('usos', podaUsos(usos, Date.now())).catch(() => undefined)
 
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -2100,6 +2325,9 @@ export const register: Register = (on, options) => {
         if (usage !== undefined) day.tokens += usage.input_tokens + usage.output_tokens + usage.cache_creation_input_tokens
         if (e.reason === 'aborted') day.steer += 1
       })
+      // 0.12: what Claude delivered, only when it carries figures; it stays on this computer and is read once a day for business results.
+      const entrega = e.reason === 'answer' && !(await enNube($)) ? clipPrompt(cleanPromptText(String(e.answer ?? ''))) : ''
+      if (CON_CIFRAS.test(entrega)) await $.store.set('entregas', [...(await load<Sample[]>($, 'entregas', [])), { at: Date.now(), text: entrega }].slice(-20)).catch(() => undefined)
       void refresh($).catch(() => undefined)
       void evaluateDaily($).catch(() => undefined)
     }
@@ -2120,8 +2348,10 @@ export const register: Register = (on, options) => {
     await asegura($)
     const inner = await next(e)
     const elements = $.ui.resolve(e)
-    const { Box, Button, Text } = elements
+    const { Box, Button, Link, Text } = elements
     const Svg = 'Svg' in elements ? elements.Svg : undefined
+    const enlace = await read($, artefacto)
+    const lejos = enlace !== null && (await esLejos($))
     await read($, profile) // redraw when the score changes
     const hint = await read($, nudge)
     const nueva = await read($, versionAviso)
@@ -2140,9 +2370,9 @@ export const register: Register = (on, options) => {
         <Box key="masters" flexDirection="row" alignItems="center" gap={1}>
           {Svg ? <Svg key="masters-web" source={webIcon(20)} alt={t().panel.titulo} width={20} height={20} /> : null}
           {/* The name is the link: it opens the web portal; /masters still opens the panel. */}
-          <Button key="masters-open" plain label={`${t().panel.banda.titulo} ↗`} onPress={() => openReport($)}>
+          {lejos ? <Link href={enlace} label={`${t().panel.banda.titulo} ↗`} /> : <Button key="masters-open" plain label={`${t().panel.banda.titulo} ↗`} onPress={() => openReport($)}>
             <Text color="#A9ADB1" hover={{ color: '#E6E8EA' }}>{`${t().panel.banda.titulo} ↗`}</Text>
-          </Button>
+          </Button>}
           {hint === null ? null : (
             <Button key="masters-nudge" plain label={hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`} onPress={() => openReport($)}>
               <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`}</Text>
