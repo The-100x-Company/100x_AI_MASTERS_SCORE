@@ -10,7 +10,7 @@ import { AREAS, SUBAREAS, areasPayload } from './areas'
 import type { AreasStore } from './areas'
 import { ALL_METRICS, CATEGORIES } from './rubric'
 import { KEEP_DAYS, SCALE_VERSION, buildProfile, dayKey, remember } from './score'
-import type { DayText, RealMemory, Usage } from './score'
+import type { DayText, RealMemory, Todo, Usage } from './score'
 import { ARCHETYPES } from './talent'
 import { talentProfile } from './talent-score'
 import type { TalentProfile, TalentStore } from './talent-score'
@@ -166,19 +166,23 @@ export const puntoDe = (built: Medido, talento: Pick<TalentProfile, 'ready' | 's
 
 // The days before this version, read again from what the computer still has: 60 days of use and readings, 90 of DNA and Ocupación. Expertise adds
 // up with no dates, so its line starts with this version. Each day is closed as it was: nothing later weighs in it.
-export const reconstruye = (usage: Usage, dayText: DayText, talento: TalentStore, areas: AreasStore, now: number, todo: Usage | null = null, recuerdo: RealMemory = {}): Historia => {
+export const reconstruye = (usage: Usage, dayText: DayText, talento: TalentStore, areas: AreasStore, now: number, todo: Todo | null = null, recuerdo: RealMemory = {}): Historia => {
   const hasta = <T,>(r: Record<string, T>, dia: string) => Object.fromEntries(Object.entries(r).filter(([k]) => k <= dia))
   const hoy = dayKey(now)
-  const desde = dayKey(now - KEEP_DAYS * DAY)
+  const visto = todo?.uso ?? usage
+  // A day is read over the 30 days before it. If the use kept here begins at the 60-day limit, what came before it is gone and the first
+  // days would look low: the line starts on the first day with its 30 days whole. Who began later has everything, from their first day.
+  const limite = now - KEEP_DAYS * DAY
+  const primero = Object.keys(visto).filter(dia => (visto[dia]?.prompts ?? 0) > 0).sort()[0]
+  const desde = primero !== undefined && primero <= dayKey(limite + 3 * DAY) ? dayKey(limite + 30 * DAY) : dayKey(limite)
   // What the computer remembered as reached before each day (180 days): the real level of a day never counts something reached later.
   let memoria: RealMemory = {}
   let h = historiaVacia()
-  const visto = todo ?? usage
   for (const dia of Object.keys(visto).sort()) {
     if (dia < desde || dia >= hoy || (visto[dia]?.prompts ?? 0) <= 0) continue
     // 23:59:59 of that day in Mexico City (UTC-6).
     const cierre = Date.parse(`${dia}T00:00:00Z`) + 6 * 3_600_000 + DAY - 1
-    const built = buildProfile('', hasta(usage, dia), hasta(dayText, dia), {}, [], '', cierre, { ...hasta(recuerdo, dia), ...memoria }, todo === null ? null : hasta(todo, dia))
+    const built = buildProfile('', hasta(usage, dia), hasta(dayText, dia), {}, [], '', cierre, { ...hasta(recuerdo, dia), ...memoria }, todo === null ? null : { uso: hasta(todo.uso, dia), texto: hasta(todo.texto, dia) })
     memoria = remember(memoria, cierre, built.realToday)
     const punto = puntoDe(built, talentProfile({ days: hasta(talento.days, dia), evidence: {} }), areasPayload({ ...areas, occ: hasta(areas.occ ?? {}, dia) }, cierre))
     for (const clave of Object.keys(punto)) if (/^[eE]:/.test(clave)) delete punto[clave]

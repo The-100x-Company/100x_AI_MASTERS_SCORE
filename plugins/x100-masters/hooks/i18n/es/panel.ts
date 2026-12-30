@@ -115,7 +115,7 @@ export const panel = {
     noAbre: 'El ZIP no trae conversaciones que pueda leer. No cambié nada.',
     noEsZip: 'Dame la ruta del ZIP: /masters chat C:\\ruta\\data.zip',
     otraCuenta: 'Esa exportación es de otra cuenta de Claude. No cambié nada.',
-    quitado: 'Quité tu chat del puntaje.',
+    quitado: 'Quité tu chat del puntaje. El nivel real, el ADN y las áreas conservan lo ya leído.',
     nube: 'Hazlo en tu computadora: el ZIP y tu historial están ahí.',
   },
   artefacto: {

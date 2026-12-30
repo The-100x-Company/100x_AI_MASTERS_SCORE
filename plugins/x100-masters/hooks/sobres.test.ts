@@ -10,6 +10,8 @@ import { buildProfile, emptyDay, isAutomationCall, isUnmeasured, toPercent } fro
 import { PORTAL_NAME, portalFiles } from './visuals'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 import type { Usage } from './score'
+import { construyeEquipo } from './equipo'
+import { deDias, serieDe } from './historia'
 import type { AreasPayload } from '../types'
 
 // Keys made for the test: the company key, 100x's pair and a spare. No real key is in the repo.
@@ -88,6 +90,20 @@ test('100x\'s copy opens with 100x\'s private key and carries no name, summary, 
   // Only 100x opens it: not the company key's own side, nor another AAD.
   expect(abreCon(new Uint8Array(32).fill(78), aad, sobre.copia_100x ?? '')).toBeNull()
   expect(abreCon(X100_PRIVATE, aadDe(EMPRESA, PERSONA, 'claude-code', DIA, 'aporte'), sobre.copia_100x ?? '')).toBeNull()
+})
+
+test('0.12: the envelope brings the history back to the team, in 24 points; 100x\'s copy keeps only the scores, and it still fits', () => {
+  const claves = { n: 41, r: 52, a: 13, i: 20, ...Object.fromEntries(CATEGORIES.flatMap(c => [[`c:${c}`, 40], [`C:${c}`, 50]])), ...Object.fromEntries(ALL_METRICS.flatMap(m => [[`m:${m.id}`, 30], [`M:${m.id}`, 40]])), ...Object.fromEntries(Array.from({ length: 52 }, (_, k) => [[`O:s${k}`, 9], [`E:s${k}`, 9]]).flat()) }
+  const historia = deDias(Object.fromEntries(Array.from({ length: 90 }, (_, k) => [new Date(now - k * 86_400_000).toISOString().slice(0, 10), claves])))
+  const sobre = armaSobre(ctx(false), DIA, '2026-11-29T18:00:00Z', { ...entrada(), historia })
+  const { team } = construyeEquipo({ empresa: 'Acme SA', empresa_id: EMPRESA, admin: false, filas: [{ persona: PERSONA, yo: false, herramienta: 'claude-code', dia: DIA, enviado: '2026-11-29T18:00:00Z', cifrado: sobre.cifrado }] } as never, [K])
+  const vuelta = team.personas[0]?.historia
+  expect([vuelta?.d.length, vuelta?.d[23]]).toEqual([24, DIA])
+  expect(serieDe(vuelta, 'm:criterios')[0]).toBe(3)
+  const copia = JSON.parse(abreCon(X100_PRIVATE, aadCopia(EMPRESA, 'claude-code', DIA), sobre.copia_100x ?? '') ?? 'null')
+  expect(Object.keys(copia.historia.s).sort()).toEqual(['n', 'r', ...CATEGORIES.map(c => `c:${c}`)].sort())
+  // The server refuses a field over 120 000 bytes.
+  for (const campo of [sobre.cifrado, sobre.copia_100x ?? '']) expect(campo.length).toBeLessThan(40_000)
 })
 
 test('copy /6 carries the real level, the DNA column and Expertise levels per area, and nothing free-form', () => {

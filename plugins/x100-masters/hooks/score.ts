@@ -196,26 +196,19 @@ const upTo = (usage: Usage, key: string) => {
   return Object.fromEntries(Object.entries(usage).filter(([day]) => day <= key && day >= from))
 }
 
-// 0.12: `todo` = the use of Claude Code plus what the person did in the rest of Claude (Cowork, chat: fuentes.ts). A code metric takes the
-// better of the two readings: a chat has no tools, files nor commands, so more evidence of the person can raise a level and never lower it.
-type Metrica = (typeof CODE_METRICS)[number]
-const mejorNivel = (metric: Metrica, solo: Record<string, number>, todo: Record<string, number> | null) =>
-  todo === null ? codeLevel(metric, solo) : Math.max(codeLevel(metric, solo), codeLevel(metric, todo))
-
 // Each active day's level of every metric: code from that day's trailing usage, text from that day's readings.
-const dailyLevels = (usage: Usage, dayText: DayText, days: string[], todo: Usage | null) =>
+const dailyLevels = (usage: Usage, dayText: DayText, days: string[]) =>
   days.map(key => {
     const values = codeValues(upTo(usage, key))
     const levels: Record<string, number | undefined> = {}
-    const window = upTo(todo ?? usage, key)
-    const juntos = todo === null ? null : codeValues(window)
-    for (const metric of CODE_METRICS) levels[metric.id] = isUnmeasured(metric.id, window) ? undefined : mejorNivel(metric, values, juntos)
+    const window = upTo(usage, key)
+    for (const metric of CODE_METRICS) levels[metric.id] = isUnmeasured(metric.id, window) ? undefined : codeLevel(metric, values)
     for (const metric of TEXT_METRICS) levels[metric.id] = readingOf(dayText[key]?.[metric.id])
     return levels
   })
 
 // The profile shown and sent: every metric averaged over the last 10 days of use.
-export const buildProfile = (
+const perfilDe = (
   email: string,
   usage: Usage,
   dayText: DayText,
@@ -224,18 +217,12 @@ export const buildProfile = (
   summary: string,
   now: number,
   memory: RealMemory = {},
-  todo: Usage | null = null,
 ): MastersProfile => {
   const at = new Date(now).toISOString()
-  const solo = prune(usage, now, 30)
-  const juntos = todo === null ? null : prune(todo, now, 30)
-  const kept = juntos ?? solo
+  const kept = prune(usage, now, 30)
   const active = Object.keys(kept).filter(key => (kept[key]?.prompts ?? 0) > 0).sort().slice(-AVERAGE_DAYS)
-  const daily = dailyLevels(solo, dayText, active, juntos)
-  const soloValues = codeValues(solo)
-  const todoValues = juntos === null ? null : codeValues(juntos)
-  // The raw figure shown is the one of the reading that gave the level.
-  const values = Object.fromEntries(CODE_METRICS.map(metric => [metric.id, todoValues !== null && codeLevel(metric, todoValues) > codeLevel(metric, soloValues) ? todoValues[metric.id] : soloValues[metric.id]])) as Record<string, number>
+  const daily = dailyLevels(kept, dayText, active)
+  const values = codeValues(kept)
   // Adoption is a count of days, so it is judged on the whole period, not day by day.
   const adoption = CODE_METRICS.find(metric => metric.id === 'adopcion')
   const averaged = (id: string) =>
@@ -261,7 +248,7 @@ export const buildProfile = (
   const scored = CATEGORIES.filter(category => categories[category] !== null)
   const weight = scored.reduce((total, category) => total + WEIGHTS[category], 0)
   const score = weight === 0 ? 0 : Math.round(scored.reduce((total, category) => total + WEIGHTS[category] * (categories[category] as number), 0) / weight)
-  const real = potentialLevels(usage, dayText, now, Object.fromEntries(metrics.map(metric => [metric.id, metric.level])), memory, todo)
+  const real = potentialLevels(usage, dayText, now, Object.fromEntries(metrics.map(metric => [metric.id, metric.level])), memory)
   for (const metric of metrics) metric.potential = real.levels[metric.id] ?? null
   const potential: Potential | null = real.days === 0 && Object.keys(memory).length === 0 ? null : { score: real.score, tier: real.tier, categories: real.categories, confidence: real.confidence, crack: real.crack, recurrent: real.recurrent }
   const realToday = real.today
@@ -285,19 +272,70 @@ export const buildProfile = (
   }
 }
 
+// 0.12: everything the person did in Claude: Claude Code plus Cowork and the chat (fuentes.ts), with the readings of all of it.
+export type Todo = { uso: Usage; texto: DayText }
+const mayor = (a: number | null | undefined, b: number | null | undefined): number | null => (typeof a !== 'number' ? (b ?? null) : typeof b !== 'number' ? a : Math.max(a, b))
+// The profile is made twice, on Claude Code alone and on everything, and each figure keeps the better of the two. More evidence of the person
+// can raise a figure and never lower it: a chat has no tools, files nor commands, and averaging it in would punish using more of Claude.
+// Without other sources it is exactly the calculation of always, so people stay comparable.
+export const buildProfile = (
+  email: string,
+  usage: Usage,
+  dayText: DayText,
+  text: Record<string, TextLevel>,
+  recommendations: Recommendation[],
+  summary: string,
+  now: number,
+  memory: RealMemory = {},
+  todo: Todo | null = null,
+): MastersProfile => {
+  const solo = perfilDe(email, usage, dayText, text, recommendations, summary, now, memory)
+  if (todo === null) return solo
+  const con = perfilDe(email, todo.uso, todo.texto, text, recommendations, summary, now, memory)
+  const metrics = solo.metrics.map((metric, i): MetricResult => {
+    const other = con.metrics[i] as MetricResult
+    return { ...((other.level ?? 0) > (metric.level ?? 0) ? other : metric), potential: mayor(metric.potential, other.potential) }
+  })
+  // A category is read again from the better figures; it is never below what Claude Code alone gave (a figure measured only by the other
+  // sources can be low and enter the average).
+  const reune = (pick: (metric: MetricResult) => number | null | undefined, base: (from: MastersProfile) => Record<Category, number | null> | undefined) => {
+    const categories = Object.fromEntries(CATEGORIES.map(category => [category, mayor(base(solo)?.[category], toPercent(metrics.filter(metric => metric.category === category).map(pick).filter((level): level is number => typeof level === 'number')))])) as Record<Category, number | null>
+    const scored = CATEGORIES.filter(category => categories[category] !== null)
+    const weight = scored.reduce((total, category) => total + WEIGHTS[category], 0)
+    return { categories, score: weight === 0 ? 0 : Math.round(scored.reduce((total, category) => total + WEIGHTS[category] * (categories[category] as number), 0) / weight) }
+  }
+  const hoy = reune(metric => metric.level, from => from.categories)
+  const score = Math.max(solo.score, hoy.score)
+  const real = reune(metric => metric.potential, from => from.potential?.categories)
+  const realScore = Math.max(solo.potential?.score ?? 0, real.score)
+  const confidence = Math.max(solo.potential?.confidence ?? 0, con.potential?.confidence ?? 0)
+  const realToday: Record<string, number> = { ...con.realToday }
+  for (const [id, level] of Object.entries(solo.realToday)) realToday[id] = Math.max(level, realToday[id] ?? 0)
+
+  return {
+    ...con,
+    score,
+    tier: tierOf(score),
+    categories: hoy.categories,
+    metrics,
+    potential: solo.potential === null && con.potential === null ? null : { score: realScore, tier: realTierOf(realScore), categories: real.categories, confidence, crack: realScore >= REAL.crackScore && confidence >= REAL.crackConfidence, recurrent: Math.max(solo.potential?.recurrent ?? 0, con.potential?.recurrent ?? 0) },
+    realToday,
+  }
+}
+
 // The score log rebuilt on the current scale (0.8.0, after the one-time sweep): each past day read as if it were that day's close,
 // with only the use and the readings up to it. Today is left to the live log. Days without prompts are skipped.
-export const rebuildScoreLog = (usage: Usage, dayText: DayText, now: number, days: number = KEEP_DAYS, todo: Usage | null = null): ScoreLog => {
+export const rebuildScoreLog = (usage: Usage, dayText: DayText, now: number, days: number = KEEP_DAYS, todo: Todo | null = null): ScoreLog => {
   const log: ScoreLog = {}
   const today = dayKey(now)
   const from = dayKey(now - days * DAY)
   const upTo = <T,>(record: Record<string, T>, key: string) => Object.fromEntries(Object.entries(record).filter(([item]) => item <= key))
-  const visto = todo ?? usage
+  const visto = todo?.uso ?? usage
   for (const key of Object.keys(visto).sort()) {
     if (key < from || key >= today || (visto[key]?.prompts ?? 0) <= 0) continue
     // 23:59:59 of that day in Mexico City (UTC-6).
     const close = Date.parse(`${key}T00:00:00Z`) + 6 * 3_600_000 + DAY - 1
-    const built = buildProfile('', upTo(usage, key), upTo(dayText, key), {}, [], '', close, {}, todo === null ? null : upTo(todo, key))
+    const built = buildProfile('', upTo(usage, key), upTo(dayText, key), {}, [], '', close, {}, todo === null ? null : { uso: upTo(todo.uso, key), texto: upTo(todo.texto, key) })
     log[key] = { real: built.potential?.score ?? built.score, actual: built.score, escala: SCALE_VERSION }
   }
 
@@ -410,20 +448,16 @@ export const potentialLevels = (
   now: number,
   current: Record<string, number | null | undefined> = {},
   memory: RealMemory = {},
-  todo: Usage | null = null,
 ): PotentialLevels => {
-  const solo = prune(usage, now, REAL.window)
-  const kept = todo === null ? solo : prune(todo, now, REAL.window)
+  const kept = prune(usage, now, REAL.window)
   const keys = Object.keys(kept).filter(key => isSubstantive(kept[key])).sort()
   const period = codeValues(prune(usage, now, 30))
-  const periodTodo = todo === null ? null : codeValues(prune(todo, now, 30))
   const best = remembered(memory, now)
   // Each substantive day on its own: code from that day's counters alone, text from that day's readings.
   const perDay = keys.map(key => {
-    const values = codeValues(solo[key] === undefined ? {} : { [key]: solo[key] as Day })
-    const juntos = todo === null ? null : codeValues({ [key]: kept[key] as Day })
+    const values = codeValues({ [key]: kept[key] as Day })
     const levels: Record<string, number | undefined> = {}
-    for (const metric of CODE_METRICS) if (!PERIOD_METRICS.has(metric.id)) levels[metric.id] = mejorNivel(metric, values, juntos)
+    for (const metric of CODE_METRICS) if (!PERIOD_METRICS.has(metric.id)) levels[metric.id] = codeLevel(metric, values)
     for (const metric of TEXT_METRICS) levels[metric.id] = readingOf(dayText[key]?.[metric.id])
     return { key, levels }
   })
@@ -441,7 +475,7 @@ export const potentialLevels = (
     }
     if (PERIOD_METRICS.has(metric.id)) {
       const cuts = CODE_METRICS.find(item => item.id === metric.id)?.cuts ?? []
-      const whole = Object.keys(kept).length === 0 ? null : Math.max(levelOf(period[metric.id] ?? 0, cuts), periodTodo === null ? 1 : levelOf(periodTodo[metric.id] ?? 0, cuts))
+      const whole = Object.keys(kept).length === 0 ? null : levelOf(period[metric.id] ?? 0, cuts)
       if (whole !== null && keys.length >= REAL.times) today[metric.id] = whole
       const real = Math.max(whole ?? 0, best[metric.id] ?? 0, shown ?? 0)
       levels[metric.id] = real === 0 ? null : round1(real)

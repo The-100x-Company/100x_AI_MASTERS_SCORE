@@ -69,18 +69,20 @@ test('opening Claude is not a session; typing in it is, once per session', async
   expect(hoy()?.sessions).toBe(2)
 })
 
-test('the days counted wrong are put right once: fewer sessions, the same prompts, days never seen filled in, no model call', async ($, on) => {
+test('the days counted wrong are put right once: fewer sessions, the same prompts, no day added, no model call', async ($, on) => {
   mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const dia = (prompts: number, sessions: number) => ({ ...emptyDay(Date.now()), prompts, sessions, tokens: 5_000 })
   const usage: Usage = { [hace(3)]: dia(9, 90), [hace(4)]: dia(7, 2), [hace(8)]: dia(5, 60) }
-  const h = harness($, on, [['usage', usage]], { transcript: [linea(3, 'x'), linea(3, 'y'), linea(4, 'x'), linea(4, 'y'), linea(4, 'z'), linea(6, 'x')].join('\n') })
+  const h = harness($, on, [['usage', usage], ['scoreLog', { [hace(3)]: { actual: 77, real: 78, escala: SCALE_VERSION } }]], { transcript: [linea(3, 'x'), linea(3, 'y'), linea(4, 'x'), linea(4, 'y'), linea(4, 'z'), linea(6, 'x')].join('\n') })
   await h.start()
   await wait(() => h.mem.get('revision') !== undefined)
   const now = h.mem.get('usage') as Usage
   // Seen in the records: 2 sessions, not 90. Never more than it had. Without records: no more sessions than prompts.
   expect([now[hace(3)]?.sessions, now[hace(4)]?.sessions, now[hace(8)]?.sessions]).toEqual([2, 2, 5])
   expect([now[hace(3)]?.prompts, now[hace(4)]?.prompts, now[hace(8)]?.prompts, now[hace(3)]?.tokens]).toEqual([9, 7, 5, 5_000])
-  expect([now[hace(6)]?.prompts, now[hace(6)]?.sessions]).toEqual([1, 1])
+  expect(now[hace(6)]).toBeUndefined()
+  // The log of what the person saw those days is not rewritten.
+  expect(h.mem.get('scoreLog')).toMatchObject({ [hace(3)]: { actual: 77 } })
   expect(h.modelo()).toBe(0)
   const lecturas = h.leidas()
   await h.start()
@@ -103,7 +105,7 @@ test('/masters chat reads the person\'s own export, leaves nothing behind and ca
   expect((h.mem.get('fuentes') as { chat?: unknown }).chat).toBeUndefined()
 })
 
-test('/masters chat refuses the export of another account and what is not an export', async ($, on) => {
+test('/masters chat refuses the export of another account and what is not an export; nothing is stored', async ($, on) => {
   mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const h = harness($, on, [['revision', 'sesiones-1']], { conversaciones: chat(4), correo: 'beto@acme.com' })
   expect((await pide($, 'chat')).text).toContain('otra cuenta')

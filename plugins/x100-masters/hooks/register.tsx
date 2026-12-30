@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Category, Consumo, MastersProfile, Recommendation, Team, TeamTalent } from '../types'
 import { CATEGORIES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
 import { addReading, buildProfile, codeValues, dayKey, emptyDay, isAutomationCall, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, KEEP_DAYS, SCALE_VERSION, memoryOf, memoryStore, mergeLevel, parseJson, prune, rebuildScoreLog, remember, remembered, totals } from './score'
-import type { DayText, TextLevel, Usage } from './score'
+import type { DayText, TextLevel, Todo, Usage } from './score'
 import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch, isScheduledRun } from './backfill'
 import type { Sample } from './backfill'
 import { PORTAL_NAME, improvements, portalFiles, spider, webIcon } from './visuals'
@@ -33,8 +33,8 @@ import type { Propio } from './lecturas-view'
 import { leeOtras } from './otras'
 import { agrega, historiaVacia, junta, mismo, puntoDe, reconstruye } from './historia'
 import type { Historia } from './historia'
-import { archivosCowork, correosDe, exportacionDe, leeConversacion, leeCowork, listaFuentes, raicesCowork, separador } from './fuentes'
-import type { Fuentes } from './fuentes'
+import { archivosCowork, cuentasDe, duenoDe, exportacionDe, leeConversacion, leeCowork, listaFuentes, raicesCowork, separador } from './fuentes'
+import type { Cuenta, Fuentes } from './fuentes'
 import { conLocal, construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
 import { b64u, huellaDe, huellaOrg, parseLlave, personaK, pruebaDe, secretoInterno, verificadorHex } from './cripto'
@@ -530,16 +530,16 @@ const refreshNudge = async ($: EngineInterface, built: MastersProfile, usage: Us
 }
 
 // 0.12: this computer's use plus what the person did in the rest of Claude (Cowork, chat); null when there is nothing else.
-const conFuentes = async ($: EngineInterface, usage: Usage, now: number): Promise<Usage | null> => {
+const conFuentes = async ($: EngineInterface, usage: Usage, dayText: DayText, now: number): Promise<Todo | null> => {
   const fuentes = await load<Fuentes>($, 'fuentes', {})
-  const extras = [fuentes.cowork?.usage, fuentes.chat?.usage].flatMap(found => (found === undefined ? [] : [prune(found, now)])).filter(found => Object.keys(found).length > 0)
+  const extras = [fuentes.cowork, fuentes.chat].flatMap(found => (found === undefined || Object.keys(prune(found.usage, now)).length === 0 ? [] : [found]))
 
-  return extras.length === 0 ? null : sumaUso([usage, ...extras])
+  return extras.length === 0 ? null : { uso: sumaUso([usage, ...extras.map(found => prune(found.usage, now))]), texto: sumaDiasTexto([dayText, ...extras.map(found => found.texto ?? {})]) }
 }
 
 // 0.12: today's point of the history. The first time after the sweep, and when a source is added, the last 60 days are read again.
 // `junta`: the history of the linked accounts, apart: an account that hides its combined score never sends it.
-const anotaHistoria = async ($: EngineInterface, cual: 'historia' | 'historiaJunta', built: MastersProfile, usage: Usage, dayText: DayText, todo: Usage | null, now: number): Promise<void> => {
+const anotaHistoria = async ($: EngineInterface, cual: 'historia' | 'historiaJunta', built: MastersProfile, usage: Usage, dayText: DayText, todo: Todo | null, now: number): Promise<void> => {
   if (built.days === 0 || (await enNube($))) return
   const antes = await load<Historia>($, cual, historiaVacia())
   const talento = await load<TalentStore>($, 'talento', emptyTalent())
@@ -570,8 +570,8 @@ const perfiles = async ($: EngineInterface) => {
   const { email } = await identity($)
   const usage = prune(await load<Usage>($, 'usage', {}), now)
   const memory = memoryOf(await load<unknown>($, 'realMemory', null))
-  const todo = await conFuentes($, usage, now)
   const dayText = await load<DayText>($, 'dayText', {})
+  const todo = await conFuentes($, usage, dayText, now)
   const built = buildProfile(
     email,
     usage,
@@ -588,7 +588,7 @@ const perfiles = async ($: EngineInterface) => {
   // 0.11: with linked accounts the score is one and the same everywhere: this computer's use plus the other computers' (`enlaceOtros`).
   const otros = await enlaceVigente($)
   const juntos = otros === null ? null : { uso: sumaUso([usage, otros.uso]), texto: sumaDiasTexto([dayText, otros.dayText]) }
-  const juntosTodo = juntos === null ? null : await conFuentes($, juntos.uso, now)
+  const juntosTodo = juntos === null ? null : await conFuentes($, juntos.uso, juntos.texto, now)
   const shown =
     otros === null || juntos === null
       ? built
@@ -1178,7 +1178,7 @@ const escanea = async ($: EngineInterface, state: ReturnType<typeof newSweep>): 
 
 // 0.12: until this version every start of a session counted as a session of the person, also those no one typed in (scheduled runs, agents'
 // sessions): ten times too many on a busy computer, and «Profundidad» fell with it. Once per computer the sessions of the last 60 days are counted
-// again from the records, and the days the mod was off are filled in. No model call. Nothing else of a day already counted changes.
+// again from the records. No model call. Nothing else of a day changes, no day is added, and a day's sessions can only go down.
 const REVISION = 'sesiones-1'
 const revisaSesiones = async ($: EngineInterface): Promise<void> => {
   if ((await enNube($)) || isSweeping || (await load<string>($, 'barrido', '')) !== SWEEP || (await load<string>($, 'revision', '')) === REVISION) return
@@ -1201,19 +1201,16 @@ const revisaSesiones = async ($: EngineInterface): Promise<void> => {
   }
 }
 const corrigeSesiones = async ($: EngineInterface, visto: Usage, now: number): Promise<void> => {
-  const hoy = dayKey(now)
   const usage = await load<Usage>($, 'usage', {})
   const next: Usage = { ...usage }
   for (const [key, day] of Object.entries(visto)) {
     const live = usage[key]
-    if (live === undefined || live.prompts === 0) next[key] = key === hoy && live !== undefined ? { ...live, sessions: 0 } : day
-    else next[key] = { ...live, sessions: Math.max(1, Math.min(live.sessions, day.sessions)) }
+    if (live !== undefined && live.prompts > 0) next[key] = { ...live, sessions: Math.max(1, Math.min(live.sessions, day.sessions)) }
   }
   // A day with prompts whose records are gone: a person cannot have more sessions than prompts.
   for (const [key, day] of Object.entries(next)) if (visto[key] === undefined && day.sessions > day.prompts) next[key] = { ...day, sessions: day.prompts }
+  // The log of past scores stays as it was seen.
   await $.store.set('usage', prune(next, now))
-  const rebuilt = rebuildScoreLog(next, await load<DayText>($, 'dayText', {}), now, KEEP_DAYS, await conFuentes($, next, now))
-  await $.store.set('scoreLog', { ...(await load<ScoreLog>($, 'scoreLog', {})), ...rebuilt })
 }
 
 const sweep = async ($: EngineInterface) => {
@@ -1269,7 +1266,7 @@ const sweep = async ($: EngineInterface) => {
       }
     }
     // 0.8.0: the past days of the score log, rebuilt on the current scale; entries of the live log of this scale stay.
-    const rebuilt = rebuildScoreLog(usage, await load<DayText>($, 'dayText', {}), now, KEEP_DAYS, await conFuentes($, usage, now))
+    const rebuilt = rebuildScoreLog(usage, await load<DayText>($, 'dayText', {}), now, KEEP_DAYS, await conFuentes($, usage, await load<DayText>($, 'dayText', {}), now))
     const current = Object.fromEntries(Object.entries(await load<ScoreLog>($, 'scoreLog', {})).filter(([, entry]) => entry.escala === SCALE_VERSION))
     await $.store.set('scoreLog', { ...rebuilt, ...current })
     await $.store.set('barrido', SWEEP)
@@ -1297,7 +1294,13 @@ const leeDiasDe = async ($: EngineInterface, cual: 'cowork' | 'chat', samples: R
     if (muestra.length > 0) {
       const parsed = await readPrompts($, muestra)
       if (parsed === undefined) break
-      await keepLevels($, dia, (parsed.niveles ?? {}) as Record<string, unknown>, 'haiku', new Date(now).toISOString())
+      // They stay with their source: Claude Code's own readings are never touched, and taking the source out takes them out.
+      const fuentes = await load<Fuentes>($, 'fuentes', {})
+      const mia = fuentes[cual]
+      if (mia === undefined) return
+      const texto = structuredClone(mia.texto ?? {})
+      addReading(texto, dia, (parsed.niveles ?? {}) as Record<string, unknown>, false)
+      await $.store.set('fuentes', { ...fuentes, [cual]: { ...mia, texto } })
       await keepTalent($, parsed.talento, muestra)
       frases.push(...muestra)
     }
@@ -1324,7 +1327,7 @@ const actualizaCowork = async ($: EngineInterface): Promise<void> => {
   const usage = finishSweep(state)
   // Days whose session the app already deleted keep their count.
   const primera = antes === undefined || Object.keys(antes.usage).length === 0
-  await guardaFuente($, { cowork: { usage: prune({ ...antes?.usage, ...usage }, now), dia: today() } }, primera && Object.keys(usage).length > 0)
+  await guardaFuente($, { cowork: { usage: prune({ ...antes?.usage, ...usage }, now), dia: today(), texto: antes?.texto ?? {} } }, primera && Object.keys(usage).length > 0)
   await leeDiasDe($, 'cowork', state.samples, now)
 }
 async function porLineas($: EngineInterface, path: string, size: number, linea: (line: string) => void): Promise<void> {
@@ -1348,6 +1351,8 @@ const sumaChat = async ($: EngineInterface, args: string): Promise<string> => {
   if (/^\s*(quita|quitar|remove)\s*$/i.test(args)) {
     const { chat: _chat, ...resto } = await load<Fuentes>($, 'fuentes', {})
     await $.store.set('fuentes', resto)
+    const { chat: _leidos, ...otros } = await load<Record<string, string[]>>($, 'fuentesLeidos', {})
+    await $.store.set('fuentesLeidos', otros)
     await $.store.set('fuentesAt', Date.now())
     void refresh($).catch(() => undefined)
     return tx.quitado
@@ -1362,7 +1367,9 @@ const sumaChat = async ($: EngineInterface, args: string): Promise<string> => {
   if (!zips.every(zip => /\.zip$/i.test(zip))) return tx.noEsZip
   const dir = `${home}${sep}.claude${sep}${CARPETA_CHAT}`
   const state = newSweep(now)
-  let correos: string[] = []
+  let cuentas: Cuenta[] = []
+  const mio = (await identity($)).email.trim().toLowerCase()
+  let ajenas = 0
   let leidas = 0
   let rotas = 0
   // Windows brings bsdtar, which opens a zip; the `tar` of a Git terminal does not: the full path.
@@ -1374,13 +1381,19 @@ const sumaChat = async ($: EngineInterface, args: string): Promise<string> => {
         await $.process.run(tar === null ? ['unzip', '-o', '-j', '-q', zip, `*${nombre}`, '-d', dir] : [tar, '-xf', zip, '-C', dir, nombre], { timeoutMs: 300_000 }).catch(() => undefined)
       }
       const users = await $.fs.read(`${dir}${sep}users.json`).catch(() => '')
-      if (typeof users === 'string' && users !== '') correos = [...correos, ...correosDe(users)]
+      if (typeof users === 'string' && users !== '') cuentas = [...cuentas, ...cuentasDe(users)]
+      const yo = duenoDe(cuentas, mio)
       const size = (await $.fs.stat(`${dir}${sep}conversations.json`).catch(() => null))?.size ?? 0
       const separa = separador()
       for (let offset = 0; offset < size; offset += CHUNK) {
         const chunk = await $.fs.read(`${dir}${sep}conversations.json`, { offset, length: CHUNK }).catch(() => '')
         if (typeof chunk !== 'string' || chunk === '') break
-        for (const raw of separa(chunk)) if (leeConversacion(state, raw, now)) leidas += 1; else rotas += 1
+        for (const raw of separa(chunk)) {
+          const que = leeConversacion(state, raw, now, yo)
+          if (que === 'suya') leidas += 1
+          else if (que === 'ajena') ajenas += 1
+          else rotas += 1
+        }
       }
       await limpiaChat($, dir, sep)
     }
@@ -1388,14 +1401,14 @@ const sumaChat = async ($: EngineInterface, args: string): Promise<string> => {
     await limpiaChat($, dir, sep)
     await $.fs.remove(dir).catch(() => undefined)
   }
-  if (leidas === 0) return tx.noAbre
-  const mio = (await identity($)).email.trim().toLowerCase()
   // No account in the export, or another one's: it is not this person's use.
-  if (mio === '' || !correos.includes(mio)) return tx.otraCuenta
+  if (duenoDe(cuentas, mio) === null || (leidas === 0 && ajenas > 0)) return leidas + ajenas === 0 ? tx.noAbre : tx.otraCuenta
+  if (leidas === 0) return tx.noAbre
   if (rotas > leidas) return tx.noAbre
   const usage = finishSweep(state)
   const dias = Object.keys(usage).length
-  await guardaFuente($, { chat: { usage: prune(usage, now), al: dayKey(now) } }, true)
+  const antes = (await load<Fuentes>($, 'fuentes', {})).chat
+  await guardaFuente($, { chat: { usage: prune(usage, now), al: dayKey(now), texto: antes?.texto ?? {} } }, true)
   void leeDiasDe($, 'chat', state.samples, now).catch(() => undefined).then(() => refresh($)).catch(() => undefined)
 
   return fmt(tx.sumado, { dias, prompts: numero(Object.values(usage).reduce((total, day) => total + day.prompts, 0)) })

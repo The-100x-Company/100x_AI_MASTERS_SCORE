@@ -178,7 +178,7 @@ export const histograma = (scores: readonly number[]): Bin[] => {
   return bins
 }
 
-// 0.12: a person over time: the history their latest copy brings (scores since the first day) and, on it, what each daily copy says.
+// 0.12: a person over time: the history their latest copy brings (scores since the first day) and, on it, what the copies at hand say (the server hands over two per person at most: the latest and one a month old).
 // Over DETALLE people in all, only the scores: the tab stays light.
 const DETALLE = 1_000
 const historiaDe = (rows: readonly CopiaAbierta[], detalle: boolean): Historia | null => {

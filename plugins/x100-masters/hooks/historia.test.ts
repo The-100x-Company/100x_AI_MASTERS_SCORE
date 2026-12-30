@@ -65,6 +65,16 @@ test('the past days are read again as each one closed: nothing later weighs in t
   expect(serieDe(junta(conExperto, deDias({ [dia(1)]: { n: 20 } }), false), 'n').pop()).toBe(9)
 })
 
+test('use cut at the 60-day limit: the line starts where a day has its 30 days whole, never with a false rise', () => {
+  const igual = (n: number): Usage => Object.fromEntries(Array.from({ length: n }, (_, k) => [dia(k), { ...emptyDay(NOW), prompts: 30, sessions: 2, tokens: 90_000, files: 6, tools: { Read: 5 } }]))
+  const h = reconstruye(igual(61), {}, emptyTalent(), {} as never, NOW)
+  expect(h.d[0]).toBe(dia(30))
+  // The same work every day is a flat line.
+  expect(new Set(serieDe(h, 'm:adopcion')).size).toBe(1)
+  // Who began 40 days ago has everything: from the first day.
+  expect(reconstruye(igual(40), {}, emptyTalent(), {} as never, NOW).d[0]).toBe(dia(39))
+})
+
 test('the same point is not written twice; a change of scale is marked', () => {
   const h = agrega(historiaVacia(), dia(0), { n: 50 })
   expect(mismo(h, dia(0), { n: 50 })).toBe(true)
@@ -91,13 +101,21 @@ test('every chart keeps its place and carries its own selector, in both language
   expect(page).toContain('Evolución')
 })
 
-test('100x: a person\'s line comes from their daily copies, and the organization\'s from its people; one day alone draws no line', () => {
+test('100x: the line of a person and of an organization reaches the page, from the copies the server hands over', () => {
   const hoy = '2026-12-30'
+  // As the server answers: the latest copy and one a month old, at most.
   const g = calculaGlobal(syntheticCopias(hoy, [['Acme', 4]]), hoy)
-  const org = g.organizaciones[0]
-  expect(org?.historia?.d.length).toBe(2)
-  const p = org?.personas.find(x => x.activa)
+  expect(g.organizaciones[0]?.historia?.d.length).toBe(2)
+  const p = g.organizaciones[0]?.personas.find(x => x.activa)
   expect(serieDe(p?.historia, 'n').pop()).toBe(p?.puntaje)
+  const paginas = (global: typeof g) => portalFiles(syntheticProfile(null), null, null, 'x', 1, null, global).map(f => f.content).join('')
+  const veces = (text: string) => (text.match(/"historia":\{"v"/g) ?? []).length
+  expect(veces(paginas(g))).toBe(5)
+  // With one copy per person there is no line, and the page draws no selector over nothing.
   const una = calculaGlobal(syntheticCopias(hoy, [['Acme', 4]]).filter(c => c.dia > '2026-12-01'), hoy)
-  expect(una.organizaciones[0]?.personas.every(x => x.historia === undefined)).toBe(true)
+  expect(veces(paginas(una))).toBe(0)
+  // Once a person sends with this version, their one copy brings the whole line.
+  const larga24 = deDias(Object.fromEntries(Array.from({ length: 24 }, (_, k) => [dia(k * 5 + 1), { n: 40 + k, r: 50, 'c:valor': 30 }])))
+  const conLinea = calculaGlobal(syntheticCopias(hoy, [['Acme', 1]]).filter(c => c.dia > '2026-12-01').map(c => ({ ...c, historia: larga24 })), hoy)
+  expect(conLinea.organizaciones[0]?.personas[0]?.historia?.d.length).toBe(25)
 })

@@ -113,7 +113,7 @@ export const panel: Textos['panel'] = {
     noAbre: 'The ZIP has no conversations I can read. Nothing changed.',
     noEsZip: 'Give me the path of the ZIP: /masters chat C:\\path\\data.zip',
     otraCuenta: 'That export belongs to another Claude account. Nothing changed.',
-    quitado: 'Your chat was removed from the score.',
+    quitado: 'Your chat was removed from the score. The real level, the DNA and the areas keep what was already read.',
     nube: 'Do it on your computer: the ZIP and your history are there.',
   },
   artefacto: {

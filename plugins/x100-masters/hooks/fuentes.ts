@@ -7,7 +7,7 @@
 // Only the usual daily counters come out, and a few prompts per day for the same readers as always. Nothing else is kept.
 import type { EngineInterface } from 'claude-code'
 import { dayKey, emptyDay, mentionsFile, mentionsPlan } from './score'
-import type { Usage } from './score'
+import type { DayText, Usage } from './score'
 import { scanLine } from './backfill'
 import type { Sweep } from './backfill'
 import { cleanPromptText, clipPrompt } from './prompt-text'
@@ -15,7 +15,8 @@ import { cleanPromptText, clipPrompt } from './prompt-text'
 export type FuenteId = 'code' | 'cowork' | 'chat'
 // dias: days with prompts in the last 60; null = not connected.
 export type Fuente = { id: FuenteId; dias: number | null; ultimo: string | null }
-export type Fuentes = { cowork?: { usage: Usage; dia: string }; chat?: { usage: Usage; al: string } }
+// `texto`: what the readers said of that source's prompts, kept with it.
+export type Fuentes = { cowork?: { usage: Usage; dia: string; texto?: DayText }; chat?: { usage: Usage; al: string; texto?: DayText } }
 
 type Fs = Pick<EngineInterface, 'fs'>
 type Entrada = { name: string; kind: string; size: number; mtimeMs: number }
@@ -141,15 +142,17 @@ const creaArtefacto = (m: Record<string, unknown>, texto: string): number =>
   (Array.isArray(m.content) ? (m.content as unknown[]) : []).filter(b => objeto(b) && b.type === 'tool_use' && b.name === 'artifacts' && objeto(b.input) && b.input.command === 'create').length + (texto.match(/<antArtifact\b/g) ?? []).length
 const hayLista = (v: unknown) => Array.isArray(v) && v.length > 0
 
-// One conversation of the export into the sweep. False: it does not have the shape of a conversation.
-export const leeConversacion = (sweep: Sweep, raw: string, now: number): boolean => {
+// One conversation of the export into the sweep, only if it is the person's own.
+export const leeConversacion = (sweep: Sweep, raw: string, now: number, dueno: Dueno | null): 'suya' | 'ajena' | 'rota' => {
   let c: unknown
   try {
     c = JSON.parse(raw)
   } catch {
-    return false
+    return 'rota'
   }
-  if (!objeto(c) || typeof c.uuid !== 'string' || !Array.isArray(c.chat_messages)) return false
+  if (!objeto(c) || typeof c.uuid !== 'string' || !Array.isArray(c.chat_messages)) return 'rota'
+  const cuenta = objeto(c.account) && typeof c.account.uuid === 'string' ? c.account.uuid : ''
+  if (dueno === null || (cuenta === '' ? !dueno.sola : dueno.id === '' ? !dueno.sola : cuenta !== dueno.id)) return 'ajena'
   for (const m of c.chat_messages as unknown[]) {
     if (!objeto(m)) continue
     const ms = Date.parse(String(m.created_at ?? ''))
@@ -184,18 +187,26 @@ export const leeConversacion = (sweep: Sweep, raw: string, now: number): boolean
     if (limpio !== '' && muestra.length < SAMPLE) muestra.push({ at: ms, text: clipPrompt(limpio) })
   }
 
-  return true
+  return 'suya'
 }
 
-// The emails of the export's account: an export of another account never counts for this one.
-export const correosDe = (raw: string): string[] => {
+// The accounts of the export. An export of another account never counts; one of a whole organization brings everybody's conversations, and only
+// the person's own count: each conversation names its account, and one that does not is left out when there is more than one account.
+export type Cuenta = { id: string; correo: string }
+export const cuentasDe = (raw: string): Cuenta[] => {
   try {
     const found: unknown = JSON.parse(raw)
 
-    return (Array.isArray(found) ? (found as unknown[]) : [found]).flatMap(u => (objeto(u) && typeof u.email_address === 'string' ? [u.email_address.trim().toLowerCase()] : []))
+    return (Array.isArray(found) ? (found as unknown[]) : [found]).flatMap(u => (objeto(u) && typeof u.email_address === 'string' ? [{ id: typeof u.uuid === 'string' ? u.uuid : '', correo: u.email_address.trim().toLowerCase() }] : []))
   } catch {
     return []
   }
+}
+export type Dueno = { id: string; sola: boolean }
+export const duenoDe = (cuentas: readonly Cuenta[], correo: string): Dueno | null => {
+  const mia = correo === '' ? undefined : cuentas.find(cuenta => cuenta.correo === correo)
+
+  return mia === undefined ? null : { id: mia.id, sola: cuentas.every(cuenta => cuenta.correo === correo) }
 }
 
 // The newest export of a folder: «data-….zip», split into batches when it is large. At most 30 days old.
