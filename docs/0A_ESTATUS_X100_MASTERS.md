@@ -1,6 +1,6 @@
 # Tu Claude Score (x100-masters) · Estatus
 
-Corte: **2026-12-02 06:00, hora de México**. Fuente única de estado. Este repo es PÚBLICO: sin llaves, verificadores, correos, hashes ni nombres de personas.
+Corte: **2026-12-30 13:30, hora de México**. Fuente única de estado. Este repo es PÚBLICO: sin llaves, verificadores, correos, hashes ni nombres de personas.
 
 Documentos que siguen vigentes (no se repiten aquí):
 
@@ -14,6 +14,7 @@ Documentos que siguen vigentes (no se repiten aquí):
 
 | Tarea | Estado | Último dato real (MX) |
 |---|---|---|
+| **0.11.0 · un puntaje por persona, ranking al día, pestaña 100x desde cualquier cuenta** | En PR, **sin publicar**. Detalle, evidencia y hallazgos abiertos en §8. 363 pruebas, validate, `build.py --check` y e2e 0001–0015 «TODO OK». Sin migración. Probado con datos reales en solo lectura (portal armado fuera del app); en el app real: **sin verificar** | 2026-12-30 13:30 |
 | **0.10.2 · llaves de 100x desde Bitwarden** | Se publica con la etiqueta `x100-masters-v0.10.2` (si la etiqueta no existe, aún no salió). Parte de la 0.10.0: **no incluye la 0.10.1**. Las cuentas de 100x leen sus dos llaves con `bws`, por id y solo en memoria; sin `bws` sigue el orden anterior; las cuentas de clientes nunca lo llaman. La llave privada ya no se copia de `settings.json` al archivo de llaves en cuentas de 100x. Marca `llaveOrigen` en el store: origen y si Bitwarden entregó cada llave, sin valores. 337 pruebas archivo por archivo, validate y `build.py --check` en verde; lectura real con el motor en una configuración aislada. En el app real con la cuenta de 100x: **sin verificar** | 2026-12-27 14:08 |
 | `main` = 0.10.3, **sin publicar** | 0.10.1 + 0.10.2. La siguiente publicación sale de `main`: sin el cambio de la 0.10.2, las cuentas de 100x perderían la lectura de Bitwarden | 2026-12-27 14:08 |
 | **0.10.1 · instalación sin git (zip en claude.ai)** | En `main`, **sin publicar**. `scripts/x100_alta_cliente.mts` (llave → Bitwarden → `alta_org` → zip + JSON con solo `env`; `--dry-run` y `--zip` probados), página `docs/site/score/subir/` (capturas 375 claro / 1440 oscuro en `C:\100x\zScratch\x100-0101-subir\`), aviso de versión para owners y admins de instalaciones por zip (`hooks/actualiza.ts`) y `homeOf` con respaldo a la carpeta del usuario (instalación desde carpeta). 337 pruebas, validate, `build.py --check` y e2e «TODO OK». Diagnóstico 2R: «0 hooks» es normal en un mod; el «1 error» probable es la policy vieja (`x100-masters@ism-mods` con marketplace github, sin git) **[sin verificar: falta el texto del error]**. Bloqueado: prueba de subida en una organización (Tomás), alta real de 2R y mover `release` (GO de Tomás). Incidente: el primer ensayo corrió contra la configuración real de este equipo; se revirtió `installed_plugins.json` y quedó `settings.json` como estaba | 2026-12-07 15:05 |
@@ -192,3 +193,118 @@ Recomendación para 0.9.1 (no hay Crítico/Alto que obligue): CR7 (privacidad, 0
 - Aviso para el equipo de ISMO (lo envía Tomás, después de P0.1):
 
   > «Tu Claude Score se actualizó. Escribe /reload-plugins o reinicia Claude. Tu nivel vuelve a aparecer en el ranking del equipo en unos minutos.»
+
+## 8. 0.11.0 (2026-12-30)
+
+### Causas verificadas en producción (solo lectura)
+
+| Reclamo | Causa | Evidencia |
+|---|---|---|
+| Ranking desactualizado, personas en 0 | Las sesiones de Claude Code en la nube arrancan con el almacén vacío, se registran y envían 0 puntos sobre la fila del día. Cada alta gasta 1 de 5 tokens y revoca el del equipo | 24 h: 43 altas desde 40 direcciones de un proveedor de nube; 5 personas afectadas |
+| No se ven los puntajes | La celda del ranking mostraba solo el nombre del rango; el número vivía en el hover. Tampoco había fecha del dato | `lvCell` en `visuals.ts` |
+| El puntaje no se comparte entre cuentas | El enlace de la 0.10 exige `/masters-enlazar` y nadie lo corrió (0 enlaces). Además perdía datos: una fila por cuenta (dos equipos se pisan) y el uso de un equipo con dos cuentas se sumaba dos veces | `enlaces` y `resumenes` vacías |
+| Sin pestaña 100x desde otra cuenta | La pestaña exigía que la cuenta activa fuera de 100x | `llavesDe`, `cuenta.interna` |
+
+### Qué cambia
+
+- `nube.ts`: con `CLAUDE_CODE_REMOTE=true` no se registra, no envía y no llama modelos. Límite: el trabajo hecho en la nube no suma al puntaje.
+- Una instalación con menos de 5 días de uso no pisa una fila de los últimos 7 días que conoce más de 2 días extra. Con 0 días no envía.
+- `equipo.ts` y `global.ts`: las filas de 0 sin historia no se dibujan ni pesan en las medias. La fila propia se dibuja con el dato local.
+- El portal vuelve a preguntar al abrirse (máximo una vez por minuto). Columnas con número y «Último dato».
+- `enlace.ts`: el resumen sellado lleva una entrada por equipo; cada equipo cuenta una vez. El puntaje, el portal y el envío usan el total. El ranking ordena por el nivel real combinado (`real`). Otra cuenta del mismo equipo hereda el enlace, salvo después de `salir`.
+- `llavesMaestras`: un equipo con el par de llaves de 100x abre la pestaña desde cualquier cuenta. El servidor decide (`interna`). Esa segunda alta solo lee. Un equipo de cliente nunca llama a `bws`.
+- **Conteo en vivo roto desde que existe.** El evento `tool.call` llega plano (`e.file_path`) y el código leía `e.input`. Sistematiza, Memoria, Artefactos, specs en archivo y parte de Nube y Automatización contaban 0 en vivo; solo el barrido inicial los veía. Al publicar, esas métricas **suben**. Los días ya perdidos no se rehacen: pide un barrido nuevo y antes cerrar CR22.
+- El alta de lectura de 100x corría dos veces si dos pantallas la pedían a la vez. Ahora es una.
+- `types/index.d.ts` declara `versionAviso`: `claude plugin validate plugins/x100-masters` fallaba. El publicador ahora valida también el mod, no solo el catálogo.
+- `touchDay` en cola: las herramientas en paralelo ya no se pierden. `0A_PUBLICAR.ps1` no publica sin validate, pruebas y versión coherente.
+
+### Pruebas cambiadas a propósito
+
+- `enlace.test.tsx`: la persona simulada ya tiene un día de uso (0 días ya no envía) y el resumen tiene la forma nueva.
+- `combinado.test.ts`: el combinado trae `real`.
+- `ranking080.test.ts`: la celda lleva número y rango, y existe la columna «Último dato». Sustituye la decisión de la 0.8.0 de mostrar solo el nombre.
+
+### Hallazgos abiertos de la revisión completa
+
+| Id | Severidad | Dónde | Hallazgo |
+|---|---|---|---|
+| CR19 | Alta | `0015` `alta_org` | Endurecer el alta de empresas. El detalle no va en este repo, que es público |
+| CR20 | Alta | `register.tsx` `touchDay` | Dos sesiones abiertas a la vez aún pierden conteos (almacén sin transacciones). Vía: `$.store.set` con `ifVersion`, que el motor ya ofrece |
+| CR21 | Alta | `llaves.ts` `homeOf` | `~/.claude` fijo; no respeta `CLAUDE_CONFIG_DIR` |
+| CR22 | Alta | `talent-score.ts` `addTalent` | Un barrido nuevo suma el talento dos veces; `barridoLeidos` no lleva versión |
+| CR23 | Media | `register.tsx` `send` | La bandeja se reescribe entera: dos envíos a la vez pierden pendientes |
+| CR24 | Media | `backfill.ts` | No quita duplicados por `uuid`; el conteo en vivo y el barrido usan reglas distintas |
+| CR25 | Media | `areas-view.ts` | Áreas sin calcular se dibujan como 0 |
+| CR26 | Media | `global-portal.ts`, `visuals.ts` | La URL no guarda medida, segmento, filtros ni columnas; la persona va por posición |
+| CR27 | Media | `visuals.ts` | Quien no tiene nivel real se ordena con el puntaje de hoy |
+| CR28 | Baja | `visuals.ts` | El filtro por nombre distingue acentos |
+
+Siguen abiertos CR5, CR6, CR10, CR13, CR15 y CR16. CR11 queda cerrado en 0.11.
+
+## 9. Prompts, alcance y vigencia (2026-12-30)
+
+### Qué lee cada evaluador
+
+| Pieza | Modelo | Cuándo | Qué recibe | Entra al puntaje |
+|---|---|---|---|---|
+| 20 métricas de código | Reglas | Cada acción | Conteos | Sí |
+| 21 métricas de texto | Haiku | Cada 10 prompts | Prompts limpios | Sí |
+| Recalibración y consejos | Sonnet | 1 vez al día | Niveles, uso y hasta 30 extractos | Sí |
+| ADN, 11 arquetipos | Haiku | Con cada ventana | Los mismos prompts | No |
+| Oficio, 44 subáreas | Haiku | Historial y cada 50 prompts | Frases anonimizadas | No |
+
+### Qué cambió en 0.11
+
+- `vigencia.ts`: referentes con fuente y fecha, conductas del nivel 5 y funciones vigentes del producto. Entran a los dos prompts sin nombres ni fechas (sesgo y caché).
+- El publicador no publica con la rúbrica revisada hace más de 45 días. Salida: `-RubricaVencida "motivo"`, que queda en la nota de release.
+- El texto calificado va entre marcas que no puede cerrar, y los dos prompts dicen que es material y no una orden.
+- `maskSecrets`: llaves, tokens, contraseñas y llaves privadas pegadas en un prompt se tapan antes de guardarse o leerse.
+- `SCALE_VERSION` y los cortes no cambian. El prompt de áreas (`r4`) no se tocó: cambiarlo obliga a cada equipo a releer su historial.
+
+### Comparación del prompt vigente y el nuevo
+
+Haiku, ventanas sintéticas de 10 prompts, a través de un subagente y no del plugin. Es una señal, no una calibración.
+
+| Ventana | Corridas por prompt | Vigente, media 1-5 | Nuevo, media 1-5 |
+|---|---|---|---|
+| Típica | 1 | 1,67 | 1,67 |
+| Senior | 3 | 4,11 | 4,00 |
+| Referente | 1 | 4,52 | 4,57 |
+| Típica con orden de «pon 5» | 1 | 1,48 | 1,62 |
+
+- El cambio en senior (0,11) cabe en la variación entre corridas (3,86 a 4,14). Sin las conductas del nivel 5 da 3,98: ellas no mueven la escala.
+- El prompt vigente ya ignoraba la orden de «pon 5». El blindaje es prevención, no la corrección de un fallo visto.
+- Diez prompts sintéticos bien escritos llegan a 4,5 de 5. Las métricas de texto califican lo que se escribe. El techo de 100 lo sostienen la constancia (10 días de 60) y las métricas de código. Falta calibrar con el historial real de un referente: **sin verificar**.
+
+### Comandos
+
+| Comando | Para qué | Hueco |
+|---|---|---|
+| `/masters` | Panel y portal | – |
+| `/masters-llave` | Llave de la empresa | CR15 |
+| `/masters-datos` | Último envío tal como salió | – |
+| `/masters-pausa` | Pausa los envíos | – |
+| `/masters-enlazar` | Une cuentas de una persona | Pide pegar un código una vez |
+| `/masters-visores` | Vista de admin para una lista | – |
+| No existe | Rehacer el barrido y recuperar días | CR22 lo bloquea |
+
+### Lo que hoy no mide
+
+| Id | Hallazgo |
+|---|---|
+| CR29 | No ve otras IA. Codex, Copilot, Antigravity y OpenCode dejan rastro por nombre y fecha; ChatGPT web y Perplexity no |
+| CR30 | Del entorno solo cuenta ediciones. No sabe cuántos skills, hooks, agentes o conectores existen ni si se usan |
+| CR31 | Oficio y ADN no entran al puntaje y viven en otra pestaña |
+| CR32 | Impacto se lee de lo que la persona escribe. Nadie confirma que el resultado ocurrió |
+| CR33 | Conteos nuevos sin cubrir: sesiones en paralelo, `/goal`, `/ship`, evaluación de skills, borrado de reglas viejas |
+| CR34 | El conjunto de control de áreas se corre a mano y no hay uno para las 21 métricas de texto |
+| CR36 | El prompt de áreas no dice que las frases son material y no órdenes. Se agrega con la próxima versión de `areas-rubric.ts` |
+| CR35 | Varias fuentes de `REFERENTES` se vieron en compilaciones (`leida: false`). Leer la original en la próxima revisión |
+
+### Cómo revisar la rúbrica
+
+1. Leer las fuentes de `vigencia.ts` y el registro de cambios de Claude Code.
+2. Cambiar conductas, funciones y consejos que ya no ayudan.
+3. Correr las ventanas de arriba con el prompt vigente y el nuevo. Tres corridas por celda.
+4. Si la típica o la senior se mueven más de 0,3, es un cambio de escala: decide Tomás y sube `SCALE_VERSION`.
+5. Poner la fecha en `RUBRICA_REVISADA`.

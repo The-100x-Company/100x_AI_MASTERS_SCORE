@@ -171,6 +171,8 @@ export const portal = {
     colAdn: 'ADN',
     colProfile: 'Perfil',
     colDays: 'Días',
+    colDia: 'Último dato',
+    colDiaInfo: 'Día del último puntaje que envió\nMás de 7 días: en gris',
     colPeople: 'Personas',
     colUsage: 'Consumo',
     colRealInfo: 'Su nivel más alto, alcanzado 10 días en los últimos 60\n3 de ellos dentro de 15 días seguidos\nSe queda 180 días',

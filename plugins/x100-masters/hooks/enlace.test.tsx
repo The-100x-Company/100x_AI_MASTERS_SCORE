@@ -41,7 +41,8 @@ const usoOtro = (): Usage => Object.fromEntries([0, 1, 2, 3, 4, 5].map(d => [day
 const resumenOtro = (): Resumen => ({ uso: usoOtro(), texto: { criterios: nivel(4), objetivo: nivel(5) }, dayText: {} })
 
 const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], options: Options = {}) => {
-  const mem = new Map<string, unknown>([['barrido', `v4-${SCALE_VERSION}`], ['areasFallo', Date.now()], ['avisoVisto', 1], ...(options.pausa === true ? ([['pausa', true]] as [string, unknown][]) : [])])
+  // 0.11: the person has used Claude today (an install with no day of use sends nothing).
+  const mem = new Map<string, unknown>([['usage', { [dayKey(Date.now())]: { ...emptyDay(Date.now()), prompts: 3, sessions: 1, tokens: 9_000, tools: { Read: 1 } } }], ['barrido', `v4-${SCALE_VERSION}`], ['areasFallo', Date.now()], ['avisoVisto', 1], ...(options.pausa === true ? ([['pausa', true]] as [string, unknown][]) : [])])
   const files = new Map<string, string>()
   const calls: Call[] = []
   const sobres: Sealed[] = []
@@ -181,9 +182,10 @@ test('pasting a code joins its group once, says how many accounts are in, and th
   expect(h.llamadas('resumen').length).toBe(1)
   const up = h.llamadas('resumen')[0]!.body
   expect(up.p_dia).toBe(dayKey(Date.now()))
-  const opened = JSON.parse(abre([{ id: 'e1', bytes: P }], `${GRUPO}|${EMPRESA}|${PK}|resumen`, String(up.p_sobre)) ?? 'null') as Record<string, unknown>
-  // Usage, text levels, day readings: nothing that names the person.
-  expect(Object.keys(opened).sort()).toEqual(['dayText', 'texto', 'uso'])
+  const opened = JSON.parse(abre([{ id: 'e1', bytes: P }], `${GRUPO}|${EMPRESA}|${PK}|resumen`, String(up.p_sobre)) ?? 'null') as { equipos: Record<string, Record<string, unknown>> }
+  // 0.11: one entry per computer. Usage, text levels, day readings, the remembered levels and the instant: nothing that names the person.
+  expect(Object.keys(opened.equipos)).toEqual([h.mem.get('equipoId') as string])
+  expect(Object.keys(Object.values(opened.equipos)[0] as object).sort()).toEqual(['at', 'dayText', 'memoria', 'texto', 'uso'])
   expect(JSON.stringify(up).includes(PERSONA)).toBe(false)
   expect(JSON.stringify(up).includes(EMAIL)).toBe(false)
   expect(h.mem.get('enlace')).toMatchObject({ grupo: GRUPO, unido: true, n: 2, max: 2 })

@@ -21,7 +21,7 @@ export type RespuestaGlobal = { filas?: FilaGlobal[] }
 // DNA nor areas: those three are null and the tab shows «—» for them.
 export type CopiaAbierta = { empresa: string; org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; potencial: CopiaPotencial | null; talento: CopiaTalento | null; areas: CopiaAreas | null; escala?: string; nombre?: string; combinado?: CopiaCombinadoAbierta }
 // 0.10: the combined profile a copy may carry (D4): checked field by field before the tab draws it.
-export type CopiaCombinadoAbierta = { puntaje: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number }
+export type CopiaCombinadoAbierta = { puntaje: number; real?: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number }
 
 // Opened copies are remembered in memory (never in the store) so a refresh opens only the new rows: opening one is a
 // curve multiplication in pure TypeScript.
@@ -64,7 +64,7 @@ const combinadoOf = (value: unknown): CopiaCombinadoAbierta | undefined => {
   if (puntaje === null) return undefined
   const categorias = Object.fromEntries(CATEGORIES.map(category => [category, num(isObject(value.categorias) ? value.categorias[category] : null)])) as Record<Category, number | null>
 
-  return { puntaje, nivel: typeof value.nivel === 'string' ? value.nivel.slice(0, 60) : levelName(puntaje), categorias, cuentas: num(value.cuentas) ?? 2 }
+  return { puntaje, nivel: typeof value.nivel === 'string' ? value.nivel.slice(0, 60) : levelName(puntaje), categorias, cuentas: num(value.cuentas) ?? 2, ...(num(value.real) === null ? {} : { real: num(value.real) as number }) }
 }
 
 const parseCopia = (text: string, empresa: string, dia: string): CopiaAbierta | null => {
@@ -100,6 +100,8 @@ export const abreFilas = (privada: Uint8Array, filas: readonly FilaGlobal[], mem
     }
     // 0.8: the organization's name is the server's, never the one sealed by whoever holds that company's key.
     if (copia !== null) copia = { ...copia, org: typeof fila.nombre === 'string' ? fila.nombre.slice(0, 120) : '' }
+    // 0.11: a copy of 0 points with no real level is an install with no history (a cloud container until 0.10.3): it is not a person's score.
+    if (copia !== null && copia.puntaje === 0 && copia.potencial === null) continue
     if (copia === null) omitidas += 1
     else copias.push(typeof fila.version === 'string' && fila.version !== '' ? { ...copia, escala: scaleOfVersion(fila.version) } : copia)
   }

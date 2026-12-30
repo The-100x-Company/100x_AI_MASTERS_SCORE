@@ -100,6 +100,7 @@ const blank = { dias: null as unknown as number, yo: false }
 const usuarioDe = (person: Persona): Usuario => ({
   ...blank,
   nombre: person.nombre ?? person.usuario,
+  dia: person.dia,
   nn: person.usuario.replace(/[^0-9]/g, ''),
   ...(person.nombre === undefined ? {} : { nom: person.nombre }),
   ...(person.combinado === undefined ? {} : { combinado: person.combinado }),

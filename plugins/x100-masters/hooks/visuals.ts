@@ -349,7 +349,8 @@ const howTo = (profile: MastersProfile, category: Category) => {
 }
 
 const sparkline = (values: (number | null)[]) => {
-  const list = values.map(value => value ?? 0)
+  // 0.11: a day with no reading is a gap, not a fall to zero.
+  const list = values.filter((value): value is number => value !== null)
   if (list.length < 2) return ''
   const w = 220
   const h = 44
@@ -463,7 +464,7 @@ const slim = (person: TeamPerson, admin: boolean) => {
   void nivel, realNivel
   // 0.7.0: of the combined profile the page needs the score (it orders by it) and the account count (the icon).
   const perfil = base.perfil !== undefined && base.perfil !== null ? base.perfil : (() => { const found = nivelesDe(base.areas); return perfilDe(found.niveles, found.puntajes) })()
-  const rest = { ...base, perfil, potencial: base.potencial === null || base.potencial === undefined ? null : potencial, ...(combinado === null || combinado === undefined ? {} : { combinado: { puntaje: combinado.puntaje, cuentas: combinado.cuentas } }) }
+  const rest = { ...base, perfil, potencial: base.potencial === null || base.potencial === undefined ? null : potencial, ...(combinado === null || combinado === undefined ? {} : { combinado: { puntaje: combinado.puntaje, cuentas: combinado.cuentas, ...(combinado.real === undefined ? {} : { real: combinado.real }) } }) }
   const fx = Object.fromEntries(PORTAL_FILTERS.map(filter => [filter.id, filter.values(person)]).filter(([, v]) => Object.keys(v as object).length > 0))
   const mx = Object.fromEntries(PORTAL_FILTERS.filter(filter => filter.measureValues !== undefined).map(filter => [filter.id, filter.measureValues?.(person) ?? {}]).filter(([, v]) => Object.keys(v as object).length > 0))
   const extra = Object.keys(mx).length > 0 ? { fx, mx } : { fx }
@@ -640,7 +641,7 @@ const PORTAL_JS = String.raw`(() => {
   }
   const backHref = () => cur === 'rank' ? serRank({ member: null, nivel: lvSel === null ? null : String(lvSel), orden: sort.key, dir: dirName() }) : serHash({ tab: X_TAB, org: cur.slice(2), persona: null, orden: sort.key, dir: dirName(), nivel: lvSel === null ? null : String(lvSel) })
   // 0.7.0: a person with a combined profile (several accounts) is ranked by it; the icon marks it.
-  const realOf = p => (p.combinado && typeof p.combinado.puntaje === 'number') ? p.combinado.puntaje : (p.potencial && typeof p.potencial.puntaje === 'number') ? p.potencial.puntaje : null
+  const realOf = p => (p.combinado && typeof p.combinado.real === 'number') ? p.combinado.real : (p.combinado && typeof p.combinado.puntaje === 'number') ? p.combinado.puntaje : (p.potencial && typeof p.potencial.puntaje === 'number') ? p.potencial.puntaje : null
   const MULTI = J('multi') || ''
   const multiMark = p => p.combinado ? '<span class="multi-w">' + MULTI + '</span>' : ''
   const num1 = v => v === null || v === undefined ? '–' : (Math.round(v * 10) / 10).toString()
@@ -648,7 +649,8 @@ const PORTAL_JS = String.raw`(() => {
   const LEVELS = J('levels') || []
   const levelNo = v => Math.max(1, Math.min(10, Math.floor(v / 10) + 1))
   const levelLabel = v => typeof v !== 'number' || !isFinite(v) ? '–' : fm(T('levelLabel'), { n: levelNo(v), name: LEVELS[levelNo(v) - 1] || '' })
-  // 0.8.0: the ranking's level columns show the rank's name and nothing else («Aprendiz», never «Nivel 3 · Aprendiz»).
+  // 0.11 (Tomás, 2026-12-30: «no se pueden ver los puntajes reales de cada persona»): the score goes in front of the rank's name; it was only
+  // in the hover, which a phone does not have.
   const levelOnly = v => typeof v !== 'number' || !isFinite(v) ? '' : (LEVELS[levelNo(v) - 1] || '')
   const PDIC = J('perfildic') || {}
   const perfilText = p => p.perfil && p.perfil.forma ? etiquetaPerfil(p.perfil, PDIC) : ''
@@ -737,8 +739,11 @@ const PORTAL_JS = String.raw`(() => {
   const PAIRS = J('pairs') || {}
   const adnText = p => { const t = p.talento; if (!t || !t.listo || !t.top || !t.top[0]) return ''; if (t.par) { const o = Object.keys(ARCH), a = t.top[0], b = t.top[1]; if (b) { const k = o.indexOf(a) < o.indexOf(b) ? a + '+' + b : b + '+' + a; if (PAIRS[k]) return PAIRS[k] } return t.top.slice(0, 2).map(id => (ARCH[id] || [id])[0]).join(' + ') } return t.top.map(id => (ARCH[id] || [id])[0]).join(' + ') }
   const leadArch = p => { const t = p.talento; return t && t.listo && t.top && t.top[0] ? t.top[0] : null }
-  const lvCell = (v, cls) => v == null ? '<td class="lv-c dash">—</td>' : '<td class="lv-c ' + cls + '" data-tip="' + esc(String(v)) + '">' + esc(levelOnly(v)) + '</td>'
+  const lvCell = (v, cls) => v == null ? '<td class="lv-c dash">—</td>' : '<td class="lv-c ' + cls + '" "><b class="lv-n">' + num1(v) + '</b> ' + esc(levelOnly(v)) + '</td>'
   const pfCell = p => { const t = perfilText(p); return t ? '<td class="pf-c" data-tip="' + esc(t) + '">' + esc(t) + '</td>' : '<td class="pf-c dash">—</td>' }
+  // 0.11: the day behind each row: the server keeps 60 days, so an old score looked like today's. Over a week old it goes dimmer.
+  const diaText = d => { const m = /^[0-9]{4}-([0-9]{2})-([0-9]{2})$/.exec(d || ''); return m ? Number(m[2]) + '/' + Number(m[1]) : '' }
+  const diaCell = d => { const x = diaText(d); return x ? '<td class="n dia' + (Date.now() - Date.parse(d + 'T12:00:00Z') > 7 * 864e5 ? ' old' : '') + '" data-tip="' + esc(d) + '">' + x + '</td>' : '<td class="n">–</td>' }
   const numCell = v => '<td class="n">' + (v == null ? '–' : num1(v)) + '</td>'
   let cols = [], colBy = {}, order = []
   const vis = new Set()
@@ -758,6 +763,7 @@ const PORTAL_JS = String.raw`(() => {
       cell: p => { const a = leadArch(p) ? ARCH[leadArch(p)] : null; return a ? '<td class="adn-c"><span class="adn-i">' + a[3] + '</span><span class="adn-t">' + esc(adnText(p)) + '</span></td>' : '<td class="adn-c dash">—</td>' } },
     { key: 'perfil', label: T('colProfile'), def: true, group: T('grpBase'), info: T('colProfileInfo'), get: p => perfilText(p), cell: p => pfCell(p) },
   ]
+  if (!orgRows()) cols.push({ key: 'dia', label: T('colDia'), num: true, def: true, nofilter: true, group: T('grpBase'), info: T('colDiaInfo'), get: p => p.dia ? Date.parse(p.dia) : null, cell: p => diaCell(p.dia) })
   CAT_IDS.forEach(c => cols.push({ key: 'cat:' + c, label: CAT_SHORT[c], num: true, group: T('grpCats'), infoHtml: catInfo(c), get: p => catVal(p, c), cell: p => numCell(catVal(p, c)) }))
   cols.push({ key: 'dias', label: T('colDays'), num: true, group: T('grpBase'), info: T('colDaysInfo'), get: p => p.dias, cell: p => '<td class="n">' + p.dias + '</td>' })
   if (orgRows()) cols.push({ key: 'activos', label: T('colPeople'), num: true, def: true, group: T('grpBase'), info: T('colPeopleInfo'), get: p => p.activos, cell: p => '<td class="n">' + nf.format(p.activos) + '</td>' })
@@ -1060,7 +1066,9 @@ const PORTAL_JS = String.raw`(() => {
       bindAxes()
       return
     }
-    const avg = axes.map(a => shown.reduce((t, p) => t + val(p, a), 0) / Math.max(1, shown.length))
+    // 0.11: the mean of an axis is over whoever has it measured (as calculaMedias): somebody with no data is not a zero.
+    const mide = (p, a) => mode === 'cat' ? catVal(p, a) !== null : mode === 'dim' ? metricVal(p, a) !== null : mode === 'arch' ? !!(p.talento && p.talento.listo) : !!areasOk(p)
+    const avg = axes.map(a => { const con = shown.filter(p => mide(p, a)); return con.reduce((t, p) => t + val(p, a), 0) / Math.max(1, con.length) })
     idx.forEach(k => {
       const p = people[k], on = picked.has(k), dim = picked.size > 0 && !on, c = paint(k)
       svg += '<polygon class="tw-p" data-k="' + k + '" points="' + poly(axes.map(a => val(p, a))) + '" fill="' + c + '" fill-opacity="' + (on ? .16 : dim ? 0 : .03) + '" stroke="' + c + '" stroke-opacity="' + (on ? 1 : dim ? .06 : .35) + '" stroke-width="' + (on ? 2.4 : 1.1) + '" style="--d:' + (k % 30 * 40) + 'ms" data-tip="' + esc(p.nombre + (adnText(p) ? NL + adnText(p) : '')) + '"></polygon>'
@@ -1759,7 +1767,7 @@ a.pp:hover .pp-n{color:var(--accent)}
 .member .ax,.msc{cursor:help}.member .ax:hover .lbl{fill:var(--ink)}
 .back{color:var(--ink3);text-decoration:none;font-size:14px}.back:hover{color:var(--ink)}.msum{max-width:760px;color:var(--ink2)}.gen{margin:10px 0 0;max-width:760px;color:var(--ink3);font-size:12.5px;line-height:1.4}
 td.n{font-family:${MONO};text-align:left}
-.lv-c{white-space:nowrap;min-width:190px;color:var(--ink)}.lv-c.real{color:var(--warm)}.lv-c.dash,.pf-c.dash{color:var(--ink3)}.pf-c{white-space:normal;min-width:150px;max-width:195px;line-height:1.35;color:var(--ink2);font-size:13.5px}
+.lv-n{display:inline-block;min-width:2.1em;font-weight:560;font-variant-numeric:tabular-nums}.dia.old{color:var(--ink3)}.lv-c{white-space:nowrap;min-width:190px;color:var(--ink)}.lv-c.real{color:var(--warm)}.lv-c.dash,.pf-c.dash{color:var(--ink3)}.pf-c{white-space:normal;min-width:150px;max-width:195px;line-height:1.35;color:var(--ink2);font-size:13.5px}
 tr.me td{background:rgba(233,210,91,.06)}tr.me td.s0,tr.me td.s1{background:#1A1A15}tr.me td.s0{border-left:2px solid var(--warm)}
 tbody tr{opacity:0;transition:opacity .6s}
 .shown tbody tr{opacity:1}
