@@ -49,7 +49,7 @@ applyAreaBaseline(AREA_BASELINE_E)
 const PANE = 'x100-masters'
 import { VERSION } from './version'
 import { aAnunciar, actualizaMod, porLinea, revisaVersion } from './actualiza'
-import { invitacionDe, leeInvitacion, lineaTerminal, managedJson, nuevaLlave, perteneceA } from './invita'
+import { MAX_DOMINIOS, invitacionDe, leeDominios, leeInvitacion, lineaTerminal, managedJson, nuevaLlave, perteneceA } from './invita'
 // The band speaks in first person (panel.banda.titulo); the portal keeps «Tu AI Score».
 // 0.8.0: the sweep reruns once per scale, so every day is read again on it (score.ts SCALE_VERSION).
 const SWEEP = `v4-${SCALE_VERSION}`
@@ -1292,7 +1292,7 @@ export { llaves }
 // 0.11: the company block of the panel. Creating shows what 100x will see on the button itself: that is the owner's decision.
 let invitacionPuesta: unknown
 const bloqueEmpresa = async ($: EngineInterface, elements: ReturnType<EngineInterface['ui']['resolve']>, invitacion: unknown) => {
-  const { Box, Button, Text } = elements
+  const { Box, Button, Input, Text } = elements
   const e = t().panel.empresa
   const aviso = await read($, empresaAviso)
   const estado = await empresaDe($, invitacion)
@@ -1314,6 +1314,12 @@ const bloqueEmpresa = async ($: EngineInterface, elements: ReturnType<EngineInte
             ? <Button key="empresa-unir" label={e.unirBoton} onPress={pulsa(async () => ((await aplicaInvitacion($, invitacion, true)) === 'unida' ? e.unida : e.noUnida))} />
             : [<Button key="empresa-linea" label={e.copiar} onPress={corre('')} />, <Button key="empresa-managed" label={e.copiarManaged} onPress={corre('managed')} />]}
       </Box>
+      {estado.puede === 'invitar' ? (
+        <Input key="empresa-dominios" label={e.dominios} placeholder={e.dominiosPista} value={(await dominiosDe($, await identity($, true))).join(', ')} submitLabel={e.dominiosGuardar} onSubmit={async (valor: string) => {
+          const dicho = await guardaDominios($, await identity($), valor)
+          await update($, empresaAviso, () => dicho)
+        }} />
+      ) : null}
       {aviso === null ? null : <Text key="empresa-aviso" color={INK_2}>{aviso}</Text>}
     </Box>
   )
@@ -1744,6 +1750,24 @@ const empresaDe = async ($: EngineInterface, invitacion: unknown): Promise<Empre
   return { puede: ROLES_ADMIN.has(who.rol) || who.rol === '' ? 'crear' : 'nada', llave: '', nombre: '' }
 }
 
+// The email domains the owner accepts, besides their own: kept on this computer per organization, never sent (the line carries marks).
+const dominiosDe = async ($: EngineInterface, who: Who): Promise<string[]> => {
+  const extra = (await load<Record<string, string[]>>($, 'dominios', {}))[who.organizationId] ?? []
+
+  return [...new Set([...(who.dominio === '' || GRATUITOS.has(who.dominio) ? [] : [who.dominio]), ...extra])]
+}
+const guardaDominios = async ($: EngineInterface, who: Who, texto: string): Promise<string> => {
+  const e = t().panel.empresa
+  const { dominios, malos } = leeDominios(texto)
+  const gratis = dominios.filter(dominio => GRATUITOS.has(dominio))
+  if (malos.length > 0) return fmt(e.dominioMalo, { lista: malos.join(', ') })
+  if (gratis.length > 0) return fmt(e.dominioGratuito, { lista: gratis.join(', ') })
+  if (dominios.length > MAX_DOMINIOS - 1) return fmt(e.dominiosTope, { max: MAX_DOMINIOS - 1 })
+  await $.store.set('dominios', { ...(await load<Record<string, string[]>>($, 'dominios', {})), [who.organizationId]: dominios.filter(dominio => dominio !== who.dominio) })
+
+  return fmt(e.dominiosListos, { lista: (await dominiosDe($, who)).join(', ') })
+}
+
 // `/masters-empresa`: creates the company (`todo|organización|anónimo` and, if wanted, its name) or, once it exists, gives the line
 // for the team; `managed` copies the JSON for claude.ai. The key is made on this computer and never printed alone.
 const empresaCommand = async ($: EngineInterface, args: string, invitacion: unknown): Promise<string> => {
@@ -1758,7 +1782,8 @@ const empresaCommand = async ($: EngineInterface, args: string, invitacion: unkn
 
       return isCopied ? e.managedCopiado : e.noCopio
     }
-    const linea = fmt(e.linea, { orden: lineaTerminal(invitacionDe(estado.llave, who.dominio, who.organizationId) ?? undefined) })
+    if (palabra.toLowerCase() === 'dominios' || palabra.toLowerCase() === 'domains') return guardaDominios($, who, resto.join(' '))
+    const linea = fmt(e.linea, { orden: lineaTerminal(invitacionDe(estado.llave, await dominiosDe($, who), who.organizationId) ?? undefined) })
     const { isCopied } = await $.ui.copy({ text: linea }).catch(() => ({ isCopied: false }))
 
     return `${isCopied ? fmt(e.copiada, { empresa: estado.nombre }) : fmt(e.copiala, { empresa: estado.nombre })}\n\n${linea}`

@@ -1,7 +1,7 @@
 import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { b64u, huellaOrg, parseLlave, verificadorHex } from './cripto'
-import { invitacionDe, leeInvitacion, lineaTerminal, managedJson, nuevaLlave, perteneceA } from './invita'
+import { MAX_DOMINIOS, invitacionDe, leeDominios, leeInvitacion, lineaTerminal, managedJson, nuevaLlave, perteneceA } from './invita'
 import { cuentaDeSesion, nombreOrg } from './llaves'
 import { cleanPromptText } from './prompt-text'
 import { SCALE_VERSION } from './score'
@@ -10,7 +10,7 @@ import { SCALE_VERSION } from './score'
 const K = `k1.${b64u(new Uint8Array(32).fill(21))}`
 const KEY = parseLlave(K)!
 const EMPRESA = '00000000-0000-4000-8000-0000000000ab'
-const INV = invitacionDe(K, 'acme.com', 'org-acme')!
+const INV = invitacionDe(K, ['acme.com', 'acme.mx'], 'org-acme')!
 const PANE = { plugin: 'x100-masters', surface: 'desktop', component: 'Pane', requestId: 'x100-masters', props: {} } as const
 const reply = (value: unknown) => ({ value: { ok: true, status: 200, text: JSON.stringify(value), headers: {} } }) as never
 const wait = async (until: () => boolean) => { for (let i = 0; i < 400 && !until(); i++) await new Promise(resolve => setTimeout(resolve, 5)) }
@@ -47,6 +47,8 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], c: Cue
       const nombre = empresas.get(String(body.p_huella)) ?? [...empresas.values()][calls.some(call => /alta_org$/.test(call.url)) ? empresas.size - 1 : 99]
       return reply(nombre === undefined ? { empresa: null } : { llave: 'tok-1', empresa: nombre, empresa_id: EMPRESA, ranking: nombre, interna: false, ve_100x: 'todo', combina: true })
     }
+    if (/_envia$/.test(e.url)) return reply({ guardados: 1 })
+    if (/retira_solo$/.test(e.url)) return reply({ retirada: true })
     if (/equipo2$/.test(e.url)) return reply({ empresa: 'Acme SA', empresa_id: EMPRESA, admin: true, corte: '', filas: [] })
 
     return { deny: 'unexpected' }
@@ -63,7 +65,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], c: Cue
 test('the invitation reads back, belongs by domain or by organization, never by a free-mail domain, and nothing malformed passes', () => {
   const inv = leeInvitacion(` "${INV}" `)!
   expect(inv.llave).toBe(K)
-  expect([perteneceA(inv, 'ACME.com', '', false), perteneceA(inv, 'otra.com', 'org-acme', false), perteneceA(inv, 'otra.com', 'org-x', false), perteneceA(inv, 'acme.com', '', true), perteneceA(inv, '', '', false)]).toEqual([true, true, false, false, false])
+  expect([perteneceA(inv, 'ACME.com', '', false), perteneceA(inv, 'acme.mx', '', false), perteneceA(inv, 'acme.org', '', false), perteneceA(inv, 'otra.com', 'org-acme', false), perteneceA(inv, 'otra.com', 'org-x', false), perteneceA(inv, 'acme.com', '', true), perteneceA(inv, '', '', false)]).toEqual([true, true, false, true, false, false, false])
   expect(leeInvitacion(K)).toEqual({ llave: K, marcas: null })
   for (const malo of [undefined, '', 'inv1', INV.slice(0, -1), `${INV}0`, INV.replace('inv1', 'inv2'), 5]) expect(leeInvitacion(malo)).toBeNull()
   expect(INV.includes('acme')).toBe(false)
@@ -183,4 +185,42 @@ test('a computer with only the desktop app (no ~/.claude.json account): the owne
   expect(await h.comando('todo')).toContain('Línea copiada')
   expect(h.de('alta_org')[0]?.body.p_nombre).toBe('Acme')
   expect(h.llave()).toBeDefined()
+})
+
+test('domains: what the owner types is read, free or malformed ones change nothing, and the line then accepts every domain', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  expect(leeDominios(' Empresa1.com, @empresa2.com;ana@sub.empresa3.mx empresa1.com ')).toEqual({ dominios: ['empresa1.com', 'empresa2.com', 'sub.empresa3.mx'], malos: [] })
+  expect(leeDominios('hola <b>.com a..com -x.com').malos.length).toBe(4)
+  const muchos = Array.from({ length: MAX_DOMINIOS + 1 }, (_, i) => `d${i}.com`)
+  expect(leeInvitacion(invitacionDe(K, muchos, 'o'))?.marcas?.d.length).toBe(MAX_DOMINIOS)
+  const h = harness($, on, { email: 'jefa@acme.com', org: 'org-acme', rol: 'owner' })
+  await h.comando('todo')
+  expect(await h.comando('dominios gmail.com')).toMatch(/correo gratuito/)
+  expect(await h.comando('dominios nada')).toMatch(/No es un dominio/)
+  expect(h.mem.get('dominios')).toBeUndefined()
+  expect(await h.comando(`dominios ${muchos.slice(0, MAX_DOMINIOS).join(' ')}`)).toMatch(/Máximo 19/)
+  expect(await h.comando('dominios acme.com, filial.mx')).toBe('Dominios aceptados: acme.com, filial.mx. Copia la línea otra vez para que los incluya.')
+  await h.comando('')
+  const inv = leeInvitacion(/invitacion=(\S+)/.exec(h.copiado.at(-1)!)?.[1])!
+  expect([perteneceA(inv, 'acme.com', '', false), perteneceA(inv, 'filial.mx', '', false), perteneceA(inv, 'otra.mx', '', false)]).toEqual([true, true, false])
+  expect(JSON.stringify(h.calls).includes('filial')).toBe(false)
+})
+
+const SOLO_HOY = new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10)
+test('a person on their own is absorbed when the company arrives: same history, the company ranking, and out of the community', { options: { invitacion: INV } }, async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { email: 'ana@acme.mx', org: 'org-de-ana', rol: 'user', existe: [huellaOrg(KEY)] })
+  const dia = (n: number) => new Date(Date.now() - 6 * 3_600_000 - n * 86_400_000).toISOString().slice(0, 10)
+  const uso = { prompts: 30, first: Date.now() - 3_600_000, last: Date.now(), sessions: 2, gaps: 3, quick: 1, tools: { Read: 3 }, tokens: 90_000, files: 2, plans: 1, steer: 0, desktop: 0 }
+  h.mem.set('usage', Object.fromEntries([0, 1, 2, 3, 4, 5].map(n => [dia(n), uso])))
+  h.mem.set('scoreLog', Object.fromEntries([1, 2, 3].map(n => [dia(n), { real: 40, actual: 30 + n, escala: SCALE_VERSION }])))
+  h.mem.set('altaSolo', { at: 1, llave: 'tok-solo', persona: 'x' })
+  await h.inicia()
+  await wait(() => h.de('retira_solo').length > 0)
+  expect(h.de('retira_solo')[0]?.body).toEqual({ p_llave: 'tok-solo' })
+  const enviados = h.de('envia').flatMap(call => (call.body.p_sobres as { dia: string }[]).map(sobre => [call.body.p_llave, sobre.dia]))
+  // Today and the days from when the person was alone, all under the company's token.
+  expect(new Set(enviados.map(([token]) => token))).toEqual(new Set(['tok-1']))
+  expect([SOLO_HOY, dia(1), dia(2), dia(3)].every(d => enviados.some(([, day]) => day === d))).toBe(true)
+  expect(h.mem.get('altaSolo')).toBeNull()
 })
