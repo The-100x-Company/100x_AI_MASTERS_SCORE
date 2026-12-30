@@ -1,5 +1,7 @@
 # Install «Tu Claude Score» in another company
 
+> **Since 0.11 one line is enough.** See "Install" in [README.md](../README.md). What follows is for rotating or recovering the key and for companies already installed.
+
 Español: [0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md](0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md)
 
 One mod serves every company (the plugin is called `x100-masters`; what people see is «Tu Claude Score», formerly «AI Score»). Everything that leaves the computer is encrypted with an **organization key** the admin creates: without the key nobody can read it. Each organization sees only its own ranking. The organization is its key: there is no registration, no domains and no approval from 100x. The interface of the mod is in Spanish.

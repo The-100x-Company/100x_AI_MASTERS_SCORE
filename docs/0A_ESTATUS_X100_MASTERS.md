@@ -308,3 +308,40 @@ Haiku, ventanas sintéticas de 10 prompts, a través de un subagente y no del pl
 3. Correr las ventanas de arriba con el prompt vigente y el nuevo. Tres corridas por celda.
 4. Si la típica o la senior se mueven más de 0,3, es un cambio de escala: decide Tomás y sube `SCALE_VERSION`.
 5. Poner la fecha en `RUBRICA_REVISADA`.
+
+## 10. Una línea para cualquier empresa (2026-12-30)
+
+### Por qué fallaba
+
+| Causa | Evidencia |
+|---|---|
+| Sin `git` no instala | Reproducido en un perfil limpio: `Command 'git' not found`. La app de escritorio ya no trae ni exige `git` |
+| `/plugin install` no corre en la app de escritorio | Documentación del motor |
+| El admin hacía 7 pasos: llave, JSON, archivo, `/masters-llave`, gestor, claude.ai, borrar | Guía 0D. En producción hay 0 empresas externas creadas |
+| Quien instalaba por su cuenta nunca recibía versiones nuevas | Un marketplace de terceros no se actualiza solo y el mod creía que sí |
+
+### Qué cambia
+
+- `instala/`: catálogo por URL y zip con `sha256`. `scripts/instala.py` lo arma y el publicador lo exige al día. La etiqueta se publica antes que `release`.
+- `invita.ts`: el Owner crea la empresa con un clic. La llave nace en su equipo con azar criptográfico. La línea del equipo lleva la invitación (`--config invitacion=…`), que Claude Code guarda como secreto.
+- La invitación entra sola si el dominio del correo o la organización de Claude coinciden. Si no, la persona decide.
+- El nombre de una organización personal contiene un correo: ya no viaja como nombre de empresa.
+- Aviso de versión nueva para quien instaló con la línea, con un clic para actualizar.
+
+### Probado
+
+| Prueba | Resultado |
+|---|---|
+| Vía anterior sin `git` | Falla |
+| Vía nueva sin `git`, zip real por HTTPS desde este repo | Instala 0.11.0 y guarda la invitación |
+| La invitación llega a un mod en una sesión real | Sí, con un mod de prueba |
+| Crear, copiar, unir, cuenta personal, sin conexión, sin portapapeles | `invita.test.tsx` |
+
+**Sin verificar:** los botones en la app real, macOS, y una empresa externa de principio a fin.
+
+### Límites
+
+- El servidor acepta 60 altas por hora y empresa. Una empresa mayor entra por tandas: quien no cupo se une en su siguiente sesión.
+- Quien tiene la línea entra al ranking y puede leerlo. Si se filtra, se rota la llave.
+- Un equipo con el mod por Managed settings (`ism-mods`) no debe usar la línea: tendría el mod dos veces.
+- Una organización que bloquea plugins de terceros necesita que su Owner los permita.

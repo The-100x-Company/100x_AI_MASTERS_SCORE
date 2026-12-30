@@ -1,5 +1,7 @@
 # Instalar «Tu Claude Score» en otra empresa
 
+> **Desde 0.11 basta una línea.** Ver «Instalación» en [README.es.md](../README.es.md). Lo de abajo sirve para rotar o recuperar la llave y para empresas ya instaladas.
+
 English: [0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md](0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md)
 
 Un solo mod sirve a todas las empresas (el plugin se llama `x100-masters`; lo que se ve es «Tu Claude Score», antes «AI Score»). Todo lo que sale de la computadora va cifrado con una **llave de organización** que crea el admin: sin la llave nadie puede leerlo. Cada organización ve solo su ranking. La organización es su llave: no hay alta, dominios ni aprobación de 100x.
