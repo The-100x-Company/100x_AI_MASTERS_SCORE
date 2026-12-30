@@ -14,7 +14,7 @@ Documentos que siguen vigentes (no se repiten aquí):
 
 | Tarea | Estado | Último dato real (MX) |
 |---|---|---|
-| **0.11.0 · un puntaje por persona, ranking al día, pestaña 100x desde cualquier cuenta** | En PR, **sin publicar**. Detalle, evidencia y hallazgos abiertos en §8. 363 pruebas, validate, `build.py --check` y e2e 0001–0015 «TODO OK». Sin migración. Probado con datos reales en solo lectura (portal armado fuera del app); en el app real: **sin verificar** | 2026-12-30 13:30 |
+| **0.11.0 · un puntaje por persona, ranking al día, pestaña 100x desde cualquier cuenta** | En PR, **sin publicar**. Detalle, evidencia y hallazgos abiertos en §8. 375 pruebas, validate, `build.py --check` y e2e 0001–0015 «TODO OK». Sin migración. Probado con datos reales en solo lectura (portal armado fuera del app); en el app real: **sin verificar** | 2026-12-30 13:30 |
 | **0.10.2 · llaves de 100x desde Bitwarden** | Se publica con la etiqueta `x100-masters-v0.10.2` (si la etiqueta no existe, aún no salió). Parte de la 0.10.0: **no incluye la 0.10.1**. Las cuentas de 100x leen sus dos llaves con `bws`, por id y solo en memoria; sin `bws` sigue el orden anterior; las cuentas de clientes nunca lo llaman. La llave privada ya no se copia de `settings.json` al archivo de llaves en cuentas de 100x. Marca `llaveOrigen` en el store: origen y si Bitwarden entregó cada llave, sin valores. 337 pruebas archivo por archivo, validate y `build.py --check` en verde; lectura real con el motor en una configuración aislada. En el app real con la cuenta de 100x: **sin verificar** | 2026-12-27 14:08 |
 | `main` = 0.10.3, **sin publicar** | 0.10.1 + 0.10.2. La siguiente publicación sale de `main`: sin el cambio de la 0.10.2, las cuentas de 100x perderían la lectura de Bitwarden | 2026-12-27 14:08 |
 | **0.10.1 · instalación sin git (zip en claude.ai)** | En `main`, **sin publicar**. `scripts/x100_alta_cliente.mts` (llave → Bitwarden → `alta_org` → zip + JSON con solo `env`; `--dry-run` y `--zip` probados), página `docs/site/score/subir/` (capturas 375 claro / 1440 oscuro en `C:\100x\zScratch\x100-0101-subir\`), aviso de versión para owners y admins de instalaciones por zip (`hooks/actualiza.ts`) y `homeOf` con respaldo a la carpeta del usuario (instalación desde carpeta). 337 pruebas, validate, `build.py --check` y e2e «TODO OK». Diagnóstico 2R: «0 hooks» es normal en un mod; el «1 error» probable es la policy vieja (`x100-masters@ism-mods` con marketplace github, sin git) **[sin verificar: falta el texto del error]**. Bloqueado: prueba de subida en una organización (Tomás), alta real de 2R y mover `release` (GO de Tomás). Incidente: el primer ensayo corrió contra la configuración real de este equipo; se revirtió `installed_plugins.json` y quedó `settings.json` como estaba | 2026-12-07 15:05 |
@@ -315,9 +315,10 @@ Haiku, ventanas sintéticas de 10 prompts, a través de un subagente y no del pl
 
 | Causa | Evidencia |
 |---|---|
-| Sin `git` no instala | Reproducido en un perfil limpio: `Command 'git' not found`. La app de escritorio ya no trae ni exige `git` |
+| Sin `git` no instala (reproducido; no sé en cuántos casos fue la causa) | Reproducido en un perfil limpio: `Command 'git' not found`. La app de escritorio ya no trae ni exige `git` |
 | `/plugin install` no corre en la app de escritorio | Documentación del motor |
 | El admin hacía 7 pasos: llave, JSON, archivo, `/masters-llave`, gestor, claude.ai, borrar | Guía 0D. En producción hay 0 empresas externas creadas |
+| Un equipo que solo tiene la app de escritorio podía quedar sin cuenta: el mod la leía de `~/.claude.json`, que escribe el login de terminal | Código y documentación del motor. Ahora usa la cuenta que entrega la app |
 | Quien instalaba por su cuenta nunca recibía versiones nuevas | Un marketplace de terceros no se actualiza solo y el mod creía que sí |
 
 ### Qué cambia
@@ -337,11 +338,12 @@ Haiku, ventanas sintéticas de 10 prompts, a través de un subagente y no del pl
 | La invitación llega a un mod en una sesión real | Sí, con un mod de prueba |
 | Crear, copiar, unir, cuenta personal, sin conexión, sin portapapeles | `invita.test.tsx` |
 
-**Sin verificar:** los botones en la app real, macOS, y una empresa externa de principio a fin.
+**Sin verificar:** la línea definitiva (necesita la etiqueta y `release`), pegarla en una app de escritorio limpia, los botones y el portapapeles en la app real, el botón de actualizar, macOS, y una empresa externa de principio a fin. **Antes de repartir la línea: un piloto con un Owner externo.**
 
 ### Límites
 
 - El servidor acepta 60 altas por hora y empresa. Una empresa mayor entra por tandas: quien no cupo se une en su siguiente sesión.
-- Quien tiene la línea entra al ranking y puede leerlo. Si se filtra, se rota la llave.
+- Quien tiene la línea entra al ranking y puede leerlo. Si se filtra, se rota la llave. La línea queda en la conversación donde se pega y, en Windows, en `~/.claude/.credentials.json`.
+- Una fuga por `instala/` no es posible: el zip solo lleva archivos que git conoce.
 - Un equipo con el mod por Managed settings (`ism-mods`) no debe usar la línea: tendría el mod dos veces.
 - Una organización que bloquea plugins de terceros necesita que su Owner los permita.

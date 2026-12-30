@@ -88,7 +88,7 @@ export const panel = {
     unirBoton: 'Unir esta cuenta',
     unida: 'Listo. Ya estás en el ranking de tu empresa.',
     noUnida: 'No se pudo unir. Revisa tu conexión y vuelve a intentarlo.',
-    linea: 'Instala Tu AI Score: ejecuta {orden} (si «claude» no existe en la terminal, usa el ejecutable de la variable CLAUDE_CODE_EXECPATH) y después dime que abra una sesión nueva y escriba /masters.',
+    linea: 'Instala Tu AI Score: ejecuta {orden} (en lugar de «claude» usa el ejecutable de la variable CLAUDE_CODE_EXECPATH, si existe) y después dime que abra una sesión nueva y escriba /masters.',
     copiada: 'Línea copiada. Cada persona de {empresa} la pega en Claude Code. Envíala por un canal privado: quien la tiene entra al ranking.',
     copiala: 'Copia esta línea. Cada persona de {empresa} la pega en Claude Code. Envíala por un canal privado: quien la tiene entra al ranking.',
     managedCopiado: 'JSON copiado. Un Owner lo pega en claude.ai › Organization settings › Claude Code › Managed settings. Si ya hay un JSON ahí, súmalo; no lo reemplaces.',

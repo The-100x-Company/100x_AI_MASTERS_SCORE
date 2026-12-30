@@ -1,6 +1,6 @@
 # Instrucciones para el agente: instalar «Tu Claude Score» (0.10)
 
-> **Desde 0.11, haz solo esto:** ejecuta `claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json`. Si `claude` no está en la terminal, usa el ejecutable de `CLAUDE_CODE_EXECPATH`. Luego pide abrir una sesión nueva y escribir `/masters`: ahí un Owner crea su empresa y copia la línea de su equipo. No generes llaves ni archivos. Lo de abajo queda para rotar una llave.
+> **Desde 0.11, haz solo esto:** ejecuta `claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json`. En lugar de `claude` usa el ejecutable de `CLAUDE_CODE_EXECPATH`, si existe. Luego pide abrir una sesión nueva y escribir `/masters`: ahí un Owner crea su empresa y copia la línea de su equipo. No generes llaves ni archivos. Lo de abajo queda para rotar una llave.
 
 English: [0D_AGENTE_INSTALAR_X100_MASTERS_EN.md](0D_AGENTE_INSTALAR_X100_MASTERS_EN.md)
 

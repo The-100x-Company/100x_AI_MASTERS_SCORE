@@ -2,7 +2,7 @@ import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import { b64u, huellaOrg, parseLlave, verificadorHex } from './cripto'
 import { invitacionDe, leeInvitacion, lineaTerminal, managedJson, nuevaLlave, perteneceA } from './invita'
-import { nombreOrg } from './llaves'
+import { cuentaDeSesion, nombreOrg } from './llaves'
 import { cleanPromptText } from './prompt-text'
 import { SCALE_VERSION } from './score'
 
@@ -16,10 +16,11 @@ const reply = (value: unknown) => ({ value: { ok: true, status: 200, text: JSON.
 const wait = async (until: () => boolean) => { for (let i = 0; i < 400 && !until(); i++) await new Promise(resolve => setTimeout(resolve, 5)) }
 const baseName = (path: string) => /[^\\/]+$/.exec(path)?.[0] ?? path
 
-type Cuenta = { email: string; org: string; rol: string; nombre?: string; existe?: string[]; caida?: boolean; sinCopia?: boolean }
+type Cuenta = { email: string; org: string; rol: string; nombre?: string; sinArchivo?: boolean; existe?: string[]; caida?: boolean; sinCopia?: boolean }
 const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], c: Cuenta) => {
   const mem = new Map<string, unknown>([['barrido', `v4-${SCALE_VERSION}`], ['areasFallo', Date.now()], ['avisoVisto', 1]])
   const files = new Map<string, string>([['.claude.json', JSON.stringify({ oauthAccount: { emailAddress: c.email, organizationUuid: c.org, organizationRole: c.rol, organizationName: c.nombre ?? 'Acme SA' } })]])
+  if (c.sinArchivo === true) files.delete('.claude.json')
   const calls: { url: string; body: Record<string, unknown> }[] = []
   const empresas = new Map<string, string>((c.existe ?? []).map(huella => [huella, 'Acme SA']))
   const copiado: string[] = []
@@ -27,7 +28,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], c: Cue
   on('ui.copy', (_$, e) => { if (c.sinCopia === true) return { value: { isCopied: false, reason: 'no-clipboard' } } as never; copiado.push((e as unknown as { text: string }).text); return { value: { isCopied: true } } as never })
   on('store.get', (_$, e) => ({ value: structuredClone(mem.get(e.key)) }))
   on('store.set', (_$, e) => { mem.set(e.key, e.value); return { value: undefined } })
-  on('session.identity', () => ({ value: { kind: 'claude.ai', email: c.email, organizationId: c.org, isVerified: true } }))
+  on('session.identity', () => ({ value: c.sinArchivo === true ? { kind: 'oauth-token', isVerified: false } : { kind: 'claude.ai', email: c.email, organizationId: c.org, isVerified: true } }) as never)
   on('session.start', (_$, e) => ({ cwd: (e as unknown as { cwd: string }).cwd }) as never)
   on('command.register', () => ({ value: undefined }) as never)
   on('fs.exists', (_$, e) => ({ value: files.has(baseName(e.path)) }))
@@ -165,4 +166,21 @@ test('an invitation to a company that does not exist creates none, even for an o
   await new Promise(resolve => setTimeout(resolve, 80))
   expect(h.de('alta_org').length).toBe(0)
   expect(h.llave()).toBeUndefined()
+})
+
+test('the account is the session\'s: the file of another account lends neither role nor name', () => {
+  const file = { oauthAccount: { emailAddress: 'Ana@acme.com', organizationUuid: 'o1', organizationRole: 'owner' } }
+  expect(cuentaDeSesion(file, undefined, undefined).organizationRole).toBe('owner')
+  expect(cuentaDeSesion(file, 'ana@acme.com', 'o1').organizationRole).toBe('owner')
+  expect(cuentaDeSesion(file, 'ana@otra.com', 'o2')).toEqual({ emailAddress: 'ana@otra.com', organizationUuid: 'o2' })
+  expect(cuentaDeSesion(file, 'ana@acme.com', 'o2')).toEqual({ emailAddress: 'ana@acme.com', organizationUuid: 'o2' })
+  expect(cuentaDeSesion('', 'ana@acme.com', 'o1')).toEqual({ emailAddress: 'ana@acme.com', organizationUuid: 'o1' })
+})
+
+test('a computer with only the desktop app (no ~/.claude.json account): the owner still creates the company and gets the line', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8', CLAUDE_CODE_USER_EMAIL: 'jefa@acme.com', CLAUDE_CODE_ORGANIZATION_UUID: 'org-acme' })
+  const h = harness($, on, { email: 'jefa@acme.com', org: 'org-acme', rol: 'owner', sinArchivo: true })
+  expect(await h.comando('todo')).toContain('Línea copiada')
+  expect(h.de('alta_org')[0]?.body.p_nombre).toBe('Acme')
+  expect(h.llave()).toBeDefined()
 })

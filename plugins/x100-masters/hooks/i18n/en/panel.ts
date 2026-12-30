@@ -88,7 +88,7 @@ export const panel: Textos['panel'] = {
     unirBoton: 'Join with this account',
     unida: "Done. You are in your company's ranking.",
     noUnida: 'Could not join. Check your connection and try again.',
-    linea: 'Install Tu AI Score: run {orden} (if "claude" is not on the terminal, use the executable in the CLAUDE_CODE_EXECPATH variable) and then tell me to open a new session and type /masters.',
+    linea: 'Install Tu AI Score: run {orden} (instead of "claude" use the executable in the CLAUDE_CODE_EXECPATH variable, if it is set) and then tell me to open a new session and type /masters.',
     copiada: 'Line copied. Each person at {empresa} pastes it in Claude Code. Send it over a private channel: whoever has it joins the ranking.',
     copiala: 'Copy this line. Each person at {empresa} pastes it in Claude Code. Send it over a private channel: whoever has it joins the ranking.',
     managedCopiado: 'JSON copied. An Owner pastes it in claude.ai › Organization settings › Claude Code › Managed settings. If there is JSON there already, add to it; do not replace it.',

@@ -50,7 +50,7 @@ The full contract: [docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md](docs/0A_DISENO_C
 **One person.** Paste this line in Claude Code (terminal or the app's Code tab). No `git` needed.
 
 ```text
-Install Tu AI Score: run claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json (if "claude" is not on the terminal, use the executable in the CLAUDE_CODE_EXECPATH variable) and then tell me to open a new session and type /masters.
+Install Tu AI Score: run claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json (instead of "claude" use the executable in the CLAUDE_CODE_EXECPATH variable, if it is set) and then tell me to open a new session and type /masters.
 ```
 
 **Your company.** An Owner or Admin installs with the line above, types `/masters` and chooses what 100x sees. The mod makes the key on that computer and copies the team's line. Each person pastes that line and is in the ranking.
@@ -61,7 +61,7 @@ Install Tu AI Score: run claude plugin install x100-masters --marketplace https:
 - A personal account does not join the company ranking on its own: the person presses "Join with this account".
 - New version: the mod says so and updates with one click. With Managed settings it arrives by itself.
 
-Requirement: Claude Code 2.1.292 or later.
+Tested with Claude Code 2.1.332 and 2.1.358 on Windows.
 
 ## Languages
 

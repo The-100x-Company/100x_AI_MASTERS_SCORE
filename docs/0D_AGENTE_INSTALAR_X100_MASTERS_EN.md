@@ -1,6 +1,6 @@
 # Agent instructions: install «Tu Claude Score» (0.10)
 
-> **Since 0.11, do only this:** run `claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json`. If `claude` is not on the terminal, use the executable in `CLAUDE_CODE_EXECPATH`. Then ask the person to open a new session and type `/masters`: there an Owner creates the company and copies the team's line. Do not generate keys or files. What follows is for rotating a key.
+> **Since 0.11, do only this:** run `claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json`. Instead of `claude` use the executable in `CLAUDE_CODE_EXECPATH`, if it is set. Then ask the person to open a new session and type `/masters`: there an Owner creates the company and copies the team's line. Do not generate keys or files. What follows is for rotating a key.
 
 Español: [0D_AGENTE_INSTALAR_X100_MASTERS.md](0D_AGENTE_INSTALAR_X100_MASTERS.md)
 

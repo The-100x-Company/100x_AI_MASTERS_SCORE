@@ -48,7 +48,7 @@ El contrato completo: [docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md](docs/0A_DISEN
 **Una persona.** Pega esta línea en Claude Code (terminal o pestaña Code de la app). No necesita `git`.
 
 ```text
-Instala Tu AI Score: ejecuta claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json (si «claude» no existe en la terminal, usa el ejecutable de la variable CLAUDE_CODE_EXECPATH) y después dime que abra una sesión nueva y escriba /masters.
+Instala Tu AI Score: ejecuta claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json (en lugar de «claude» usa el ejecutable de la variable CLAUDE_CODE_EXECPATH, si existe) y después dime que abra una sesión nueva y escriba /masters.
 ```
 
 **Tu empresa.** Un Owner o Admin instala con la línea de arriba, escribe `/masters` y elige qué ve 100x. El mod crea la llave en ese equipo y copia la línea del equipo. Cada persona pega esa línea y queda en el ranking.
@@ -59,7 +59,7 @@ Instala Tu AI Score: ejecuta claude plugin install x100-masters --marketplace ht
 - Una cuenta personal no entra sola al ranking de la empresa: la persona oprime «Unir esta cuenta».
 - Versión nueva: el mod avisa y se actualiza con un clic. Con Managed settings llega sola.
 
-Requisito: Claude Code 2.1.292 o posterior.
+Probado con Claude Code 2.1.332 y 2.1.358 en Windows.
 
 ## Idiomas
 

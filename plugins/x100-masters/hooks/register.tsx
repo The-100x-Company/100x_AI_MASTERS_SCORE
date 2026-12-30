@@ -14,7 +14,7 @@ import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pick
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
-import { apartaCorrupto, cambiaAlmacen, conAjena, conEnlace, conLlave, conOculto, cuentaActiva, enlaceDe, fijaHome, homeOf, leeAlmacen, leeClaudeJson, llaves, llavesMaestras, llaveSolo, nombreOrg, origenTexto, separatorOf, sinAjena } from './llaves'
+import { apartaCorrupto, cambiaAlmacen, conAjena, conEnlace, conLlave, conOculto, cuentaActiva, enlaceDe, fijaHome, homeOf, leeAlmacen, leeClaudeJson, leeCuenta, llaves, llavesMaestras, llaveSolo, nombreOrg, origenTexto, separatorOf, sinAjena } from './llaves'
 import type { Llaves, Maestras } from './llaves'
 import { armaSobreCon, armaSobrePasado, clavePublica, ESQUEMA, esVe, veDe } from './sobres'
 import { enmascara, MAX_VISORES, parseVisores, personasVisores } from './visores'
@@ -160,9 +160,8 @@ const identity = async ($: EngineInterface, reciente = false) => {
   let seat = ''
   let rate = ''
   // 0.8: the Pane's render reads it at most every 30 s (`reciente`).
-  const raw = await leeClaudeJson($, reciente)
   try {
-    const account = (JSON.parse(typeof raw === 'string' ? raw : '{}') as { oauthAccount?: { emailAddress?: string; organizationUuid?: string; fullName?: string; displayName?: string; organizationRole?: string; seatTier?: string; userRateLimitTier?: string } }).oauthAccount
+    const account = (await leeCuenta($, reciente)) as { emailAddress?: string; organizationUuid?: string; fullName?: string; displayName?: string; organizationRole?: string; seatTier?: string; userRateLimitTier?: string }
     email ||= account?.emailAddress ?? ''
     organizationId ||= account?.organizationUuid ?? ''
     fullName = account?.fullName ?? account?.displayName ?? ''
@@ -1585,7 +1584,7 @@ const solicitaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, ty
 const altaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, typed: string, org: string, ve: Ve, nombre = ''): Promise<string | null> => {
   let parsed: unknown = null
   try {
-    parsed = JSON.parse(await leeClaudeJson($))
+    parsed = { oauthAccount: await leeCuenta($) }
   } catch {
     // No readable account file: the domain names the organization.
   }
@@ -1734,14 +1733,15 @@ const empresaDe = async ($: EngineInterface, invitacion: unknown): Promise<Empre
   const alta = await load<Alta>($, 'alta', { at: 0 })
   if (who.organizationId === '' || who.persona === '') return { puede: 'nada', llave: '', nombre: '' }
   if (keys.actual !== null && alta.persona === who.persona && alta.empresa !== null && alta.llave !== undefined) {
-    const manda = ROLES_ADMIN.has(who.rol)
+    // An unknown role (desktop app without a terminal login) is not a refusal: this computer already holds the key.
+    const manda = ROLES_ADMIN.has(who.rol) || who.rol === ''
 
     return { puede: manda ? 'invitar' : 'nada', llave: manda ? `${keys.actual.id}.${b64u(keys.actual.bytes)}` : '', nombre: alta.empresa ?? '' }
   }
   if (keys.actual !== null) return { puede: 'nada', llave: '', nombre: '' }
   if (leeInvitacion(invitacion) !== null) return { puede: 'unir', llave: '', nombre: '' }
 
-  return { puede: ROLES_ADMIN.has(who.rol) ? 'crear' : 'nada', llave: '', nombre: '' }
+  return { puede: ROLES_ADMIN.has(who.rol) || who.rol === '' ? 'crear' : 'nada', llave: '', nombre: '' }
 }
 
 // `/masters-empresa`: creates the company (`todo|organización|anónimo` and, if wanted, its name) or, once it exists, gives the line

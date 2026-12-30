@@ -319,12 +319,28 @@ export async function leeClaudeJson($: Pick<EngineInterface, 'fs' | 'plugin'>, r
   claudeJson = { at: Date.now(), path, raw }
   return raw
 }
+// 0.11: the account of THIS session. ~/.claude.json is written by the login of the terminal: a computer that only has the desktop app may
+// not have it, or it may hold another account. The app hands its account over in the environment; when they differ, the session's wins and
+// what only the file knows (role, name, seat) is unknown.
+export const cuentaDeSesion = (raw: unknown, correo: string | undefined, organizacion: string | undefined): Record<string, unknown> => {
+  const account = asObject(asObject(raw).oauthAccount)
+  const email = (correo ?? '').trim().toLowerCase()
+  const org = (organizacion ?? '').trim()
+  if (email === '') return account
+  const mismo = String(account.emailAddress ?? '').trim().toLowerCase() === email && (org === '' || account.organizationUuid === org)
+
+  return mismo ? account : { emailAddress: email, ...(org === '' ? {} : { organizationUuid: org }) }
+}
+export async function leeCuenta($: Pick<EngineInterface, 'fs' | 'plugin' | 'env'>, reciente = false): Promise<Record<string, unknown>> {
+  const raw = await leeClaudeJson($, reciente)
+
+  return cuentaDeSesion(raw, await $.env.get('CLAUDE_CODE_USER_EMAIL').catch(() => undefined), await $.env.get('CLAUDE_CODE_ORGANIZATION_UUID').catch(() => undefined))
+}
 export async function cuentaActiva($: Reach, reciente = false): Promise<Cuenta> {
   const who = await $.session.identity().catch(() => undefined)
   let email = who?.email ?? ''
   let org = who?.organizationId ?? ''
-  const raw = await leeClaudeJson($, reciente)
-  const account = asObject(asObject(raw).oauthAccount)
+  const account = await leeCuenta($, reciente)
   email ||= typeof account.emailAddress === 'string' ? account.emailAddress : ''
   org ||= typeof account.organizationUuid === 'string' ? account.organizationUuid : ''
   email = email.trim().toLowerCase()
