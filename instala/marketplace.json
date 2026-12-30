@@ -1,0 +1,20 @@
+{
+  "name": "ai-score",
+  "owner": {
+    "name": "The 100x Company",
+    "url": "https://www.the100xco.com/"
+  },
+  "description": "Tu AI Score by The 100x Company.",
+  "plugins": [
+    {
+      "name": "x100-masters",
+      "version": "0.11.0",
+      "description": "Tu AI Score by The 100x Co: scores how well each person uses Claude (tool use, structure, systems, business value) on 41 metrics and sends the scores sealed on the computer with the company key, never the prompts nor the email.",
+      "source": {
+        "source": "archive",
+        "url": "https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/x100-masters-v0.11.0/instala/x100-masters.zip",
+        "sha256": "ef15054d94c23d64f97a3d721e23122a9b0bfef2c40f4a05042ddf4a61a8580b"
+      }
+    }
+  ]
+}

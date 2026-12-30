@@ -141,10 +141,14 @@ const recorta = (uno: ResumenEquipo, now: number, dias: number): ResumenEquipo =
 // uploaded longest ago. This computer's entry always stays.
 export const sellaEquipos = (p: Uint8Array, grupo: string, empresa: string, persona: string, equipo: string, propio: ResumenEquipo, otros: Equipos, now: number): string => {
   const seal = (equipos: Equipos) => sella(llaveDe(p), aadResumen(grupo, empresa, persona), JSON.stringify({ v: 2, equipos }))
+  // Base64url alone takes 4/3 of the bytes: what cannot fit is not sealed just to measure it (each try took most of a second).
+  const cabe = (equipos: Equipos) => Math.ceil((utf8(JSON.stringify({ v: 2, equipos })).length * 4) / 3) <= RESUMEN_MAX
   const ids = Object.keys(otros).sort((a, b) => (otros[b] as ResumenEquipo).at - (otros[a] as ResumenEquipo).at)
   for (;;) {
     for (const dias of [DIAS_RESUMEN, 30, 20]) {
-      const text = seal({ ...Object.fromEntries(ids.map(id => [id, recorta(otros[id] as ResumenEquipo, now, dias)])), [equipo]: recorta(propio, now, dias) })
+      const equipos = { ...Object.fromEntries(ids.map(id => [id, recorta(otros[id] as ResumenEquipo, now, dias)])), [equipo]: recorta(propio, now, dias) }
+      if (!cabe(equipos)) continue
+      const text = seal(equipos)
       if (text.length <= RESUMEN_MAX) return text
     }
     if (ids.pop() === undefined) return seal({ [equipo]: recorta(propio, now, 10) })

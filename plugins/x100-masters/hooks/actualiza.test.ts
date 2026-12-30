@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { aAnunciar, esMasNueva, revisaVersion, seActualizaSola, VERSION_CADA } from './actualiza'
+import { aAnunciar, actualizaMod, esMasNueva, porLinea, revisaVersion, seActualizaSola, VERSION_CADA } from './actualiza'
 import type { VersionNueva } from './actualiza'
 import { VERSION } from './version'
 
@@ -59,4 +59,18 @@ test('revisaVersion asks at most once a day and keeps what it knew when the answ
   const m = fake({ ok: true, text: JSON.stringify({ version: '9.9.9' }) }, MARKET)
   await revisaVersion(m.$, 10 * VERSION_CADA)
   expect(m.llamadas()).toBe(0)
+})
+
+// 0.11: an install made with the one line does not update itself: everyone hears of it and one press updates.
+const LINEA = String.raw`C:\Users\ana\.claude\plugins\cache\ai-score\x100-masters\0.11.0`
+test('a one-line install announces to everyone and updates with the Claude Code of the session', async () => {
+  expect([porLinea(LINEA), porLinea(MARKET), porLinea(SYNCED)]).toEqual([true, false, false])
+  expect(aAnunciar({ at: 1, ultima: mayor(VERSION) }, LINEA, false)).toBe(mayor(VERSION))
+  const corridas: string[][] = []
+  const con = (codigos: number[], exe?: string) => ({ env: { get: async () => exe }, process: { run: async (argv: string[]) => { corridas.push(argv); return { exitCode: codigos.shift() ?? 0, stdout: '', stderr: '' } } } }) as never
+  expect(await actualizaMod(con([0, 0], 'C:/x/claude.exe'))).toBe(true)
+  expect(corridas).toEqual([['C:/x/claude.exe', 'plugin', 'marketplace', 'update', 'ai-score'], ['C:/x/claude.exe', 'plugin', 'update', 'x100-masters@ai-score']])
+  expect(await actualizaMod(con([1]))).toBe(false)
+  expect(corridas.at(-1)?.[0]).toBe('claude')
+  expect(corridas.length).toBe(3)
 })

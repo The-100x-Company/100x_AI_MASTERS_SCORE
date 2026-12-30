@@ -25,7 +25,7 @@ import { mejorMemoria, mejorTexto, sumaDiasTexto, sumaUso } from './combinado'
 import { enNube } from './nube'
 import { conLocal, construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
-import { huellaDe, huellaOrg, parseLlave, personaK, pruebaDe, secretoInterno, verificadorHex } from './cripto'
+import { b64u, huellaDe, huellaOrg, parseLlave, personaK, pruebaDe, secretoInterno, verificadorHex } from './cripto'
 import type { Llave } from './cripto'
 import { construyeGlobal } from './global'
 import type { FilaGlobal, Global, Memo, Organizacion, RespuestaGlobal } from './global'
@@ -48,7 +48,8 @@ applyAreaBaseline(AREA_BASELINE_E)
 
 const PANE = 'x100-masters'
 import { VERSION } from './version'
-import { aAnunciar, revisaVersion } from './actualiza'
+import { aAnunciar, actualizaMod, porLinea, revisaVersion } from './actualiza'
+import { invitacionDe, leeInvitacion, lineaTerminal, managedJson, nuevaLlave, perteneceA } from './invita'
 // The band speaks in first person (panel.banda.titulo); the portal keeps «Tu AI Score».
 // 0.8.0: the sweep reruns once per scale, so every day is read again on it (score.ts SCALE_VERSION).
 const SWEEP = `v4-${SCALE_VERSION}`
@@ -102,6 +103,8 @@ const profile = atom({ plugin: 'x100-masters', key: 'profile' } as const, null a
 const nudge = atom({ plugin: 'x100-masters', key: 'nudge' } as const, null as Nudge | null)
 // 0.10.1: the newer published version an owner or admin of a zip install should upload (actualiza.ts), or null.
 const versionAviso = atom({ plugin: 'x100-masters', key: 'versionAviso' } as const, null as string | null)
+// 0.11: the last answer of the company block of the panel (created, copied, joined).
+const empresaAviso = atom({ plugin: 'x100-masters', key: 'empresaAviso' } as const, null as string | null)
 // The pane's selected tab (see PANE_TABS).
 const paneTab = atom({ plugin: 'x100-masters', key: 'paneTab' } as const, 'mi-nivel')
 // The «100x» tab's view: the sorted column and its direction, and the open organization (null = the table).
@@ -1287,6 +1290,36 @@ export { paneTab }
 export { llaves }
 
 // The person's own panel: the title and the Spiderweb Charts; hover carries the detail; under each, at most five ways to improve.
+// 0.11: the company block of the panel. Creating shows what 100x will see on the button itself: that is the owner's decision.
+let invitacionPuesta: unknown
+const bloqueEmpresa = async ($: EngineInterface, elements: ReturnType<EngineInterface['ui']['resolve']>, invitacion: unknown) => {
+  const { Box, Button, Text } = elements
+  const e = t().panel.empresa
+  const aviso = await read($, empresaAviso)
+  const estado = await empresaDe($, invitacion)
+  if (estado.puede === 'nada') return aviso === null ? null : <Text key="empresa-aviso" color={INK_2}>{aviso}</Text>
+  const pulsa = (tarea: () => Promise<string>) => async () => {
+    const dicho = await tarea().catch(() => e.noCreada)
+    await update($, empresaAviso, () => dicho)
+  }
+  const corre = (args: string) => pulsa(() => empresaCommand($, args, invitacion))
+
+  return (
+    <Box key="empresa" flexDirection="column" gap={1}>
+      <Text bold>{estado.puede === 'crear' ? e.crear : estado.puede === 'unir' ? e.unir : fmt(e.invitar, { empresa: estado.nombre })}</Text>
+      {estado.puede === 'crear' ? <Text color={INK_3}>{e.pregunta}</Text> : null}
+      <Box flexDirection="row" gap={2}>
+        {estado.puede === 'crear'
+          ? (['todo', 'organizacion', 'anonimo'] as const).map(ve => <Button key={`empresa-${ve}`} label={e.ve[ve]} onPress={corre(ve)} />)
+          : estado.puede === 'unir'
+            ? <Button key="empresa-unir" label={e.unirBoton} onPress={pulsa(async () => ((await aplicaInvitacion($, invitacion, true)) === 'unida' ? e.unida : e.noUnida))} />
+            : [<Button key="empresa-linea" label={e.copiar} onPress={corre('')} />, <Button key="empresa-managed" label={e.copiarManaged} onPress={corre('managed')} />]}
+      </Box>
+      {aviso === null ? null : <Text key="empresa-aviso" color={INK_2}>{aviso}</Text>}
+    </Box>
+  )
+}
+
 const panelMiNivel = async ($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0]) => {
   const elements = $.ui.resolve(e)
   const { Box, Button, Text } = elements
@@ -1314,6 +1347,7 @@ const panelMiNivel = async ($: EngineInterface, e: Parameters<EngineInterface['u
           ))}
         </Box>
       ))}
+      {await bloqueEmpresa($, elements, invitacionPuesta)}
       <Text key="count" color="#84888E">{fmt(t().panel.mi.conteo, { version: VERSION, n: numero(shown.prompts), dias: shown.days })}</Text>
     </Box>
   )
@@ -1548,14 +1582,14 @@ const solicitaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, ty
 // 0.10 (D1): the first owner or admin who pastes the key of an organization the server does not know creates it, active, with the name
 // of the Claude organization and the choice of what 100x sees (D2). Null: the server has no `alta_org` yet (0015 not applied), and the
 // caller goes on with the 0.9 request.
-const altaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, typed: string, org: string, ve: Ve): Promise<string | null> => {
+const altaOrganizacion = async ($: EngineInterface, who: Who, key: Llave, typed: string, org: string, ve: Ve, nombre = ''): Promise<string | null> => {
   let parsed: unknown = null
   try {
     parsed = JSON.parse(await leeClaudeJson($))
   } catch {
     // No readable account file: the domain names the organization.
   }
-  const empresa = nombreOrg(parsed, who.dominio)
+  const empresa = nombre === '' ? nombreOrg(parsed, who.dominio) : nombre
   const response = await $.http.fetch(ALTA_ORG_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_nombre: empresa, p_verificador: verificadorHex(key), p_ve_100x: ve }) }).catch(() => undefined)
   // No answer at all: the 0.9 request below says «sin conexión» in its own words.
   if (response === undefined) return null
@@ -1605,7 +1639,7 @@ const avisaVersion = async ($: EngineInterface) => {
   await update($, versionAviso, () => anuncio)
   if (anuncio === null || estado.avisada === anuncio) return
   try {
-    $.ui.toast(fmt(t().panel.banda.actualizaToast, { version: anuncio }))
+    $.ui.toast(fmt(porLinea($.plugin.root) ? t().panel.banda.actualizaLineaToast : t().panel.banda.actualizaToast, { version: anuncio }))
     await $.store.set('versionNueva', { ...estado, avisada: anuncio }).catch(() => undefined)
   } catch {
     // A host that refuses the toast: the band still says it.
@@ -1613,7 +1647,8 @@ const avisaVersion = async ($: EngineInterface) => {
 }
 
 // The line the person sees after `/masters-llave`. Never the key's value.
-const llaveCommand = async ($: EngineInterface, args: string): Promise<string> => {
+// `crea` false: an invitation joins an organization that exists; it never creates one.
+const llaveCommand = async ($: EngineInterface, args: string, crea = true): Promise<string> => {
   const { typed, ve } = argsLlave(args)
   const cuenta = await cuentaActiva($)
   if (typed === '') {
@@ -1633,8 +1668,11 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   // 0.8 (S1): the server checks the proof of the key against the company's verifiers; nothing is saved if it does not match.
   if (alta?.rechazo === 'llave') return fmt(t().panel.llave.noCoincide, { id: key.id })
   if (alta?.rechazo === 'verificador') return t().panel.llave.sinVerificador
+  // An invitation that could not be checked is not kept: it is tried again at the next session.
+  if (!crea && alta === null) return t().panel.empresa.noUnida
   if (alta !== null && alta.empresa === null) {
     // 0.10: no company has this key. An owner or admin creates it; anyone else gets the old answer.
+    if (!crea) return t().panel.empresa.noExiste
     if (ROLES_ADMIN.has(who.rol) && !GRATUITOS.has(who.dominio) && who.organizationId !== '') {
       const created = await altaOrganizacion($, who, key, typed, cuenta.org, ve)
       if (created !== null) return created
@@ -1656,6 +1694,98 @@ const llaveCommand = async ($: EngineInterface, args: string): Promise<string> =
   if (reads.origen === 'managed' && reads.actual !== null && huellaDe(reads.actual) !== huellaDe(key)) return fmt(t().panel.llave.managedGana, { id: key.id, empresa: company, otra: reads.actual?.id ?? '' })
 
   return fmt(alta === null ? t().panel.llave.sinConexion : t().panel.llave.guardada, { id: key.id, empresa: company })
+}
+
+// ── 0.11: the company in one line (invita.ts) ───────────────────────────────────────────────────────────────────────────────────
+// Joined, or not yet: the invitation is applied once per account; a failure (no connection) is tried again at the next session.
+type Union = 'nada' | 'unida' | 'ajena' | 'falla'
+const aplicaInvitacion = async ($: EngineInterface, texto: unknown, forzada = false): Promise<Union> => {
+  const invitacion = leeInvitacion(texto)
+  if (invitacion === null || (await enNube($))) return 'nada'
+  const key = parseLlave(invitacion.llave)
+  const cuenta = await cuentaActiva($)
+  if (key === null || cuenta.org === '' || cuenta.email === '') return 'nada'
+  const marca = `${huellaDe(key)}|${cuenta.org}`
+  const hechas = await load<string[]>($, 'invitaciones', [])
+  if (hechas.includes(marca)) return 'nada'
+  const who = await identity($)
+  // Another account of this computer (a personal one): it joins only when the person says so in the panel.
+  if (!forzada && !perteneceA(invitacion, who.dominio, who.organizationId, GRATUITOS.has(who.dominio))) return 'ajena'
+  const dicho = await llaveCommand($, invitacion.llave, false)
+  const guardada = conLlave({}, cuenta.org, invitacion.llave).almacen[cuenta.org] as { X100_SCORE_KEY?: string }
+  const entrada = (await leeAlmacen($))[cuenta.org]
+  await update($, empresaAviso, () => dicho)
+  if (typeof entrada !== 'object' || entrada.X100_SCORE_KEY !== guardada.X100_SCORE_KEY) return 'falla'
+  await $.store.set('invitaciones', [...hechas, marca].slice(-10))
+  try {
+    $.ui.toast(dicho)
+  } catch {
+    // A host that refuses the toast: the panel says it.
+  }
+
+  return 'unida'
+}
+
+// What the company block offers this account. A member of a Team or Enterprise organization does not create one: the owner does.
+type Empresa = { puede: 'crear' | 'invitar' | 'unir' | 'nada'; llave: string; nombre: string }
+const empresaDe = async ($: EngineInterface, invitacion: unknown): Promise<Empresa> => {
+  const who = await identity($, true)
+  const keys = await llavesListas($, true)
+  const alta = await load<Alta>($, 'alta', { at: 0 })
+  if (who.organizationId === '' || who.persona === '') return { puede: 'nada', llave: '', nombre: '' }
+  if (keys.actual !== null && alta.persona === who.persona && alta.empresa !== null && alta.llave !== undefined) {
+    const manda = ROLES_ADMIN.has(who.rol)
+
+    return { puede: manda ? 'invitar' : 'nada', llave: manda ? `${keys.actual.id}.${b64u(keys.actual.bytes)}` : '', nombre: alta.empresa ?? '' }
+  }
+  if (keys.actual !== null) return { puede: 'nada', llave: '', nombre: '' }
+  if (leeInvitacion(invitacion) !== null) return { puede: 'unir', llave: '', nombre: '' }
+
+  return { puede: ROLES_ADMIN.has(who.rol) ? 'crear' : 'nada', llave: '', nombre: '' }
+}
+
+// `/masters-empresa`: creates the company (`todo|organización|anónimo` and, if wanted, its name) or, once it exists, gives the line
+// for the team; `managed` copies the JSON for claude.ai. The key is made on this computer and never printed alone.
+const empresaCommand = async ($: EngineInterface, args: string, invitacion: unknown): Promise<string> => {
+  const e = t().panel.empresa
+  const who = await identity($)
+  const cuenta = await cuentaActiva($)
+  const estado = await empresaDe($, invitacion)
+  const [palabra = '', ...resto] = args.trim().split(/\s+/)
+  if (estado.puede === 'invitar') {
+    if (palabra.toLowerCase() === 'managed') {
+      const { isCopied } = await $.ui.copy({ text: managedJson(estado.llave) }).catch(() => ({ isCopied: false }))
+
+      return isCopied ? e.managedCopiado : e.noCopio
+    }
+    const linea = fmt(e.linea, { orden: lineaTerminal(invitacionDe(estado.llave, who.dominio, who.organizationId) ?? undefined) })
+    const { isCopied } = await $.ui.copy({ text: linea }).catch(() => ({ isCopied: false }))
+
+    return `${isCopied ? fmt(e.copiada, { empresa: estado.nombre }) : fmt(e.copiala, { empresa: estado.nombre })}\n\n${linea}`
+  }
+  if (estado.puede !== 'crear') return estado.puede === 'unir' ? e.tieneInvitacion : e.soloAdmin
+  const ve = veTecleado(palabra)
+  if (ve === undefined) return e.elige
+  const nombre = resto.join(' ').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 60)
+  if (GRATUITOS.has(who.dominio) && nombre.length < 2) return e.faltaNombre
+  const typed = nuevaLlave()
+  const key = parseLlave(typed)
+  if (key === null) return e.noCreada
+  // The key is kept before the server hears of it: a company whose key was lost could never be opened again.
+  if (!(await guardaLlave($, cuenta.org, typed))) return t().panel.llave.noGuarda
+  const dicho = await altaOrganizacion($, who, key, typed, cuenta.org, ve, nombre)
+  const creada = (await load<Alta>($, 'alta', { at: 0 })).llave !== undefined && (await empresaDe($, undefined)).puede === 'invitar'
+  if (dicho === null || !creada) {
+    await cambiaAlmacen($, base => {
+      const { [cuenta.org]: _fuera, ...otras } = base
+
+      return otras
+    }).catch(() => undefined)
+
+    return e.noCreada
+  }
+
+  return `${dicho}\n${await empresaCommand($, '', undefined)}`
 }
 
 // 0.10: `/masters-datos`: the last envelope exactly as it left (the plain pieces that were sealed) and what 100x sees. With
@@ -1822,7 +1952,9 @@ const enlazarCommand = async ($: EngineInterface, args: string): Promise<string>
   return joined.motivo === 'falta' ? e.sinServidor : e.sinConexion
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  // The invitation the install line carried (`--config invitacion=…`): secure storage, never the store nor a log.
+  invitacionPuesta = (options as { invitacion?: unknown } | undefined)?.invitacion
   on('session.start', async ($, e, next) => {
     // The language first: the command descriptions are written in it.
     idiomaListo = leeIdioma($).catch(() => undefined)
@@ -1832,6 +1964,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'masters-datos', description: t().panel.comando.datos, argumentHint: t().panel.comando.pistaDatos })
     await $.command.register({ name: 'masters-pausa', description: t().panel.comando.pausa, argumentHint: t().panel.comando.pistaPausa })
     await $.command.register({ name: 'masters-enlazar', description: t().panel.comando.enlazar, argumentHint: t().panel.comando.pistaEnlazar })
+    await $.command.register({ name: 'masters-empresa', description: t().panel.comando.empresa, argumentHint: t().panel.comando.pistaEmpresa })
     await $.command.register({ name: 'masters-visores', description: t().panel.comando.visores, argumentHint: t().panel.comando.pistaVisores })
     // 0.10.1: the home folder for a plugin read from a local folder (homeOf). After the commands: a host that refuses the env
     // must not cost them.
@@ -1843,10 +1976,12 @@ export const register: Register = on => {
     await touchDay($, day => {
       day.sessions += 1
     })
+    // Before anything registers the account on its own: who comes with an invitation starts in the company.
+    const union = aplicaInvitacion($, invitacionPuesta).catch(() => 'falla' as const)
     void refresh($).catch(() => undefined)
     void avisaVersion($).catch(() => undefined)
     // areas: after the 60-day sweep, the deep business-area calculation over the whole history (once per rubric).
-    void sweep($).catch(() => undefined).then(async () => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return (await enNube($)) ? undefined : areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
+    void union.then(() => sweep($)).catch(() => undefined).then(async () => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return (await enNube($)) ? undefined : areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
 
     return next(e)
   })
@@ -1891,6 +2026,13 @@ export const register: Register = on => {
     await asegura($)
 
     return { text: await enlazarCommand($, e.args ?? ''), isTextDisplayOnly: true }
+  })
+
+  // 0.11: creates the company or gives the line for the team. For the person's eyes only, like `/masters-llave`.
+  on('command.run', { command: 'masters-empresa' }, async ($, e) => {
+    await asegura($)
+
+    return { text: await empresaCommand($, e.args ?? '', invitacionPuesta), isTextDisplayOnly: true }
   })
 
   // 0.10 (D21): answers by itself (no `next`) and for the person's eyes only; `cleanPromptText` masks the emails of the line.
@@ -1958,6 +2100,14 @@ export const register: Register = on => {
     await read($, profile) // redraw when the score changes
     const hint = await read($, nudge)
     const nueva = await read($, versionAviso)
+    const deLinea = porLinea($.plugin.root)
+    const textoNueva = nueva === null ? '' : fmt(deLinea ? t().panel.banda.actualizaLinea : t().panel.banda.actualiza, { version: nueva })
+    const pulsaNueva = async () => {
+      if (!deLinea) return void $.ui.toast(fmt(t().panel.banda.actualizaToast, { version: nueva ?? '' }))
+      const hecho = await actualizaMod($)
+      $.ui.toast(hecho ? t().panel.banda.actualizado : t().panel.banda.noActualizo)
+      if (hecho) await update($, versionAviso, () => null)
+    }
 
     return (
       <Box flexDirection="row" alignItems="center" gap={1}>
@@ -1974,8 +2124,8 @@ export const register: Register = on => {
             </Button>
           )}
           {nueva === null ? null : (
-            <Button key="masters-version" plain label={fmt(t().panel.banda.actualiza, { version: nueva })} onPress={() => $.ui.toast(fmt(t().panel.banda.actualizaToast, { version: nueva }))}>
-              <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{fmt(t().panel.banda.actualiza, { version: nueva })}</Text>
+            <Button key="masters-version" plain label={textoNueva} onPress={pulsaNueva}>
+              <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{textoNueva}</Text>
             </Button>
           )}
         </Box>

@@ -35,6 +35,11 @@ if ($LASTEXITCODE -ne 0) { Stop-Publicar 'scripts/build.py --check fallo.' }
 # 0.11: nada se publica sin sus pruebas (release llega sola a todos los equipos).
 claude plugin validate .
 if ($LASTEXITCODE -ne 0) { Stop-Publicar 'claude plugin validate fallo.' }
+# instala/ (catalogo por URL y zip, sin git) sale del mismo mod.
+if ($Mod -eq 'x100-masters') {
+    python -I scripts/instala.py --check
+    if ($LASTEXITCODE -ne 0) { Stop-Publicar 'instala/ no esta al dia.' }
+}
 # El de la raiz solo mira el catalogo; el del mod revisa su manifiesto, sus hooks y sus tipos.
 claude plugin validate "plugins/$Mod"
 if ($LASTEXITCODE -ne 0) { Stop-Publicar "claude plugin validate plugins/$Mod fallo." }
@@ -72,10 +77,11 @@ if ($LASTEXITCODE -eq 0 -and $old) {
 }
 
 # 3. Codigo a main, release (avance rapido, sin --force) y etiqueta de respaldo.
+# La etiqueta va antes que release: el catalogo de release lee el zip de esa etiqueta.
 Invoke-Git push origin main
-Invoke-Git push origin main:refs/heads/release
 Invoke-Git tag $tag
 Invoke-Git push origin $tag
+Invoke-Git push origin main:refs/heads/release
 
 # 4. Nota de release (solo registro; nadie la descarga).
 if (-not $DryRun) {

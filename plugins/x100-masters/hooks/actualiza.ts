@@ -25,9 +25,24 @@ export const esMasNueva = (a: string, b: string): boolean => {
 // Pure: the install updates itself (from the github marketplace) when its path is under the marketplace's cache folder.
 export const seActualizaSola = (root: string): boolean => /[\\/]ism-mods[\\/]/.test(root)
 
+// 0.11: an install made with the one line (marketplace `ai-score`, invita.ts). Claude Code does not update a third party's marketplace by
+// itself, so the person is told and one press updates it.
+export const porLinea = (root: string): boolean => /[\\/]ai-score[\\/]/.test(root)
+
+// Updates the mod with the very Claude Code that runs this session. It takes effect in the next session.
+export async function actualizaMod($: Pick<EngineInterface, 'env' | 'process'>): Promise<boolean> {
+  const exe = (await $.env.get('CLAUDE_CODE_EXECPATH').catch(() => undefined)) ?? 'claude'
+  for (const orden of [['plugin', 'marketplace', 'update', 'ai-score'], ['plugin', 'update', 'x100-masters@ai-score']]) {
+    const run = await $.process.run([exe, ...orden], { timeoutMs: 120_000 }).catch(() => null)
+    if (run === null || run.exitCode !== 0) return false
+  }
+
+  return true
+}
+
 // Pure: the version to announce, or null.
 export const aAnunciar = (estado: VersionNueva | undefined, root: string, admin: boolean): string | null =>
-  admin && !seActualizaSola(root) && estado?.ultima != null && esMasNueva(estado.ultima, VERSION) ? estado.ultima : null
+  (admin || porLinea(root)) && !seActualizaSola(root) && estado?.ultima != null && esMasNueva(estado.ultima, VERSION) ? estado.ultima : null
 
 // Once a day: the published version. No answer or a bad one keeps what was known.
 // A function declaration: the engine follows `$` past an import only into one.

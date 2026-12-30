@@ -339,7 +339,8 @@ export const nombreOrg = (claudeJson: unknown, dominio: string): string => {
   const account = asObject(asObject(claudeJson).oauthAccount)
   const limpia = (value: string) => value.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 60)
   const given = typeof account.organizationName === 'string' ? limpia(account.organizationName) : ''
-  if (given.length >= 2) return given
+  // A personal account's organization is named after the person's email: that never travels as a company name.
+  if (given.length >= 2 && !given.includes('@')) return given
   const label = limpia(dominio.split('.')[0] ?? '')
   const name = label === '' ? '' : `${label.charAt(0).toUpperCase()}${label.slice(1)}`
 

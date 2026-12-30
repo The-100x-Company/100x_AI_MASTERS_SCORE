@@ -23,7 +23,7 @@ const KEY_SHAPE = /\bk\d{1,3}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g
 // 0.10: the same for the link code of the account link (`e1.` + 43 characters) and the `/masters-enlazar` line.
 const LINK_SHAPE = /\be1\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g
 // 0.10: and the `/masters-visores` line, which carries emails.
-const KEY_COMMAND = /^\s*\/masters-(?:llave|enlazar|visores)(?:\s|$)/
+const KEY_COMMAND = /^\s*\/masters-(?:llave|enlazar|visores|empresa)(?:\s|$)/
 
 // 0.11: any other secret a person pastes (API keys, tokens, passwords, private keys) is masked before a prompt is stored or read by an
 // evaluator. Known shapes, and the value after «contraseña:», «token=» and the like. The word stays: only the value goes.
@@ -38,8 +38,11 @@ const SECRET_NAMED = /(\b(?:password|passwd|pwd|contrase[nñ]a|api[ _-]?key|secr
 export const maskSecrets = (text: string): string =>
   SECRET_SHAPES.reduce((out, shape) => out.replace(shape, '[secreto]'), text).replace(SECRET_URL, '$1[secreto]').replace(SECRET_NAMED, '$1[secreto]')
 
+// 0.11: the install line with an invitation is not a prompt either.
+const INVITE_LINE = /\binv1\.k\d{1,3}\.[A-Za-z0-9_-]{43}/
+
 export const cleanPromptText = (text: string): string => {
-  if (KEY_COMMAND.test(text)) return ''
+  if (KEY_COMMAND.test(text) || INVITE_LINE.test(text)) return ''
   let out = maskSecrets(text.replace(KEY_SHAPE, '[llave]').replace(LINK_SHAPE, '[enlace]'))
   for (const block of BLOCKS) out = out.replace(block, ' ')
   for (const open of UNCLOSED) out = out.replace(open, ' ')
