@@ -59,11 +59,15 @@ test('«Oficio»: the subarea with the highest Expertise, and nothing until the 
   expect(oficioDe({ ...base, listo: true, s: { revops: [80, 0] } })).toBe(null)
 })
 
-test('the person\'s own tables show their rows: the ranking hides its rows until it is drawn, these are drawn from the start', () => {
-  const propio = { oficio: { sub: 'revops', puntaje: 60 }, impacto: null, resultados: [], entorno: [{ id: 'hooks' as const, hay: 9, usadas: 9 }, { id: 'skills' as const, hay: 0, usadas: 0 }], otras: [{ id: 'codex' as const, estado: 'activa' as const, dias: 5, ultimo: '2026-12-29' }] }
-  const page = portalFiles(syntheticProfile(null), null, null, 'x', 1, null, null, propio)[0]?.content ?? ''
+test('«Otras IA» is the second line of the footer, only with what was seen; the tables of sources, environment and other tools are gone', () => {
+  const otras = [{ id: 'codex' as const, estado: 'activa' as const, dias: 5, ultimo: '2026-12-29' }, { id: 'opencode' as const, estado: 'reciente' as const, dias: null, ultimo: '2026-12-20' }, { id: 'copilot' as const, estado: 'no_vista' as const, dias: null, ultimo: null }]
+  const propio = { oficio: { sub: 'revops', puntaje: 60 }, impacto: null, resultados: [], otras }
+  const pagina = (lista: typeof otras) => portalFiles(syntheticProfile(null), null, null, 'x', 1, null, null, { ...propio, otras: lista })[0]?.content ?? ''
+  const page = pagina(otras)
+  expect(page).toMatch(/<footer>By The 100x Co, V[^<]*<br>Otras IA: Codex 5 días · OpenCode último uso 20\/12</)
+  expect(page.includes('Copilot')).toBe(false)
+  expect(page.includes('Qué partes de Claude cuentan') || page.includes('Tu entorno de Claude')).toBe(false)
+  expect(pagina([]).includes('Otras IA')).toBe(false)
   expect(page).toContain('.ent tbody tr{opacity:1}')
-  expect(page).toContain('<td>Codex</td><td class="n">5</td><td class="n">29/12</td>')
-  expect(page.includes('Skills propios')).toBe(false)
   expect(page).toContain('Oficio: RevOps')
 })

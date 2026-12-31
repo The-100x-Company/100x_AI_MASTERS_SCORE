@@ -12,9 +12,7 @@ import { scanLine } from './backfill'
 import type { Sweep } from './backfill'
 import { cleanPromptText, clipPrompt } from './prompt-text'
 
-export type FuenteId = 'code' | 'cowork' | 'chat'
 // dias: days with prompts in the last 60; null = not connected.
-export type Fuente = { id: FuenteId; dias: number | null; ultimo: string | null }
 // `texto`: what the readers said of that source's prompts, kept with it.
 export type Fuentes = { cowork?: { usage: Usage; dia: string; texto?: DayText }; chat?: { usage: Usage; al: string; texto?: DayText } }
 
@@ -219,15 +217,3 @@ export const exportacionDe = (archivos: readonly { name: string; kind: string; m
 
   return [...new Set(zips.filter(e => base(e.name) === base(ultimo.name) && !/\(\d+\)\.zip$/i.test(e.name)).map(e => e.name))].sort()
 }
-
-// ── What the score reads ─────────────────────────────────────────────────────────────────────────────
-export const diasDe = (usage: Usage | undefined, now: number): { dias: number; ultimo: string | null } => {
-  const desde = dayKey(now - 60 * 86_400_000)
-  const con = Object.keys(usage ?? {}).filter(key => key >= desde && (usage?.[key]?.prompts ?? 0) > 0).sort()
-
-  return { dias: con.length, ultimo: con.pop() ?? null }
-}
-export const listaFuentes = (code: Usage, fuentes: Fuentes, now: number): Fuente[] => [
-  { id: 'code', ...diasDe(code, now) },
-  ...(['cowork', 'chat'] as const).map((id): Fuente => (fuentes[id] === undefined || (id === 'cowork' && diasDe(fuentes[id]?.usage, now).dias === 0) ? { id, dias: null, ultimo: null } : { id, ...diasDe(fuentes[id]?.usage, now) })),
-]

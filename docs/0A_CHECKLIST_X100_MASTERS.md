@@ -146,3 +146,7 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
 7. Cada gráfico de «Mi nivel», del ranking de la empresa y de 100x tiene el selector «Actual | Evolución». Los gráficos y las tablas no cambian de lugar.
 8. La banda sobre la barra de comandos mide 25 % menos y cambia de mensaje cada 20 minutos.
 9. Nada se publica hasta que Tomás lo diga.
+10. La evolución se dibuja con áreas apiladas, no con líneas. En las áreas de negocio, un clic abre las subáreas.
+11. Las áreas de negocio en el tiempo son dos gráficas, Ocupación y Expertise, como la gráfica de Cobranza: áreas sólidas, línea clara entre bandas, punto rojo y total al final, nombre abajo.
+12. La campana en el tiempo es tridimensional.
+13. Sin las tablas «Qué partes de Claude cuentan», «Tu entorno de Claude» y «Otras IA». Otras IA va en la segunda línea del pie.

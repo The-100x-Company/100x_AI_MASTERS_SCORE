@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { finishSweep, newSweep } from './backfill'
-import { archivosCowork, comoCode, cuentasDe, duenoDe, exportacionDe, leeConversacion, leeCowork, listaFuentes, separador } from './fuentes'
+import { archivosCowork, comoCode, cuentasDe, duenoDe, exportacionDe, leeConversacion, leeCowork, separador } from './fuentes'
 import { SCALE_VERSION, addReading, buildProfile, dayKey, emptyDay } from './score'
 import type { DayText, Usage } from './score'
 import { CATEGORIES, TEXT_METRICS } from './rubric'
@@ -121,10 +121,4 @@ test('good use of the chat raises the score, also of who has never opened Claude
   expect(buildProfile('', poco, {}, {}, [], '', NOW, {}, { uso: suma(poco, chat), texto }).score).toBeGreaterThan(solo.score)
   expect(buildProfile('', {}, {}, {}, [], '', NOW, {}, { uso: chat, texto }).score).toBeGreaterThan(20)
   expect(buildProfile('', poco, {}, {}, [], '', NOW, {}, null)).toEqual(solo)
-})
-
-test('the portal lists the three parts; one with nothing read says so', () => {
-  const day = { [dayKey(NOW - DAY)]: { ...emptyDay(NOW), prompts: 3 } }
-  expect(listaFuentes(day, {}, NOW)).toEqual([{ id: 'code', dias: 1, ultimo: '2026-12-29' }, { id: 'cowork', dias: null, ultimo: null }, { id: 'chat', dias: null, ultimo: null }])
-  expect(listaFuentes({}, { chat: { usage: day, al: '2026-12-30' }, cowork: { usage: {}, dia: '2026-12-30' } }, NOW).map(f => f.dias)).toEqual([0, null, 1])
 })

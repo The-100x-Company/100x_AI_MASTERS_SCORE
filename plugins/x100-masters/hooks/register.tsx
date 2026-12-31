@@ -24,8 +24,6 @@ import type { RespuestaGrupo, ResumenEquipo } from './enlace'
 import { mejorMemoria, mejorTexto, sumaDiasTexto, sumaUso } from './combinado'
 import { enNube } from './nube'
 import { buscaArtefacto, publicaArtefacto, unaPagina } from './artefacto'
-import { anotaComando, anotaUso, leeEntorno, podaUsos, usosVacios } from './entorno'
-import type { Usos } from './entorno'
 import { IMPACTO_SYSTEM, abreFilas, envuelveMaterial, impactoDe, mejoraDe, parseResultados, sellaResultado } from './impacto'
 import type { Publicado, Resultado } from './impacto'
 import { oficioDe } from './lecturas'
@@ -33,7 +31,7 @@ import type { Propio } from './lecturas-view'
 import { leeOtras } from './otras'
 import { agrega, historiaVacia, junta, mismo, puntoDe, reconstruye } from './historia'
 import type { Historia } from './historia'
-import { archivosCowork, cuentasDe, duenoDe, exportacionDe, leeConversacion, leeCowork, listaFuentes, raicesCowork, separador } from './fuentes'
+import { archivosCowork, cuentasDe, duenoDe, exportacionDe, leeConversacion, leeCowork, raicesCowork, separador } from './fuentes'
 import type { Cuenta, Fuentes } from './fuentes'
 import { conLocal, construyeEquipo } from './equipo'
 import type { RespuestaEquipo } from './equipo'
@@ -1569,18 +1567,11 @@ const propioDe = async ($: EngineInterface, filas: readonly Publicado[], now: nu
   const publicados = new Set(mias.map(fila => fila.id))
   const propuestos = Object.values(await load<Record<string, Mio>>($, 'impactoMios', {})).filter(mio => mio.estado === 'propuesto' && !publicados.has(mio.id))
 
-  // Until something was seen in use on this computer, «used» is unknown, not zero.
-  const usos = await load<Usos>($, 'usos', usosVacios())
-  const sinUsos = Object.values(usos).every(kind => Object.keys(kind).length === 0)
-  const piezas = await leeEntorno($, home, sep, now, usos).catch(() => [])
-
   return {
-    fuentes: listaFuentes(await load<Usage>($, 'usage', {}), await load<Fuentes>($, 'fuentes', {}), now),
     historia: await load<Historia | null>($, (await enlaceVigente($)) === null ? 'historia' : 'historiaJunta', null),
     oficio: oficioDe(areasPayload(await readAreas($))),
     impacto: mias.length === 0 ? null : impactoDe(mias, now),
     resultados: [...mias, ...propuestos.map(mio => ({ ...mio, persona: '', yo: true, confirmado: 0, confirmeYo: false }))],
-    entorno: sinUsos ? piezas.map(pieza => (['skills', 'comandos', 'agentes', 'conectores'].includes(pieza.id) ? { ...pieza, usadas: null } : pieza)) : piezas,
     otras: await leeOtras($, home, sep, now).catch(() => []),
   }
 }
@@ -1603,7 +1594,7 @@ const guardaArtefacto = async ($: EngineInterface): Promise<void> => {
   const team = await fetchTeam($).catch(() => null)
   const suyo = team === null ? null : { ...team, admin: false, personas: team.personas.map(({ resumen: _r, recomendaciones: _c, consumo: _k, ...person }) => person) }
   const filas = await traeImpactos($).catch(() => [])
-  const files = portalFiles(built, conImpacto(suyo, filas, now), talentProfile(await load<TalentStore>($, 'talento', emptyTalent())), PORTAL_NAME, now, { view: areasPayload(areas), evidence: {} }, null, await propioDe($, filas, now))
+  const files = portalFiles(built, conImpacto(suyo, filas, now), talentProfile(await load<TalentStore>($, 'talento', emptyTalent())), PORTAL_NAME, now, { view: areasPayload(areas), evidence: {} }, null, { ...(await propioDe($, filas, now)), otras: [] })
   const home = homeOf($.plugin.root)
   const sep = separatorOf(home)
   const path = `${home}${sep}.claude${sep}${PORTAL_NAME}.artefacto.html`
@@ -2528,8 +2519,6 @@ export const register: Register = (on, options) => {
   // Observe only: the prompt goes on untouched.
   on('prompt.submit', async ($, e, next) => {
     if (isScheduledRun(e.text)) await touchDay($, day => { day.cloud = (day.cloud ?? 0) + 1 }).catch(() => undefined)
-    const usos = PERSON.has(e.origin.kind) ? anotaComando(await load<Usos>($, 'usos', usosVacios()), e.text, today()) : null
-    if (usos !== null) await $.store.set('usos', podaUsos(usos, Date.now())).catch(() => undefined)
     if (PERSON.has(e.origin.kind)) await observePrompt($, e.text, e.origin.kind === 'bridge' || surface === 'mobile').catch(() => undefined)
 
     return next(e)
@@ -2548,8 +2537,6 @@ export const register: Register = (on, options) => {
       if (isCloudLaunch(name, input)) day.cloud = (day.cloud ?? 0) + 1
       if (isMemoryWrite(name, input)) day.memory = (day.memory ?? 0) + 1
     }).catch(() => undefined)
-    const usos = anotaUso(await load<Usos>($, 'usos', usosVacios()), name, input, today())
-    if (usos !== null) await $.store.set('usos', podaUsos(usos, Date.now())).catch(() => undefined)
 
     return next(e)
   }).catch(($, e, next) => next(e))

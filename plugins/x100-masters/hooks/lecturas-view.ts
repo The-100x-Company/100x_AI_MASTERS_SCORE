@@ -1,7 +1,5 @@
-// 0.12: what «Mi nivel» draws of the person alone: the readings «Oficio» and «Impacto» beside the score, their results, and what they built and
-// use around Claude. The inventory and the other tools never leave the computer: they are drawn here and in no envelope.
-import type { Pieza } from './entorno'
-import type { Fuente } from './fuentes'
+// 0.12: what «Mi nivel» draws of the person alone: the readings «Oficio» and «Impacto» beside the score, their results, and the
+// second line of the footer: the other AI tools seen on this computer. Those never leave it: no envelope and no artifact carries them.
 import type { Historia } from './historia'
 import { fmt, t } from './i18n'
 import type { Publicado } from './impacto'
@@ -10,7 +8,7 @@ import type { Oficio } from './lecturas'
 import type { OtraIA } from './otras'
 import { tipList } from './areas-view'
 
-export type Propio = { oficio: Oficio | null; impacto: number | null; resultados: Publicado[]; entorno: Pieza[]; otras: OtraIA[]; fuentes?: Fuente[]; historia?: Historia | null }
+export type Propio = { oficio: Oficio | null; impacto: number | null; resultados: Publicado[]; otras: OtraIA[]; historia?: Historia | null }
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const L = () => t().portal.lecturas
@@ -49,13 +47,15 @@ export const seccionesPropias = (propio: Propio): string => {
           return { cells: [r.unidad === '' ? r.indicador : `${r.indicador} (${r.unidad})`, cifra(r.base), cifra(r.hoy), mejora === null ? '–' : `${mejora > 0 ? '+' : ''}${mejora} %`, String(r.confirmado)], no: r.confirmado === 0 }
         }),
       )}</div></section>`
-  // Only what exists: a row of zeros says nothing.
-  const piezas = propio.entorno.filter(pieza => pieza.hay > 0)
-  const entorno = piezas.length === 0 ? '' : `<div><h3>${esc(l.entorno)}${bubble(l.entornoInfo)}</h3>${tabla([l.pieza, l.hay, l.usadas], piezas.map(pieza => ({ cells: [l.piezas[pieza.id], String(pieza.hay), pieza.usadas === null ? '–' : String(pieza.usadas)] })))}</div>`
-  const vistas = propio.otras.filter(otra => otra.estado !== 'no_vista')
-  const otras = vistas.length === 0 ? '' : `<div><h3>${esc(l.otras)}${bubble(l.otrasInfo)}</h3>${tabla([l.herramienta, l.dias, l.ultimo], vistas.map(otra => ({ cells: [l.nombres[otra.id], otra.dias === null ? '–' : String(otra.dias), dia(otra.ultimo)], no: otra.estado === 'antes' })))}</div>`
 
-  const fuentes = propio.fuentes === undefined || propio.fuentes.length === 0 ? '' : `<div><h3>${esc(l.fuentes)}${bubble(l.fuentesInfo)}</h3>${tabla([l.fuente, l.dias, l.ultimo], propio.fuentes.map(f => ({ cells: [l.nombresFuente[f.id], f.dias === null ? '–' : String(f.dias), dia(f.ultimo)], no: f.dias === null })))}</div>`
+  return resultados
+}
 
-  return `${resultados}${entorno === '' && otras === '' && fuentes === '' ? '' : `<section class="ent" id="entorno">${fuentes}${entorno}${otras}</section>`}`
+// «Otras IA», under the line of the version: only the tools seen, with their days of the last 60 or, if unknown, the last use.
+export const pieOtras = (propio: Propio | null): string => {
+  const vistas = (propio?.otras ?? []).filter(otra => otra.estado !== 'no_vista')
+  if (vistas.length === 0) return ''
+  const una = (otra: OtraIA) => `${L().nombres[otra.id]} ${otra.dias !== null && otra.dias > 0 ? fmt(otra.dias === 1 ? L().unDia : L().variosDias, { n: otra.dias }) : otra.ultimo === null ? L().antes : fmt(L().ultimo, { d: dia(otra.ultimo) })}`
+
+  return `<br>${esc(`${L().otras}: ${vistas.map(una).join(' · ')}`)}${bubble(L().otrasInfo)}`
 }

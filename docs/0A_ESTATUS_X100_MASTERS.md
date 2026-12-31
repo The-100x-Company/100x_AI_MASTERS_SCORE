@@ -358,7 +358,7 @@ Haiku, ventanas sintéticas de 10 prompts, a través de un subagente y no del pl
 | ADN | Un icono por par: los dos arquetipos en orden fijo. 11 arquetipos dan 55 pares distintos |
 | Nombres | Una mayúscula por palabra (`nombre.ts`). El nombre de una empresa no se toca |
 | Abrir desde la nube, SSH o teléfono | La computadora publica el portal una vez al día como artefacto privado de la persona (`artefacto.ts`). La nube solo lo busca y lo enlaza: no calcula, no registra y no publica. Se apaga con `/masters artefacto no` |
-| Otras IA y entorno | Solo cantidades y fechas, solo en el portal propio. No viajan en ningún sobre ni cambian el puntaje |
+| Otras IA | Segunda línea del pie de «Mi nivel»: días o último uso. No viaja en ningún sobre ni en el artefacto, ni cambia el puntaje |
 | Oficio e impacto | Lecturas aparte del puntaje (`lecturas.ts`) |
 | Impacto comparable | Porcentaje contra la base propia, nunca dinero ni tamaño. Sale de lo que Claude entregó, los prompts y las notas de memoria. Sin confirmar por otra persona vale 25 como máximo |
 
@@ -389,3 +389,15 @@ El artefacto lleva «Mi nivel» y el ranking que la persona ya ve. No lleva la p
 **Comprobado con datos reales:** el puntaje recalculado de cada día coincide con el que la persona vio en los 20 días comparados desde el 1 de diciembre. El nivel real recalculado queda hasta 2 puntos abajo.
 
 **Sin verificar:** una exportación real de claude.ai, una sesión real de Cowork y la banda en la app real. El formato de ambas fuentes no está documentado: si no se reconoce, no cambia nada.
+
+### 0.12 · tercera ronda
+
+| Qué | Cómo |
+|---|---|
+| Evolución en áreas apiladas | `pila.ts` calcula, `evolucion.ts` dibuja. El borde de arriba siempre es una cifra que el portal ya muestra; cada banda es su parte |
+| Áreas de negocio | Dos gráficas: Ocupación y Expertise. Clic en un área: sus subáreas. El área abierta va en la URL (`evo=areas.ventas`) |
+| Ocupación | De una persona, siempre suma 100 %. De un equipo, cada persona vale 1: el borde es el número de personas medidas |
+| Expertise | El borde es la media de las áreas; dentro de un área, el Expertise del área. Se registra desde el primer día con 0.12 |
+| Campana | Superficie 3D: cifra, días y personas. Se gira al arrastrar o con las flechas. «Barras» también es 3D |
+| Tablas retiradas | «Qué partes de Claude cuentan», «Tu entorno de Claude» y «Otras IA». Con ellas sale `entorno.ts` y el registro de uso que solo servía a esa tabla. Cowork y chat siguen contando |
+| 100x | Recibe lo mismo que antes: sus categorías no se abren en dimensiones ni hay áreas en el tiempo |

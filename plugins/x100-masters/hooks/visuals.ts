@@ -23,7 +23,7 @@ import { areasAssets, areasPortalFilter, areasSection, areasTeamSection, clip, t
 import type { AreasPayload } from './areas'
 import { AREAS } from './areas'
 import type { Propio } from './lecturas-view'
-import { LECTURAS_CSS, seccionesPropias, tiraLecturas } from './lecturas-view'
+import { LECTURAS_CSS, pieOtras, seccionesPropias, tiraLecturas } from './lecturas-view'
 import { AREAS_RUBRIC_VERSION } from './areas-rubric'
 import { VERSION } from './version'
 
@@ -979,7 +979,7 @@ const PORTAL_JS = String.raw`(() => {
     el.onclick = e => { const t = e.target && e.target.closest ? e.target.closest('[data-pk]') : null; if (!t) return; e.preventDefault(); if (hasMember(+t.dataset.pk)) location.hash = memberHref(+t.dataset.pk) }
     el.classList.toggle('calc', r.calc); el.classList.add('in')
     el.querySelectorAll('details.ar-row').forEach(d => { if (closed.has(d.dataset.area)) d.open = false })
-    paintAreas(el, EVO.has('areas') || people.some(p => histP(p)) ? histMean(people.filter(inScope).map(histP).filter(Boolean)) : null)
+    paintAreas(el, people.filter(inScope).map(histP).filter(Boolean), true)
   }
   function drawScoped() { drawBody(); drawTeamWeb(); drawGauss(); drawAreasTeam() }
   function redraw() { refresh(); syncSort(); syncBar(); drawHead(); drawScoped() }
@@ -1084,8 +1084,8 @@ const PORTAL_JS = String.raw`(() => {
         '<text class="tw-ax" data-axk="' + esc(axisKey(mode, a)) + '" data-tip="' + esc(label(a) + (mode === 'area' ? NL + T('areaAxisTip') : '') + NL + T(hl === a ? 'axisBack' : 'axisMeasure')) + '" x="' + lx.toFixed(1) + '" y="' + (ly + 4).toFixed(1) + '" text-anchor="' + anchor + '" font-size="' + fs + '" fill="' + (hl === a ? '#E6E8EA' : on ? '#A9ADB1' : '#4B4F55') + '"' + (hl === a ? ' font-weight="600"' : '') + '>' + esc(label(a)) + '</text>'
     })
     const shown = idx.map(k => people[k])
-    const eHas = shown.filter(p => histP(p)).length > 0, eHtml = eHas && EVO.has('equipo') ? evoTeam(idx, axes, mode, label) : ''
-    setSw(TW.querySelector('.evo-sw'), eHas, EVO.has('equipo') && eHas)
+    const eAll = evoTeam(idx, mode), eHtml = EVO.has('equipo') ? eAll : ''
+    setSw(TW.querySelector('.evo-sw'), eAll !== '', eHtml !== '')
     const withData = shown.filter(p => axes.some(a => val(p, a) > 0))
     const legendBox = TW.querySelector('.tw-lg')
     if (withData.length < 2) {
@@ -1202,7 +1202,11 @@ const PORTAL_JS = String.raw`(() => {
     let stats = null
     const eHas = scoped.filter(x => histP(x.p)).length > 2, eOn = eHas && EVO.has('campana')
     setSw(GA.querySelector('.evo-sw'), eHas, eOn)
-    if (eOn) g += gview === 'cats' ? CAT_IDS.map((c, i) => evoFan(scoped, evoKey('cat:' + c), 100, { x0: (i % 2) * 640, y0: Math.floor(i / 2) * 480, w: 640, h: 480, title: (CATS[c] || [c])[0] })).join('') : evoFan(scoped, evoKey(measure), measureHi(), { x0: 0, y0: 0, w: W, h: H })
+    G3.length = 0
+    GA.classList.toggle('ev', eOn)
+    // On a phone the drawing is smaller, not its letters: one bell under the other.
+    const movil = innerWidth < 720, eW = movil ? 460 : gview === 'cats' ? 640 : W, eH = movil ? 380 : gview === 'cats' ? 480 : H, eCats = gview === 'cats' ? CAT_IDS : [null]
+    if (eOn) g = g.replace('0 0 ' + W + ' ' + H, '0 0 ' + (movil ? eW : W) + ' ' + (movil ? eH * eCats.length : H)) + eCats.map((c, i) => campana3d(scoped, evoKey(c ? 'cat:' + c : measure), c ? 100 : measureHi(), { x0: movil ? 0 : (i % 2) * eW, y0: movil ? i * eH : Math.floor(i / 2) * eH, w: eW, h: eH, title: c ? (CATS[c] || [c])[0] : '' })).join('')
     else if (gview === 'cats') {
       CAT_IDS.forEach((c, i) => {
         const all = scoped.map(x => ({ p: x.p, k: x.k, v: catVal(x.p, c) })).filter(x => x.v !== null)
@@ -1876,7 +1880,7 @@ ${talent === null ? '' : `<section class="talent" id="talento">${talentBox(talen
 <section class="buddies" id="buddies" hidden><div class="bd"><h3>${esc(PG.mateTitle)}</h3><div id="bd-mate"></div></div><div class="bd"><h3>${esc(PG.masterTitle)}</h3><div id="bd-master"></div></div></section>
 ${areasSection(areas?.view ?? null, areas?.evidence ?? {}) /* areas: end of «Mi nivel» */}
 ${propio === null ? '' : seccionesPropias(propio)}
-<footer>${esc(fmt(PG.footer, { version: VERSION, n: numero(profile.prompts), days: profile.days }))}</footer>
+<footer>${esc(fmt(PG.footer, { version: VERSION, n: numero(profile.prompts), days: profile.days }))}${pieOtras(propio)}</footer>
 </div>
 ${company || x100 ? `<section id="pane-rank" class="rank" hidden>
 <div id="rank-main">
