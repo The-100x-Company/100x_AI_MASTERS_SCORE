@@ -99,6 +99,7 @@ const blank = { dias: null as unknown as number, yo: false }
 
 const usuarioDe = (person: Persona): Usuario => ({
   ...blank,
+  ...(person.historia === undefined ? {} : { historia: person.historia }),
   nombre: person.nombre ?? person.usuario,
   dia: person.dia,
   nn: person.usuario.replace(/[^0-9]/g, ''),
@@ -116,7 +117,7 @@ const usuarioDe = (person: Persona): Usuario => ({
 const filaDe = (org: Organizacion): FilaOrg => {
   const puntaje = round1(org.media ?? 0)
 
-  return { ...blank, potencial: org.real === null ? null : { puntaje: round1(org.real) }, nombre: org.org, org: org.id, activos: org.activos, puntaje, nivel: levelName(puntaje), categorias: org.categorias, metricas: pairs(org.niveles) }
+  return { ...blank, ...(org.historia === undefined ? {} : { historia: org.historia }), potencial: org.real === null ? null : { puntaje: round1(org.real) }, nombre: org.org, org: org.id, activos: org.activos, puntaje, nivel: levelName(puntaje), categorias: org.categorias, metricas: pairs(org.niveles) }
 }
 
 const byScore = (a: TeamPerson, b: TeamPerson) => b.puntaje - a.puntaje || (a.nombre < b.nombre ? -1 : a.nombre > b.nombre ? 1 : 0)

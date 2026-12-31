@@ -1,8 +1,9 @@
 import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-import { b64u, huellaOrg, parseLlave, personaK, pruebaDe } from './cripto'
+import { abre, b64u, huellaOrg, parseLlave, personaK, pruebaDe } from './cripto'
 import { personaOf } from './hash'
 import { SCALE_VERSION, dayKey } from './score'
+import { aadDe } from './sobres'
 import { portalFiles } from './visuals'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 
@@ -140,7 +141,11 @@ test('round trip: the mod registers with its public key, sends sealed envelopes 
   expect(envia.length).toBeGreaterThan(0)
   for (const call of envia) {
     expect(JSON.parse(call.body).p_llave).toBe('tok-123')
-    for (const secret of ['Ana Ruiz', 'Ana', 'ana.ruiz', EMAIL, PERSONA, 'puntaje', 'nombre', 'resumen', 'recomendaciones', 'consumo', b64u(KEY_BYTES)]) expect(call.body.includes(secret)).toBe(false)
+    // Three letters turn up by chance in the sealed text (about 2 runs in 100): «Ana» is looked for in everything that is not sealed.
+    const claro = call.body.replace(/"[a-z]\d\.[A-Za-z0-9_.-]{40,}"/g, '""')
+    expect(claro.length).toBeLessThan(call.body.length / 2)
+    expect(claro.includes('Ana')).toBe(false)
+    for (const secret of ['Ana Ruiz', 'ana.ruiz', EMAIL, PERSONA, 'puntaje', 'nombre', 'resumen', 'recomendaciones', 'consumo', b64u(KEY_BYTES)]) expect(call.body.includes(secret)).toBe(false)
     // Only the day of the send in plain.
     for (const sobre of JSON.parse(call.body).p_sobres as { enviado: string }[]) expect(sobre.enviado).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   }
@@ -389,6 +394,15 @@ test('0.9.2: while the sweep is still open (another session holds it), a send ca
   expect(h.mem.get('reenvio') ?? []).toEqual([])
 })
 
+test('0.12: a past day resent with the score alone does not take the place of its whole envelope still in the queue', async ($, on) => {
+  const ayer = dayKey(Date.now() - DAY)
+  const entero = { esquema: 'x100-masters/6', version: '0.12.0', herramienta: 'claude-code', dia: ayer, llave_id: 'k1', enviado: ayer, cifrado: 's1.entero', cifrado_admin: 's1.admin' }
+  const h = harness($, on, { key: true, store: [['scoreLog', pastLog(3)], ['outbox', { [SLOT]: [entero] }]] })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length >= 4)
+  expect(h.sobres.filter(sobre => sobre.dia === ayer).map(sobre => sobre.cifrado)).toEqual(['s1.entero'])
+})
+
 // ---- 0.10: Score abierto
 
 type Ultimo = { dia: string; ve: string; solo: boolean; claro: { cifrado: Record<string, unknown>; cifrado_admin?: Record<string, unknown>; copia_100x?: Record<string, unknown> } }
@@ -569,4 +583,14 @@ test('0.10 (D14): a person who is on their own is not retired from the community
   await h.tenPrompts()
   await wait(() => h.sobres.length > 0)
   expect(h.calls.some(call => /retira_solo/.test(call.url))).toBe(false)
+})
+
+test('0.12: a past day resent by an account that hides its combined score carries its own score, never the combined one', async ($, on) => {
+  const ayer = dayKey(Date.now() - DAY)
+  const h = harness($, on, { key: true, store: [['scoreLog', { [ayer]: { real: 90, actual: 90, propio: 30, escala: SCALE_VERSION } }]] })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length >= 2)
+  const sobre = h.sobres.find(item => item.dia === ayer)!
+  const claro = abre([parseLlave(KEY_TEXT)!], aadDe(EMPRESA, PK, 'claude-code', ayer, 'cifrado'), String(sobre.cifrado))
+  expect(claro).toContain('"puntaje":30')
 })

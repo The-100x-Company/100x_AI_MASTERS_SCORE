@@ -6,6 +6,7 @@ import type { Team } from '../types'
 import { AREAS, SUBAREAS, cutsFor, levelOf } from './areas'
 import type { AreasPayload, Perfil } from './areas'
 import type { SeniorityId } from './baseline'
+import { evoSwitch } from './evolucion'
 import { c, fmt, t } from './i18n'
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -50,7 +51,7 @@ type Row = { id: string; name: string; hace: number; apto: number; tip?: string;
 
 const subRows = (rows: readonly Row[]) =>
   rows
-    .map((row, k) => `<div class="ar-sub${row.hace === 0 && row.apto === 0 ? ' z' : ''}"${row.tip === undefined ? '' : ` data-tip="${esc(row.tip)}"`}><span class="ar-n">${esc(row.name)}</span>${bar(row.hace, row.apto, k)}${values(row.hace, row.apto)}${row.extra ?? ''}</div>`)
+    .map((row, k) => `<div class="ar-sub${row.hace === 0 && row.apto === 0 ? ' z' : ''}" data-sub="${row.id}"${row.tip === undefined ? '' : ` data-tip="${esc(row.tip)}"`}><span class="ar-n">${esc(row.name)}</span>${bar(row.hace, row.apto, k)}${values(row.hace, row.apto)}${row.extra ?? ''}</div>`)
     .join('')
 
 const areaRow = (area: (typeof AREAS)[number], k: number, hace: number, apto: number, subs: readonly Row[], extra = '') =>
@@ -61,12 +62,12 @@ export const areasTools = () => `<div class="ar-tools"><button type="button" cla
 const legendHtml = (tip: string) => `<div class="ar-lg"><span class="lg-h"><i class="h"></i>${ocupacion()}</span><span class="lg-p"><i class="p"><i class="t"></i></i><b>◆</b> ${expertise()}</span>${bubble(tip)}</div>`
 export const areasLegend = () => legendHtml(areasLegendTip())
 export const areasLegendThem = () => legendHtml(areasLegendTipThem())
-const legend = () => `<div class="ar-ctl">${areasLegend()}${areasTools()}</div>`
+const legend = () => `<div class="ar-ctl">${areasLegend()}${evoSwitch('areas')}${areasTools()}</div>`
 // 0.6.2: the team's rows show the whole population (AREAS_JS `dist`), so its legend reads the distribution.
 export const areasDistNote = () => t().areas.notaDistribucion
 export const areasLegendTipTeam = () => fmt(t().areas.leyendaTipEquipo, { ocup: ocupacion(), expert: expertise(), nota: areasDistNote(), ellos: areasLegendTipThem() })
 export const areasLegendTeam = () => `<div class="ar-lg"><span class="lg-d"><i class="d"></i>${ocupacion()}<small>${areasDistNote()}</small></span><span class="lg-k"><i class="k"><i></i><i></i><i></i></i>${expertise()}</span><span class="lg-m"><i class="m"></i>${t().areas.promedio}</span>${bubble(areasLegendTipTeam())}</div>`
-const legendTeam = () => `<div class="ar-ctl">${areasLegendTeam()}${areasTools()}</div>`
+const legendTeam = () => `<div class="ar-ctl">${areasLegendTeam()}${evoSwitch('areas')}${areasTools()}</div>`
 
 const perfilLine = (perfil: Perfil, fuertes: readonly string[]) => {
   const x = t().areas.perfil
@@ -322,10 +323,10 @@ export const AREAS_JS = String.raw`(() => {
   const bar = (h, p, k) => '<span class="ar-bar" style="--k:' + k + '" role="img" aria-label="' + esc(HACE + ' ' + h + ', ' + PIENSA + ' ' + p) + '"><i class="h" style="width:' + pct(h) + '%"></i>' + (p > 0 ? '<i class="t" style="left:' + pct(p) + '%"></i>' : '') + '</span>'
   const vals = (h, p) => '<span class="ar-v"><b data-tip="' + HACE + '">' + pct(h) + '</b><em data-tip="' + PIENSA + '"><i class="dm"></i>' + pct(p) + '</em></span>'
   const lvl = (score, sub) => { const b = BANDS[sub] || BAND; const at = b.findIndex((x, i) => score >= x[0] && (score < x[1] || i === 4)); return at < 0 ? 0 : at }
-  const subRows = rows => rows.map((r, k) => '<div class="ar-sub' + (r.h === 0 && r.p === 0 ? ' z' : '') + '"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '><span class="ar-n">' + esc(r.name) + '</span>' + (r.viz || bar(r.h, r.p, k)) + vals(r.h, r.p) + (r.extra || '') + '</div>').join('')
+  const subRows = rows => rows.map((r, k) => '<div class="ar-sub' + (r.h === 0 && r.p === 0 ? ' z' : '') + '"' + (r.id ? ' data-sub="' + r.id + '"' : '') + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : '') + '><span class="ar-n">' + esc(r.name) + '</span>' + (r.viz || bar(r.h, r.p, k)) + vals(r.h, r.p) + (r.extra || '') + '</div>').join('')
   const row = (a, k, h, p, subs, extra, viz) => '<details class="ar-row" open style="--c:' + a.color + '" data-area="' + a.id + '"><summary><span class="ar-n">' + esc(a.name) + '</span>' + (viz || bar(h, p, k)) + vals(h, p) + (extra || '') + chev + '</summary><div class="ar-subs">' + subRows(subs) + '</div></details>'
-  const ctl = '<div class="ar-ctl">' + (M.legend || '') + (M.tools || '') + '</div>'
-  const ctlTeam = '<div class="ar-ctl">' + (M.legendTeam || '') + (M.tools || '') + '</div>'
+  const ctl = '<div class="ar-ctl">' + (M.legend || '') + (M.evo || '') + (M.tools || '') + '</div>'
+  const ctlTeam = '<div class="ar-ctl">' + (M.legendTeam || '') + (M.evo || '') + (M.tools || '') + '</div>'
   const calc = small => '<div class="ar-perfil calc"><small>' + small + '</small><b>' + XP.calculando + '</b><span class="ar-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>'
   const byPair = (x, y) => y.h - x.h || y.p - x.p
   const two = (o, id) => (o && o[id]) || [0, 0]
@@ -335,7 +336,7 @@ export const AREAS_JS = String.raw`(() => {
     const rows = order.map((area, k) => {
       const subs = S.filter(sub => sub.area === area.id).map(sub => {
         const v = two(s, sub.id), h = v[0], p = v[1]
-        return { name: sub.name, h, p, tip: h === 0 && p === 0 ? '' : HACE + ': ' + (ANC[lvl(h, sub.id)] || '') + ' (' + pct(h) + ')\n' + PIENSA + ': ' + (ANC[lvl(p, sub.id)] || '') + ' (' + pct(p) + ')' }
+        return { id: sub.id, name: sub.name, h, p, tip: h === 0 && p === 0 ? '' : HACE + ': ' + (ANC[lvl(h, sub.id)] || '') + ' (' + pct(h) + ')\n' + PIENSA + ': ' + (ANC[lvl(p, sub.id)] || '') + ' (' + pct(p) + ')' }
       }).sort(byPair)
       const v = two(a, area.id)
       return row(area, k, v[0], v[1], subs, '')
@@ -362,7 +363,7 @@ export const AREAS_JS = String.raw`(() => {
     const items = A.map(area => ({ area, mean: mean(x => (x.a || {})[area.id]), strong: people.filter(p => (p.areas.fuertes || []).indexOf(area.id) >= 0).length, master: master(x => two(x.a, area.id)[0]),
       subs: S.filter(sub => sub.area === area.id).map(sub => ({ sub, mean: mean(x => (x.s || {})[sub.id]), master: master(x => two(x.s, sub.id)[0]) })) }))
     const rows = items.slice().sort((x, y) => y.mean[0] - x.mean[0] || y.strong - x.strong).map((it, k) => {
-      const subs = it.subs.map(x => ({ name: x.sub.name, h: x.mean[0], p: x.mean[1], viz: people.length ? dist(pop(y => (y.s || {})[x.sub.id]), it.area.color, false) : '', tip: x.master === null ? '' : fmt(XE.master, { nombre: x.master }) })).sort(byPair)
+      const subs = it.subs.map(x => ({ id: x.sub.id, name: x.sub.name, h: x.mean[0], p: x.mean[1], viz: people.length ? dist(pop(y => (y.s || {})[x.sub.id]), it.area.color, false) : '', tip: x.master === null ? '' : fmt(XE.master, { nombre: x.master }) })).sort(byPair)
       const extra = '<span class="ar-who" data-tip="' + esc(it.master === null ? XE.sinMaster : fmt(XE.master, { nombre: it.master })) + '">' + it.strong + '<small> ' + XE.fuertes + '</small></span>'
       return row(it.area, k, it.mean[0], it.mean[1], subs, extra, people.length ? dist(pop(y => (y.a || {})[it.area.id]), it.area.color, true) : '')
     }).join('')
@@ -370,7 +371,7 @@ export const AREAS_JS = String.raw`(() => {
     const head = people.length === 0 ? calc(XP.equipo) : '<div class="ar-perfil"><small>' + fmt(people.length === 1 ? XE.unaPersona : XE.variasPersonas, { n: people.length }) + '</small><b>' + esp + ' · ' + gen + '</b><span>' + XP.especialistasGeneralistas + '</span></div>'
     return { calc: people.length === 0, html: '<div class="tw-k">' + XE.soloAdmins + '</div><div class="ar-head"><h3>' + esc(M.teamTitle || '') + bubble(M.teamAbout || '') + '</h3>' + head + '</div>' + ctlTeam + '<div class="ar-list">' + rows + '</div>' }
   }
-  window.X100_AREAS = { person, team }
+  window.X100_AREAS = { person, team, ids: { a: A, s: S, o: HACE, e: PIENSA } }
   // «Expandir todo» / «Colapsar todo»: one listener for every table, present or injected later.
   document.addEventListener('click', e => {
     const b = e.target && e.target.closest ? e.target.closest('.ar-all') : null
@@ -391,6 +392,7 @@ export const areasMeta = () => ({
   band: cutsFor().bands,
   bands: Object.fromEntries(SUBAREAS.map(sub => [sub.id, cutsFor(sub.id).bands])),
   tools: areasTools(),
+  evo: evoSwitch('areas'),
   legend: areasLegendThem(),
   legendTeam: areasLegendTeam(),
   ocup: ocupacion(),

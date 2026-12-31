@@ -107,6 +107,33 @@ export const panel = {
     dominiosTope: 'Máximo {max} dominios. No se cambió nada.',
     noExiste: 'La empresa de esta invitación no existe todavía. Pide una línea nueva a tu admin.',
   },
+  // 0.12: el artefacto privado y los resultados de negocio.
+  // 0.12: `/masters chat`: suma el chat de claude.ai con la exportación oficial de la persona.
+  chat: {
+    pasos: 'Para sumar tu chat de Claude:\n1. En claude.ai abre Settings › Privacy y oprime «Export data».\n2. Descarga el ZIP que llega a tu correo (el enlace vence en 24 horas).\n3. Escribe otra vez /masters chat\nEn Team o Enterprise, el Owner activa antes «Allow members to export their own data».',
+    sumado: 'Sumé tu chat: {prompts} prompts en {dias} días. Tu puntaje se recalcula ahora. El ZIP sigue en tus descargas: bórralo si quieres.',
+    noAbre: 'El ZIP no trae conversaciones que pueda leer. No cambié nada.',
+    noEsZip: 'Dame la ruta del ZIP: /masters chat C:\\ruta\\data.zip',
+    otraCuenta: 'Esa exportación es de otra cuenta de Claude. No cambié nada.',
+    quitado: 'Quité tu chat del puntaje. El nivel real, el ADN y las áreas conservan lo ya leído.',
+    nube: 'Hazlo en tu computadora: el ZIP y tu historial están ahí.',
+  },
+  artefacto: {
+    listo: 'Tu AI Score quedó como artefacto privado: ábrelo desde la nube o tu teléfono. Para quitarlo: /masters artefacto no',
+    falta: 'Ábrelo una vez en tu computadora: después lo verás también aquí.',
+    ver: 'Abrir como artefacto ↗',
+    si: 'Tu AI Score se guarda como artefacto privado una vez al día.',
+    no: 'Ya no se actualiza el artefacto. El que existe sigue en claude.ai › Artefactos: bórralo ahí si no lo quieres.',
+  },
+  impacto: {
+    titulo: 'Resultados de negocio',
+    propuesto: '{indicador}: {base} → {hoy} {unidad} ({mejora} %)',
+    publicar: 'Publicar en mi empresa', descartar: 'Descartar', confirmar: 'Confirmar',
+    publicado: 'Publicado. Cuenta completo cuando alguien de tu empresa lo confirme.',
+    confirmado: 'Confirmado.',
+    falla: 'No se pudo guardar. Vuelve a intentarlo.',
+    falta: 'El servidor todavía no recibe resultados.',
+  },
   llave: {
     invalida: 'Llave no válida',
     sinEmpresa: 'Esta cuenta no pertenece a una empresa registrada',
@@ -119,7 +146,7 @@ export const panel = {
     origenManaged: 'Llave {id} leída de Managed settings (la entrega la organización de Claude).',
     origenEquipo: 'Llave {id} guardada en este equipo con /masters-llave.',
     origenSettings: 'Llave {id} leída de ~/.claude/settings.json (respaldo de la primera organización que la usó).',
-    origenNinguna: 'Sin llave de empresa para esta cuenta: usas AI Score en modo personal (tu score es solo tuyo y 100x recibe la copia anónima). Para el ranking de tu equipo, pega la línea /masters-llave que te dio tu admin.',
+    origenNinguna: 'Sin llave de empresa para esta cuenta: usas AI Score en modo personal (tu score es solo tuyo y 100x recibe su copia). Para el ranking de tu equipo, pega la línea /masters-llave que te dio tu admin.',
     solicitada: 'Llave {id} guardada. Se pidió el alta de {dominio} en 100x: queda por confirmar. Mientras tanto usas AI Score en modo personal; el ranking se activa solo cuando 100x la apruebe.',
     yaExiste: 'El dominio {dominio} ya está dado de alta con otra llave: no se guardó. Pide a tu admin la línea /masters-llave vigente.',
     noGuarda: 'No se pudo guardar la llave en este equipo. Vuelve a intentarlo.',

@@ -163,7 +163,7 @@ test('0.10: the tab shows the name a copy carries instead of «Usuario NN», and
   expect(sin?.usuario).toMatch(/^Usuario 01$/)
   const con = construyeGlobal({ filas: [conExtras({ nombre: '  Ana <b>Ruiz</b> ', combinado: { puntaje: 74, nivel: 'Transformador', categorias: { herramienta: 80, estructura: 70, sistema: null, valor: 'x' }, cuentas: 2 } })] }, PRIVATE, HOY).organizaciones[0]?.personas[0]
   // Markup characters never reach the tab; the numbering stays under it.
-  expect(con?.nombre).toBe('Ana bRuiz/b')
+  expect(con?.nombre).toBe('Ana Bruiz/b')
   expect(con?.usuario).toBe('Usuario 01')
   expect(con?.combinado).toEqual({ puntaje: 74, nivel: 'Transformador', categorias: { herramienta: 80, estructura: 70, sistema: null, valor: null }, cuentas: 2 })
   // A combined profile with no score is not one.

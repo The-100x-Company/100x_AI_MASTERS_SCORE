@@ -2,8 +2,12 @@
 // `x100_masters_equipo` used to compute (people ordered, mean and «master» per metric and per category) is computed here
 // the same way: deploy/sql/0008_x100_masters_areas.sql is the reference. Pure: no `$`, no clock.
 import type { Category, Consumo, Team, TeamPerson, TeamTalent, AreasPayload } from '../types'
+import { normalizaNombre } from './nombre'
+import { deDias, parseHistoria, puntoDe } from './historia'
+import type { Historia, Medido, Punto } from './historia'
 import { abre } from './cripto'
 import type { Llave } from './cripto'
+import { AREAS_RUBRIC_VERSION } from './areas-rubric'
 import { CATEGORIES, levelName } from './rubric'
 import { HERRAMIENTA, aadDe } from './sobres'
 import type { CifradoAdmin, Combinado } from './sobres'
@@ -75,7 +79,7 @@ const personOf = (fila: FilaEquipo, cifrado: Record<string, unknown>, admin: Rec
   const potencial = potencialOf(cifrado.potencial)
   const merged = isObject(cifrado.combinado) && num(cifrado.combinado.puntaje) !== null
   const person: TeamPerson = {
-    nombre: cifrado.nombre.slice(0, 60),
+    nombre: normalizaNombre(cifrado.nombre).slice(0, 60),
     puntaje,
     nivel: str(cifrado.nivel, 80) ?? levelName(puntaje),
     categorias: categoriesOf(cifrado.categorias),
@@ -88,6 +92,8 @@ const personOf = (fila: FilaEquipo, cifrado: Record<string, unknown>, admin: Rec
     talento: talentoOf(cifrado.talento),
     areas: areasOf(cifrado.areas),
   }
+  const historia = parseHistoria(cifrado.historia)
+  if (historia !== null) person.historia = historia
   if (merged) {
     const found = cifrado.combinado as Record<string, unknown>
     person.combinado = { puntaje: found.puntaje as number, nivel: str(found.nivel, 80) ?? undefined, categorias: categoriesOf(found.categorias), cuentas: num(found.cuentas) ?? 2, ...(num(found.real) === null ? {} : { real: num(found.real) as number }) }
@@ -139,11 +145,11 @@ const sinHistoria = (person: TeamPerson) => person.puntaje === 0 && person.dias 
 
 // 0.11: the caller's own row, as this computer has it now: the server's one is as old as the last send, or came from another install with
 // less history. Only when this computer knows at least as many days of use. The order and the means follow.
-export const conLocal = (team: Team, local: Pick<TeamPerson, 'nombre' | 'puntaje' | 'nivel' | 'categorias' | 'potencial' | 'dias' | 'dia' | 'metricas'> & { combinado?: TeamPerson['combinado'] }): Team => {
+export const conLocal = (team: Team, local: Pick<TeamPerson, 'nombre' | 'puntaje' | 'nivel' | 'categorias' | 'potencial' | 'dias' | 'dia' | 'metricas' | 'historia'> & { combinado?: TeamPerson['combinado'] }): Team => {
   const own = team.personas.find(person => person.yo)
   if (local.dias === 0 || (own !== undefined && own.dias > local.dias)) return team
   const { combinado: _viejo, ...base } = own ?? { yo: true }
-  const mine: TeamPerson = { ...base, ...local, nombre: own?.nombre ?? local.nombre, yo: true }
+  const mine: TeamPerson = { ...base, ...local, nombre: own?.nombre ?? normalizaNombre(local.nombre), yo: true }
   if (mine.combinado === undefined || mine.combinado === null) delete mine.combinado
   const personas = [...team.personas.filter(person => !person.yo), mine].sort((a, b) => orderKey(b) - orderKey(a) || b.puntaje - a.puntaje)
   const { estado: _estado, ...rest } = team
@@ -151,8 +157,26 @@ export const conLocal = (team: Team, local: Pick<TeamPerson, 'nombre' | 'puntaje
   return { ...rest, personas, ...calculaMedias(personas) }
 }
 
+// 0.12: the answer of `x100_masters_pasado` (0017) → what each person's envelopes said, week by week. Areas read with another rubric are left out.
+export const pasadoDe = (respuesta: Pick<RespuestaEquipo, 'empresa_id' | 'filas'>, llaves: readonly Llave[]): Record<string, Historia> => {
+  const dias: Record<string, Record<string, Punto>> = {}
+  for (const fila of Array.isArray(respuesta.filas) ? respuesta.filas : []) {
+    const dia = String(fila.dia ?? '').slice(0, 10)
+    const cifrado = typeof fila.cifrado === 'string' ? parse(abre(llaves, aadDe(respuesta.empresa_id ?? '', fila.persona, fila.herramienta ?? HERRAMIENTA, dia, 'cifrado'), fila.cifrado)) : null
+    const p = cifrado === null ? null : personOf(fila, cifrado, null)
+    if (p === null || (p.puntaje === 0 && p.potencial === null)) continue
+    const talento = p.talento?.listo === true && Object.keys(p.talento.puntajes).length > 0 ? { ready: true, scores: p.talento.puntajes, top: p.talento.top.map(id => ({ id })) } : null
+    const areas = p.areas?.v.startsWith(`${AREAS_RUBRIC_VERSION}.`) === true ? p.areas : null
+    const punto = puntoDe({ score: p.puntaje, categories: p.categorias, metrics: Object.entries(p.metricas ?? {}).map(([id, [level, potential]]) => ({ id, level, potential })), potential: typeof p.potencial?.puntaje === 'number' ? { score: p.potencial.puntaje, categories: p.potencial.categorias } : null } as unknown as Medido, talento as unknown as Parameters<typeof puntoDe>[1], areas)
+    const suyos = (dias[fila.persona] ??= {})
+    suyos[dia] = { ...(suyos[dia] ?? {}), ...punto }
+  }
+
+  return Object.fromEntries(Object.entries(dias).map(([persona, suyos]) => [persona, deDias(suyos)]))
+}
+
 // `propia`: the day and the days of use of the caller's own row on the server, whatever is drawn.
-export type Equipo = { team: Team; abiertas: number; omitidas: number; propia: { dia: string; dias: number } | null }
+export type Equipo = { team: Team; abiertas: number; omitidas: number; propia: { dia: string; dias: number; areas?: true } | null }
 
 // Opens every row with the company key (the current one, then the previous one during a rotation) and builds the Team.
 // `propio`: the combined profile of the caller, already opened (design section 6).
@@ -171,6 +195,7 @@ export const construyeEquipo = (respuesta: RespuestaEquipo, llaves: readonly Lla
     const cifrado = parse(text)
     const extra = admin && typeof fila.cifrado_admin === 'string' ? parse(abre(llaves, aad('admin'), fila.cifrado_admin)) : null
     const person = cifrado === null ? null : personOf(fila, cifrado, extra)
+    if (person !== null) person.id = fila.persona
     if (person === null) {
       omitidas += 1
       continue
@@ -197,5 +222,5 @@ export const construyeEquipo = (respuesta: RespuestaEquipo, llaves: readonly Lla
 
   const mia = [...latest.values()].find(item => item.persona.yo)
 
-  return { team, abiertas: personas.length, omitidas, propia: mia === undefined ? null : { dia: mia.fila.dia, dias: mia.persona.dias } }
+  return { team, abiertas: personas.length, omitidas, propia: mia === undefined ? null : { dia: mia.fila.dia, dias: mia.persona.dias, ...(mia.persona.areas?.listo === true ? { areas: true as const } : {}) } }
 }

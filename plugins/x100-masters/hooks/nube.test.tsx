@@ -6,6 +6,8 @@ import type { ResumenEquipo } from './enlace'
 import { conLocal, construyeEquipo } from './equipo'
 import { construyeGlobal } from './global'
 import { personaOf } from './hash'
+import { serieDe } from './historia'
+import type { Historia } from './historia'
 import { SCALE_VERSION, dayKey, emptyDay } from './score'
 import type { Usage } from './score'
 import { aadCopia, aadDe } from './sobres'
@@ -31,14 +33,15 @@ const wait = async (until: () => boolean) => {
 const baseName = (path: string) => /[^\\/]+$/.exec(path)?.[0] ?? path
 const fila = (persona: string, yo: boolean, dia: string, datos: Record<string, unknown>) => ({ persona, yo, herramienta: 'claude-code', dia, enviado: `${dia}T10:00:00Z`, cifrado: sella(KISM, aadDe(EMPRESA, persona, 'claude-code', dia, 'cifrado'), JSON.stringify({ nivel: '', categorias: {}, metricas: [], potencial: null, licencia: null, talento: null, areas: null, tendencia: {}, ...datos })) })
 
-type Opciones = { settings?: Record<string, string>; usage?: Usage; filas?: unknown[]; interna?: boolean; llaveros?: Record<string, unknown>; bws?: boolean }
+type Opciones = { settings?: Record<string, string>; usage?: Usage; filas?: unknown[]; interna?: boolean; llaveros?: Record<string, unknown>; bws?: boolean; pasado?: unknown[]; cae?: boolean }
 const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], o: Opciones = {}) => {
   const mem = new Map<string, unknown>([['barrido', `v4-${SCALE_VERSION}`], ['areasFallo', Date.now()], ['avisoVisto', 1], ['usage', o.usage ?? {}]])
   const files = new Map<string, string>([['remote-settings.json', JSON.stringify({ env: { X100_SCORE_KEY: texto(KISM) } })], ...(o.settings === undefined ? [] : [['settings.json', JSON.stringify({ env: o.settings })] as [string, string]]), ...(o.llaveros === undefined ? [] : [['x100-score-keys.json', JSON.stringify(o.llaveros)] as [string, string]])])
   const calls: { url: string; body: Record<string, unknown> }[] = []
   const modelo: unknown[] = []
   const procesos: string[][] = []
-  on('ui.toast', () => ({ value: undefined }) as never)
+  const toasts: string[] = []
+  on('ui.toast', (_$, e) => { toasts.push(String((e as unknown as { text?: unknown }).text)); return { value: undefined } as never })
   // The real store copies what it hands over and takes a moment.
   on('store.get', async (_$, e) => { const found = structuredClone(mem.get(e.key)); await new Promise(resolve => setTimeout(resolve, 1)); return { value: found } })
   on('store.set', (_$, e) => { mem.set(e.key, e.value); return { value: undefined } })
@@ -63,6 +66,8 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], o: Opc
       ? reply({ llave: 'tok-100', empresa: '100x', empresa_id: E100, ranking: 'Ranking 100x', interna: o.interna !== false })
       : reply({ llave: 'tok-ism', empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', interna: false, ve_100x: 'todo', combina: true })
     if (/_envia$/.test(e.url)) return reply({ guardados: 1 })
+    if (/equipo2$/.test(e.url) && o.cae === true) return { deny: 'offline' }
+    if (/_pasado$/.test(e.url) && o.pasado !== undefined) return reply({ empresa_id: EMPRESA, filas: o.pasado })
     if (/equipo2$/.test(e.url)) return reply({ empresa: 'Acme SA', empresa_id: EMPRESA, admin: true, corte: new Date().toISOString(), filas: o.filas ?? [] })
     // As the real `llave_interna`: only a token of 100x's own company and the secret of the private key.
     if (/_global$/.test(e.url)) {
@@ -79,7 +84,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], o: Opc
   const panel = () => $.command.run({ command: 'masters', args: '' } as Parameters<typeof $.command.run>[0])
   const de = (name: string) => calls.filter(call => call.url.endsWith(`x100_masters_${name}`))
 
-  return { mem, files, calls, modelo, procesos, prompts, panel, de }
+  return { mem, files, calls, toasts, modelo, procesos, prompts, panel, de }
 }
 
 test('a cloud container neither registers nor sends, and calls no model', async ($, on) => {
@@ -143,6 +148,70 @@ test('an install with one day of use does not write over a recent row that knows
     await new Promise(resolve => setTimeout(resolve, 150))
     expect([conocidos, hace, h.de('envia').length > antes]).toEqual([conocidos, hace, envia])
   }
+})
+
+test('0.12: an install that still reads its own history does not write over a row that has its business areas; once it has them, it sends', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const areas = { v: 'r4.b4', listo: true, perfil: 'generalista', fuertes: [], a: { ventas: [100, 60] }, s: {}, frases: 90 }
+  const h = harness($, on, { usage: dias(20), filas: [fila(PK, true, dayKey(Date.now() - DAY), { nombre: 'Ana', puntaje: 48, dias: 10, areas })] })
+  await h.prompts(10)
+  await wait(() => h.de('equipo2').length > 0)
+  await new Promise(resolve => setTimeout(resolve, 200))
+  expect(h.de('envia').length).toBe(0)
+  h.mem.set('areas', { v: 'r4', deep: true })
+  await h.prompts(10)
+  await wait(() => h.de('envia').length > 0)
+  expect(h.de('envia').length).toBeGreaterThan(0)
+})
+
+test('0.12: when the server does not say what it has, an install with little history waits instead of writing over it', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { cae: true })
+  await h.prompts(10)
+  await wait(() => h.de('equipo2').length > 0)
+  await new Promise(resolve => setTimeout(resolve, 200))
+  expect(h.de('envia').length).toBe(0)
+})
+
+test('0.12: a company key that does not arrive this time does not move the person to «Comunidad»', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { usage: dias(20) })
+  h.files.delete('remote-settings.json')
+  h.mem.set('altas', { [personaOf(EMAIL)]: { at: Date.now(), empresa: 'Acme SA', empresa_id: EMPRESA } })
+  h.mem.set('ultimoEnvio', { dia: dayKey(Date.now() - DAY), enviado: '', ve: 'todo', solo: false, claro: {} })
+  await h.prompts(10)
+  await new Promise(resolve => setTimeout(resolve, 250))
+  expect([h.de('registro_solo').length, h.de('envia').length]).toEqual([0, 0])
+  // Control: after a week without the key, the person goes on alone.
+  h.mem.set('ultimoEnvio', { dia: dayKey(Date.now() - 8 * DAY), enviado: '', ve: 'todo', solo: false, claro: {} })
+  await h.prompts(10)
+  await wait(() => h.de('registro_solo').length > 0)
+  expect(h.de('registro_solo').length).toBeGreaterThan(0)
+})
+
+test('0.12: the past the server keeps reaches the ranking and this computer\'s history, asked once a day; without the function nothing changes', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const areas = (e: number) => ({ v: 'r4.b4', listo: true, perfil: 'generalista', fuertes: [], a: { ventas: [100, e] }, s: {}, frases: 90 })
+  const hace = (n: number) => dayKey(Date.now() - n * DAY)
+  const o: Opciones = { usage: dias(20), filas: [fila(PK, true, hace(1), { nombre: 'Ana', puntaje: 48, dias: 20 }), fila('b'.repeat(64), false, hace(1), { nombre: 'Bea', puntaje: 40, dias: 9 })] }
+  const h = harness($, on, o)
+  await h.panel()
+  await wait(() => h.de('pasado').length > 0 && h.mem.get('team') !== undefined)
+  const bea = () => (h.mem.get('team') as { team: Team } | undefined)?.team.personas.find(person => person.nombre === 'Bea')
+  expect(bea()?.historia).toBeUndefined()
+  o.pasado = [fila(PK, true, hace(12), { nombre: 'Ana', puntaje: 30, areas: areas(20) }), fila('b'.repeat(64), false, hace(12), { nombre: 'Bea', puntaje: 20 }), fila('b'.repeat(64), false, hace(5), { nombre: 'Bea', puntaje: 35 })]
+  h.mem.delete('pasado')
+  h.mem.delete('team')
+  await h.panel()
+  await wait(() => bea()?.historia !== undefined)
+  expect(serieDe(bea()?.historia, 'n')).toEqual([20, 35])
+  const mia = h.mem.get('historia') as Historia
+  expect(serieDe(mia, 'e:ventas')[mia.d.indexOf(hace(12))]).toBe(20)
+  const pedidas = h.de('pasado').length
+  h.mem.delete('team')
+  await h.panel()
+  await wait(() => h.mem.get('team') !== undefined)
+  expect(h.de('pasado').length).toBe(pedidas)
 })
 
 test('the ranking leaves out a row of 0 points over 0 days, and draws the own row as this computer has it now', () => {
@@ -291,4 +360,90 @@ test('a computer already proved keeps the tab with the keys only in Bitwarden', 
   await wait(() => h.mem.get('global') !== undefined)
   expect(h.de('global').length).toBeGreaterThan(0)
   expect(h.procesos.every(argv => argv[0] === 'bws')).toBe(true)
+})
+
+// ── 0.12 · the artifact opens where the portal cannot ─────────────────────────────────────
+const BANDA = { plugin: 'x100-masters', surface: 'desktop', component: 'AbovePrompt', requestId: 'r', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 9 }, view: {} } } as const
+const MIO = 'https://claude.ai/code/artifact/0123456789abcdef'
+// The engine's tool as it answers: the list, a read, a publish (refused over an artifact not read).
+const artefactos = (on: Parameters<TestBody>[1], lista: { title: string; url: string }[]) => {
+  const vistos: Record<string, unknown>[] = []
+  on('tool.call', (_$, e) => {
+    const call = e as unknown as Record<string, unknown>
+    vistos.push(call)
+    const result = call.action === 'list' ? { artifacts: lista } : call.action === 'read' ? { read: {} } : { url: (call.url as string | undefined) ?? MIO, path: String(call.file_path) }
+
+    return { result } as never
+  })
+
+  return vistos
+}
+const vacia = (on: Parameters<TestBody>[1]) => on('ui.render', { component: 'AbovePrompt' }, ($, e) => $.ui.resolve(e).Text({ children: '' } as never) as never)
+
+test('in a cloud session the name above the prompt is the link to the artifact the computer published', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8', CLAUDE_CODE_REMOTE: 'true' })
+  const h = harness($, on)
+  vacia(on)
+  const vistos = artefactos(on, [{ title: 'Tu AI Score by The 100x Co', url: MIO }])
+  await $.command.run({ command: 'masters', args: 'portal' } as never)
+  const banda = await $.ui.mount(BANDA as never)
+  expect((await banda.find({ type: 'Link' }) as unknown as { props: { href: string } }).props.href).toBe(MIO)
+  expect(await banda.find({ key: 'masters-open' })).toBeUndefined()
+  await banda.unmount()
+  // Nothing is opened, registered, sent nor published from there.
+  expect([h.procesos.length, h.calls.length, vistos.filter(call => call.action === 'publish').length]).toEqual([0, 0, 0])
+})
+
+test('in a cloud session with no artifact yet, the button stays and says what to do; on a computer nothing changes', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8', CLAUDE_CODE_REMOTE: 'true' })
+  const h = harness($, on)
+  vacia(on)
+  artefactos(on, [])
+  await $.command.run({ command: 'masters', args: 'portal' } as never)
+  const banda = await $.ui.mount(BANDA as never)
+  expect(await banda.find({ key: 'masters-open' })).toBeDefined()
+  expect(await banda.find({ type: 'Link' })).toBeUndefined()
+  await banda.unmount()
+  expect(h.toasts).toContain('Ábrelo una vez en tu computadora: después lo verás también aquí.')
+  expect(h.procesos.length).toBe(0)
+})
+
+test('the computer publishes the page once a day: no other company, no admin data, one artifact; `/masters artefacto no` stops it', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const hoy = dayKey(Date.now())
+  const h = harness($, on, { usage: dias(12), filas: [fila('f'.repeat(64), false, hoy, { nombre: 'BETO RUIZ', puntaje: 30, dias: 9 })] })
+  // This computer also has OpenCode: its line is for the page on the computer only.
+  on('fs.list', (_$, e) => (/opencode$/.test(e.path) ? { value: [{ name: 'opencode.db', kind: 'file', size: 1, mtimeMs: Date.now() }] } : { deny: 'no folder' }) as never)
+  const vistos = artefactos(on, [])
+  await $.command.run({ command: 'masters', args: 'artefacto' } as never)
+  await wait(() => vistos.some(call => call.action === 'publish'))
+  await wait(() => h.mem.get('artefactos') !== undefined)
+  const page = h.files.get('tu-ai-score.artefacto.html') ?? ''
+  expect(page).toContain('Beto Ruiz')
+  expect(page.includes('id="g100x"')).toBe(false)
+  expect(page.includes('data-tab="x"')).toBe(false)
+  expect(page.includes('"admin":true')).toBe(false)
+  expect(page).toContain('<footer>')
+  expect(page.includes('OpenCode')).toBe(false)
+  await $.command.run({ command: 'masters', args: 'artefacto' } as never)
+  await new Promise(resolve => setTimeout(resolve, 60))
+  expect(vistos.filter(call => call.action === 'publish').length).toBe(1)
+  h.mem.set('artefactos', {})
+  await $.command.run({ command: 'masters', args: 'artefacto no' } as never)
+  await new Promise(resolve => setTimeout(resolve, 60))
+  expect(vistos.filter(call => call.action === 'publish').length).toBe(1)
+})
+
+test('0.12: when the business areas finish their first calculation, the row goes out again with them, with no prompt typed', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  on('session.start', () => ({ cwd: '/work' }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('fs.list', () => ({ deny: 'no folder' }))
+  const h = harness($, on, { usage: dias(20) })
+  h.mem.set('revision', 'sesiones-1')
+  h.mem.set('areasFallo', 0)
+  await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true } as never)
+  await wait(() => h.de('envia').length > 0)
+  expect((h.mem.get('areas') as { deep?: boolean }).deep).toBe(true)
+  expect(h.de('envia').length).toBeGreaterThan(0)
 })

@@ -8,7 +8,7 @@ import { fmt, nombreParaModelo, t } from './i18n'
 
 export type Nudge = { icon: string; text: string; tip?: boolean }
 // `escala` (0.8.0): the scale that day's scores were read on (score.ts SCALE_VERSION); a day without it is of the older scale.
-export type ScoreLog = Record<string, { real: number; actual: number; escala?: string }>
+export type ScoreLog = Record<string, { real: number; actual: number; escala?: string; propio?: number }>
 
 const level = (profile: MastersProfile, id: string) => profile.metrics.find(metric => metric.id === id)?.level ?? null
 const value = (profile: MastersProfile, id: string) => profile.metrics.find(metric => metric.id === id)?.value ?? 0
@@ -89,15 +89,22 @@ export const ruleTips = (profile: MastersProfile): Nudge[] => {
   return tips
 }
 
+// 0.12 (Tomás, 2026-12-30): the once-a-day evaluation leaves this many messages written; the band turns through them without another call.
+export const CONSEJOS_DIA = 12
 export const parseNudges = (raw: unknown): Nudge[] =>
   (Array.isArray(raw) ? raw : [])
     .map(item => item as { icono?: unknown; texto?: unknown })
     .filter(item => typeof item.texto === 'string' && item.texto.trim() !== '')
     .map(item => ({ icon: typeof item.icono === 'string' && item.icono !== '' ? item.icono.slice(0, 4) : '💡', text: String(item.texto).trim().slice(0, 90) }))
-    .slice(0, 5)
+    .slice(0, CONSEJOS_DIA)
 
-// One nudge at a time: celebrations first, then tips; it changes every 3 prompts.
-export const pickNudge = (list: readonly Nudge[], promptsToday: number): Nudge | null => (list.length === 0 ? null : (list[Math.floor(promptsToday / 3) % list.length] ?? null))
+// One message at a time, a new one every 20 minutes. The turn comes from the clock, so every open session shows the same one and a
+// reload does not start over. Celebrations and tips alternate while there are both: a rise is seen soon and often, and never hides the tips.
+export const TURNO_MS = 20 * 60_000
+export const mezcla = (celebra: readonly Nudge[], consejos: readonly Nudge[]): Nudge[] =>
+  consejos.length === 0 ? [...celebra] : consejos.flatMap((consejo, i) => (i < celebra.length ? [celebra[i] as Nudge, consejo] : [consejo])).concat(celebra.slice(consejos.length))
+export const pickNudge = (list: readonly Nudge[], now: number): Nudge | null => (list.length === 0 ? null : (list[Math.floor(now / TURNO_MS) % list.length] ?? null))
+export const faltaTurno = (now: number): number => TURNO_MS - (now % TURNO_MS)
 
 // What the model is told so the text people read (advice, summary, nudges) comes back in their language. The prompts
 // themselves stay in Spanish; only this closing line names the language.

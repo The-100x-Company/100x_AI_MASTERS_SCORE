@@ -1,8 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 import { b64u, parseLlave, publicaDe, sella, sellaPara } from './cripto'
 import type { Llave } from './cripto'
-import { construyeEquipo } from './equipo'
+import { construyeEquipo, pasadoDe } from './equipo'
 import type { FilaEquipo, RespuestaEquipo } from './equipo'
+import { serieDe } from './historia'
 import { aadDe } from './sobres'
 
 // Keys made for the test; no real key is in the repo.
@@ -153,4 +154,21 @@ test('a partial row of a past day (name and score only) still builds a person', 
   const past: FilaEquipo = { persona, herramienta: 'claude-code', dia: DIA, cifrado: sella(KA, aadDe(EMP_A, persona, 'claude-code', DIA, 'cifrado'), JSON.stringify({ nombre: 'Fer Gil', puntaje: 42 })) }
   const { team } = construyeEquipo(response(EMP_A, 'Empresa A', [past]), [KA])
   expect(team.personas[0]).toMatchObject({ nombre: 'Fer Gil', puntaje: 42, dias: 0, categorias: { herramienta: null, estructura: null, sistema: null, valor: null }, metricas: {} })
+})
+
+test('0.12: the older envelopes of the server become each person\'s line; another key, another company or a row of zero add nothing', () => {
+  const de = (llave: Llave, empresa: string, dia: string, cuerpo: Record<string, unknown>): FilaEquipo => ({ persona: hash(7), herramienta: 'claude-code', dia, cifrado: sella(llave, aadDe(empresa, hash(7), 'claude-code', dia, 'cifrado'), JSON.stringify({ nombre: 'Persona', nivel: '', categorias: { herramienta: 40 }, metricas: [{ id: 'adopcion', nivel: 3, potencial: 4 }], potencial: null, dias: 9, licencia: null, talento: null, ...cuerpo })) })
+  const areas = (v: string, e: number) => ({ v, listo: true, perfil: 'generalista', fuertes: [], a: { ventas: [100, e] }, s: {}, frases: 50 })
+  const filas = [
+    de(KA, EMP_A, '2026-12-08', { puntaje: 30, areas: areas('r4.b4', 20) }),
+    de(KA, EMP_A, '2026-12-01', { puntaje: 20, areas: areas('r3.b3', 90) }),
+    de(KA, EMP_A, '2026-12-15', { puntaje: 0 }),
+    de(KB, EMP_A, '2026-12-22', { puntaje: 99 }),
+    de(KA, EMP_B, '2026-12-23', { puntaje: 99 }),
+  ]
+  const gente = pasadoDe({ empresa_id: EMP_A, filas }, [KA])
+  expect(Object.keys(gente)).toEqual([hash(7)])
+  const h = gente[hash(7)]
+  expect(h?.d).toEqual(['2026-12-01', '2026-12-08'])
+  expect([serieDe(h, 'n'), serieDe(h, 'm:adopcion'), serieDe(h, 'M:adopcion'), serieDe(h, 'e:ventas')]).toEqual([[20, 30], [3, 3], [4, 4], [null, 20]])
 })

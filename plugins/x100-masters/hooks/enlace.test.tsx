@@ -252,6 +252,11 @@ test('`oculto` keeps the combined profile out of the envelope and `visible` brin
   await wait(() => h.ultimo()!.enviado !== stamp)
   expect(h.ultimo()!.claro.cifrado.combinado).toBeUndefined()
   expect(h.ultimo()!.claro.copia_100x?.combinado).toBeUndefined()
+  // 0.12: the log of the day keeps this account's own score apart: a later resend of this day must not carry the combined one.
+  const registro = () => (h.mem.get('scoreLog') as Record<string, { actual: number; propio?: number }> | undefined)?.[dayKey(Date.now())]
+  await wait(() => registro()?.propio !== undefined)
+  expect(registro()?.propio).not.toBe(registro()?.actual)
+  expect(registro()?.propio).toBeGreaterThanOrEqual(0)
   expect((h.sellado() as { combinado?: unknown }).combinado).toBeUndefined()
   expect((await h.enlazar('')).text).toMatch(/· oculto\./)
   const visible = await h.enlazar('visible')

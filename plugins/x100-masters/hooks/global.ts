@@ -1,12 +1,15 @@
 // The «100x» tab's data (design: docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md, section 7). 100x's own computers get, from
 // `x100_masters_global`, one sealed copy per (company, person, day); here each one is opened with 100x's private key and
 // every figure of the tab is computed. Pure: no `$`, no clock (the caller passes today's day). Nothing opened is kept.
+import { normalizaNombre } from './nombre'
 import type { Category } from '../types'
 import { abreCon } from './cripto'
 import { CATEGORIES, LEVELS, levelName } from './rubric'
 import { fmt, t } from './i18n'
 import { perfilDe } from './perfil'
 import type { CopiaAreas, Perfil } from './perfil'
+import { claveAdn, deDias, mediaDe, parseHistoria, puntosDe } from './historia'
+import type { Historia, Punto } from './historia'
 import { SCALE_VERSION, scaleOfVersion } from './score'
 import { aadCopia, HERRAMIENTA } from './sobres'
 import type { CopiaPotencial, CopiaTalento } from './sobres'
@@ -19,7 +22,7 @@ export type RespuestaGlobal = { filas?: FilaGlobal[] }
 
 // What a copy carries once opened (sobres.ts `Copia`), plus the company's uuid it came under. A copy /5 has no real level,
 // DNA nor areas: those three are null and the tab shows «—» for them.
-export type CopiaAbierta = { empresa: string; org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; potencial: CopiaPotencial | null; talento: CopiaTalento | null; areas: CopiaAreas | null; escala?: string; nombre?: string; combinado?: CopiaCombinadoAbierta }
+export type CopiaAbierta = { empresa: string; org: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; potencial: CopiaPotencial | null; talento: CopiaTalento | null; areas: CopiaAreas | null; escala?: string; nombre?: string; combinado?: CopiaCombinadoAbierta; historia?: Historia }
 // 0.10: the combined profile a copy may carry (D4): checked field by field before the tab draws it.
 export type CopiaCombinadoAbierta = { puntaje: number; real?: number; nivel: string; categorias: Record<Category, number | null>; cuentas: number }
 
@@ -54,7 +57,7 @@ const areasOf = (value: unknown): CopiaAreas | null => (isObject(value) ? { v: t
 // 0.10: a name is plain text and short; nothing that could draw as markup or break a line survives.
 const nombreOf = (value: unknown): string | undefined => {
   if (typeof value !== 'string') return undefined
-  const clean = value.replace(/[\u0000-\u001f\u007f<>&"`]/g, '').trim().slice(0, 60)
+  const clean = normalizaNombre(value.replace(/[\u0000-\u001f\u007f<>&"`]/g, '')).slice(0, 60)
 
   return clean === '' ? undefined : clean
 }
@@ -77,7 +80,9 @@ const parseCopia = (text: string, empresa: string, dia: string): CopiaAbierta | 
     const niveles: Record<string, number> = {}
     if (isObject(found.niveles)) for (const [id, level] of Object.entries(found.niveles)) if (num(level) !== null) niveles[id] = level as number
 
-    return { empresa, org: typeof found.org === 'string' ? found.org : '', seudo: found.seudo, puntaje, nivel: typeof found.nivel === 'string' ? found.nivel : levelName(puntaje), categorias, niveles, dia, potencial: potencialOf(found.potencial), talento: talentoOf(found.talento), areas: areasOf(found.areas), ...(nombreOf(found.nombre) === undefined ? {} : { nombre: nombreOf(found.nombre) as string }), ...(combinadoOf(found.combinado) === undefined ? {} : { combinado: combinadoOf(found.combinado) as CopiaCombinadoAbierta }) }
+    const historia = parseHistoria(found.historia)
+
+    return { ...(historia === null ? {} : { historia }), empresa, org: typeof found.org === 'string' ? found.org : '', seudo: found.seudo, puntaje, nivel: typeof found.nivel === 'string' ? found.nivel : levelName(puntaje), categorias, niveles, dia, potencial: potencialOf(found.potencial), talento: talentoOf(found.talento), areas: areasOf(found.areas), ...(nombreOf(found.nombre) === undefined ? {} : { nombre: nombreOf(found.nombre) as string }), ...(combinadoOf(found.combinado) === undefined ? {} : { combinado: combinadoOf(found.combinado) as CopiaCombinadoAbierta }) }
   } catch {
     return null
   }
@@ -125,7 +130,7 @@ const median = (list: readonly number[]) => {
 // `niveles`: the level (1 to 5) of each metric in the person's latest copy.
 // 0.8.0: `potencial` = the real level, `talento` = the DNA column, `perfil` = the shape of the Expertise (perfil.ts); all
 // empty for a person whose latest copy is /5.
-export type Persona = { usuario: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; activa: boolean; potencial: CopiaPotencial | null; talento: CopiaTalento | null; perfil: Perfil; nombre?: string; combinado?: CopiaCombinadoAbierta }
+export type Persona = { usuario: string; seudo: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; niveles: Record<string, number>; dia: string; activa: boolean; potencial: CopiaPotencial | null; talento: CopiaTalento | null; perfil: Perfil; nombre?: string; combinado?: CopiaCombinadoAbierta; historia?: Historia }
 // `escala`: the scoring scale the day was measured with («0.8»); optional, drawn discreetly in the evolution when it changes.
 export type PuntoDia = { dia: string; media: number; categorias: Record<Category, number | null>; escala?: string }
 export type Organizacion = {
@@ -146,6 +151,7 @@ export type Organizacion = {
   // Average level (1 to 5) of each metric over the active people, for the Spiderweb Chart.
   niveles: Record<string, number>
   personas: Persona[]
+  historia?: Historia
 }
 export type Bin = { desde: number; hasta: number; n: number }
 export type Global = {
@@ -172,13 +178,42 @@ export const histograma = (scores: readonly number[]): Bin[] => {
   return bins
 }
 
+// 0.12: a person over time: the history their latest copy brings (scores since the first day) and, on it, what the copies at hand say (the server hands over two per person at most: the latest and one a month old).
+// Over DETALLE people in all, only the scores: the tab stays light.
+const DETALLE = 1_000
+const historiaDe = (rows: readonly CopiaAbierta[], detalle: boolean): Historia | null => {
+  const orden = [...rows].sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0))
+  const larga = [...orden].reverse().find(row => row.historia !== undefined)?.historia
+  if (larga === undefined && orden[0]?.dia === orden[orden.length - 1]?.dia) return null
+  const dias: Record<string, Punto> = larga === undefined ? {} : puntosDe(larga)
+  for (const row of orden) {
+    const p: Punto = { n: row.puntaje }
+    if (row.potencial !== null && row.potencial !== undefined) p.r = row.potencial.puntaje
+    for (const category of CATEGORIES) if (row.categorias[category] !== null) p[`c:${category}`] = row.categorias[category] as number
+    if (detalle) for (const [id, level] of Object.entries(row.niveles)) p[`m:${id}`] = level * 10
+    // An area's Expertise comes as a level from 1 to 5: on this line, each level is 20 points.
+    if (detalle) for (const [id, level] of Object.entries(row.areas?.a ?? {})) p[`e:${id}`] = level * 20
+    const adn = row.talento === null || row.talento === undefined ? undefined : claveAdn(row.talento.top)
+    if (adn !== undefined) p.a = adn
+    dias[row.dia] = p
+  }
+  const all = deDias(dias)
+
+  return all.d.length < 2 ? null : all
+}
+
 const latestOf = (rows: readonly CopiaAbierta[]) => rows.reduce((best, row) => (row.dia > best.dia ? row : best))
 
 // `hoy`: today's day (YYYY-MM-DD, Mexico time). The window is the 60 days the server hands over; «active» is 30.
 export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omitidas = 0): Global => {
   const desde30 = shift(hoy, -30)
   const byCompany = new Map<string, CopiaAbierta[]>()
-  for (const copia of copias) byCompany.set(copia.empresa, [...(byCompany.get(copia.empresa) ?? []), copia])
+  for (const copia of copias) {
+    const suyas = byCompany.get(copia.empresa)
+    if (suyas === undefined) byCompany.set(copia.empresa, [copia])
+    else suyas.push(copia)
+  }
+  const detalle = new Set(copias.map(copia => `${copia.empresa}|${copia.seudo}`)).size <= DETALLE
   const organizaciones: Organizacion[] = []
   const latestScores: number[] = []
   for (const [id, rows] of byCompany) {
@@ -190,8 +225,9 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
     const latest = new Map(seudos.map(seudo => [seudo, latestOf(byPerson.get(seudo) as CopiaAbierta[])]))
     const personas: Persona[] = seudos.map((seudo, i) => {
       const row = latest.get(seudo) as CopiaAbierta
+      const historia = historiaDe(byPerson.get(seudo) as CopiaAbierta[], detalle)
 
-      return { usuario: fmt(t().global.usuario, { n: String(i + 1).padStart(width, '0') }), seudo, puntaje: row.puntaje, nivel: row.nivel, categorias: row.categorias, niveles: row.niveles, dia: row.dia, activa: row.dia > desde30, potencial: row.potencial ?? null, talento: row.talento ?? null, perfil: perfilDe(row.areas?.a ?? {}), ...(row.nombre === undefined ? {} : { nombre: row.nombre }), ...(row.combinado === undefined ? {} : { combinado: row.combinado }) }
+      return { ...(historia === null ? {} : { historia }), usuario: fmt(t().global.usuario, { n: String(i + 1).padStart(width, '0') }), seudo, puntaje: row.puntaje, nivel: row.nivel, categorias: row.categorias, niveles: row.niveles, dia: row.dia, activa: row.dia > desde30, potencial: row.potencial ?? null, talento: row.talento ?? null, perfil: perfilDe(row.areas?.a ?? {}), ...(row.nombre === undefined ? {} : { nombre: row.nombre }), ...(row.combinado === undefined ? {} : { combinado: row.combinado }) }
     })
     const active = seudos.filter(seudo => (latest.get(seudo) as CopiaAbierta).dia > desde30)
     const scores = active.map(seudo => (latest.get(seudo) as CopiaAbierta).puntaje)
@@ -219,7 +255,9 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
     const niveles: Record<string, number> = {}
     for (const metric of ids) niveles[metric] = mean(levelRows.flatMap(row => (row.niveles[metric] === undefined ? [] : [row.niveles[metric] as number]))) as number
     const org = [...rows].sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0)).map(row => row.org).filter(name => name !== '').pop()
+    const linea = mediaDe(personas.flatMap(person => (person.activa && person.historia !== undefined ? [person.historia] : [])))
     organizaciones.push({
+      ...(linea === null || linea.d.length < 2 ? {} : { historia: linea }),
       id,
       // 0.10: the rows of every `anonimo` organization come with no company (id ''): they group under «Anónimas».
       org: id === '' ? t().global.anonimas : (org ?? id),
@@ -244,6 +282,13 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
     histograma: histograma(latestScores),
     omitidas,
   }
+}
+
+// The latest copies and the older ones (0017), each row once.
+export const juntaFilas = (nuevas: readonly FilaGlobal[], viejas: readonly FilaGlobal[]): FilaGlobal[] => {
+  const vistas = new Set(nuevas.map(fila => fila.copia_100x))
+
+  return [...nuevas, ...viejas.filter(fila => !vistas.has(fila.copia_100x))]
 }
 
 // One call: the rows of the server, 100x's private key and today's day → everything the tab draws.

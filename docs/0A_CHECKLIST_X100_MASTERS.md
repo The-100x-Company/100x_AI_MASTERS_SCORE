@@ -134,3 +134,24 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
   - `orden` y `dir` viajan en la URL; «←» en cada nivel.
   - La copia anónima no trae nombre, nivel real, días, ADN, áreas, licencia, resumen, recomendaciones ni consumo: esas columnas, filtros, ejes y bloques NO se dibujan (nunca «en formación» ni un cero). **0.8:** esto quedó viejo para el nivel real, el ADN y el perfil: desde 0.8 la copia /6 SÍ trae el nivel real, el ADN y el perfil (Expertise por área), y esas columnas, filtros y ejes se dibujan en el tab «100x» (decisión de Tomás del 2026-11-29/30; ver `docs/0A_PLAN_X100_MASTERS_080.md`, trabajo 6). Siguen sin viajar: nombre, días, licencia, resumen, recomendaciones, consumo, Ocupación y evidencia de las áreas.
   - Regla para lo que venga: lo nuevo del ranking de empresa llega solo al tab «100x»; no crear vistas propias en `global-portal.ts`.
+
+## Ronda 2026-12-30 (0.12)
+
+1. Ranking: solo Nivel real, ADN, área más fuerte en ocupación, área más fuerte en conocimiento y las cuatro categorías. Iconos y números; la etiqueta sale al pasar el cursor. Un icono distinto por ADN.
+2. Todo en un pantallazo, media pantalla, sin desplazamiento horizontal.
+3. Nombres con mayúscula solo en la primera letra. Encabezados en «Nivel real», no en mayúsculas.
+4. El AI Score se abre desde cualquier sesión, también de nube; si no se puede, como artefacto.
+5. La medición incluye todo Claude, no solo Claude Code: Cowork, chat, proyectos y artefactos, por una vía oficial.
+6. El ranking muestra las primeras 15 filas, ocupa el ancho de la página y no se desplaza en horizontal. Cada columna tiene su icono. Impacto sale en la vista inicial.
+7. Cada gráfico de «Mi nivel», del ranking de la empresa y de 100x tiene el selector «Actual | Evolución». Los gráficos y las tablas no cambian de lugar.
+8. La banda sobre la barra de comandos mide 25 % menos y cambia de mensaje cada 20 minutos.
+9. Nada se publica hasta que Tomás lo diga.
+10. La evolución se dibuja con áreas apiladas, no con líneas. En las áreas de negocio, un clic abre las subáreas.
+11. Las áreas de negocio en el tiempo son dos gráficas, Ocupación y Expertise, como la gráfica de Cobranza: áreas sólidas, línea clara entre bandas, punto rojo y total al final, nombre abajo.
+12. La campana en el tiempo es tridimensional.
+13. Sin las tablas «Qué partes de Claude cuentan», «Tu entorno de Claude» y «Otras IA». Otras IA va en la segunda línea del pie.
+14. **Regla de diseño 100x: un control cambia el dibujo, nada más.** Ningún botón, título, recuadro o gráfico cambia de tamaño ni de lugar al hacer clic. Un control que no aplica queda en su sitio, apagado. Se comprueba con `scripts/mide_layout.js`.
+15. En los Spiderweb, la evolución muestra solo el nivel momentáneo. El nivel real es una línea resaltada dentro de la misma gráfica. Sin tabla debajo.
+16. Las dos gráficas de áreas de negocio tienen historial. El Expertise es suma de puntos, no base 100 %: sube con el tiempo. La Ocupación queda como está.
+17. En el ranking, los mini gráficos de la evolución se quedan. La tabla crece con una transición suave: es la única excepción a la regla 14.
+18. La pestaña 100x también tiene Evolución.

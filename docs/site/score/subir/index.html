@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tu Claude Score · Activar en tu organización</title>
-<meta name="description" content="Cuatro pasos para activar Tu Claude Score en toda tu organización de Claude, sin instalar nada.">
+<title>Tu AI Score · Activar en tu organización</title>
+<meta name="description" content="Cuatro pasos para activar Tu AI Score en toda tu organización de Claude, sin instalar nada.">
 <meta name="x100-dsg" content="X100.DSG/X100/v3.4.1/2026-10-03">
 <meta name="color-scheme" content="dark light">
 <meta name="robots" content="noindex">
@@ -74,11 +74,11 @@ footer{margin-top:var(--e6);font-family:var(--f-mono);font-size:11px;color:var(-
 <body>
 <div class="wrap">
 <header>
-  <div class="marca"><i></i><span>The 100x Co · Tu Claude Score</span></div>
+  <div class="marca"><i></i><span>The 100x Co · Tu AI Score</span></div>
   <div class="idioma" role="group" aria-label="Idioma"><button data-l="es" aria-pressed="true">ES</button><button data-l="en" aria-pressed="false">EN</button></div>
 </header>
 
-<h1 data-t="titulo">Activa Tu Claude Score en toda tu organización</h1>
+<h1 data-t="titulo">Activa Tu AI Score en toda tu organización</h1>
 <p class="sub"><span data-t="sub">Lo hace el Owner en claude.ai. Nadie más instala nada.</span>
   <span class="globo"><button aria-label="i">i</button><span data-t="globo">Necesitas ser Owner o Primary Owner de una organización de Claude Team o Enterprise, con Skills y Cowork activos. The 100x Co te manda dos archivos: el plugin (.zip) y la llave de tu organización (.json). Guarda el .json en tu gestor de contraseñas y bórralo de tu equipo al terminar.</span></span></p>
 
@@ -91,7 +91,7 @@ footer{margin-top:var(--e6);font-family:var(--f-mono);font-size:11px;color:var(-
   </li>
   <li class="paso">
     <h2 data-t="p2">Pega la llave</h2>
-    <p class="ruta" data-t="r2">claude.ai › <b>Organization settings</b> › <b>Claude Code</b> › <b>Managed settings</b>: borra lo que haya, pega todo el archivo y guarda</p>
+    <p class="ruta" data-t="r2">claude.ai › <b>Organization settings</b> › <b>Claude Code</b> › <b>Managed settings</b>: suma el contenido del archivo sin borrar lo que ya está y guarda. Si ves <b>ism-mods</b>, quita solo esas dos entradas</p>
     <div class="archivo" data-archivo="json">X100_MASTERS_CLIENTE_MANAGED.json</div>
   </li>
   <li class="paso">
@@ -117,7 +117,7 @@ footer{margin-top:var(--e6);font-family:var(--f-mono);font-size:11px;color:var(-
 <details>
   <summary data-t="sNueva">Cuando llegue una versión nueva</summary>
   <ul>
-    <li data-t="n1">Tu Claude Score te avisa en la barra. The 100x Co te manda el zip nuevo.</li>
+    <li data-t="n1">Tu AI Score te avisa en la barra. The 100x Co te manda el zip nuevo.</li>
     <li data-t="n2">Paso 1 otra vez, con <b>Add to an existing marketplace</b> y el mismo marketplace. Llega solo a todos; el paso 2 no se repite.</li>
   </ul>
 </details>
@@ -132,14 +132,14 @@ footer{margin-top:var(--e6);font-family:var(--f-mono);font-size:11px;color:var(-
   var m=window.matchMedia('(prefers-color-scheme: light)');
   var tema=function(){document.documentElement.dataset.tema=m.matches?'claro':'oscuro'};tema();m.addEventListener('change',tema);
   var EN={
-    titulo:'Turn on Your Claude Score for your whole organization',
+    titulo:'Turn on Your AI Score for your whole organization',
     sub:'The Owner does it in claude.ai. Nobody else installs anything.',
     globo:'You must be an Owner or Primary Owner of a Claude Team or Enterprise organization, with Skills and Cowork on. The 100x Co sends you two files: the plugin (.zip) and your organization’s key (.json). Keep the .json in your password manager and delete it from your computer when you finish.',
     p1:'Upload the plugin',
     r1:'claude.ai › <b>Organization settings</b> › <b>Plugins</b> › <b>Add</b> › <b>Upload a plugin</b> › <b>Upload to a new marketplace</b>',
     r1b:'Then: <b>Inventory</b> › <b>x100-masters</b> › <b>Default access</b> › <b>Required</b>',
     p2:'Paste the key',
-    r2:'claude.ai › <b>Organization settings</b> › <b>Claude Code</b> › <b>Managed settings</b>: clear what is there, paste the whole file and save',
+    r2:'claude.ai › <b>Organization settings</b> › <b>Claude Code</b> › <b>Managed settings</b>: add the contents of the file without deleting what is there, then save. If you see <b>ism-mods</b>, remove only those two entries',
     p3:'Restart Claude',
     r3:'Quit the Claude app completely and open it. Everyone in your organization gets it in their next session.',
     p4:'Check the key',
@@ -150,7 +150,7 @@ footer{margin-top:var(--e6);font-family:var(--f-mono);font-size:11px;color:var(-
     a1:'In Claude Code: <code>/plugin</code> › uninstall <b>x100-masters@ism-mods</b> and remove the <b>ism-mods</b> marketplace.',
     a2:'Delete the <code>ai-score-alta-*.txt</code> file from your user’s <code>.claude</code> folder: it holds the key in plain text.',
     sNueva:'When a new version comes out',
-    n1:'Your Claude Score tells you in the band. The 100x Co sends you the new zip.',
+    n1:'Your AI Score tells you in the band. The 100x Co sends you the new zip.',
     n2:'Step 1 again, with <b>Add to an existing marketplace</b> and the same marketplace. It reaches everyone by itself; step 2 is not repeated.'
   };
   var ES={};document.querySelectorAll('[data-t]').forEach(function(n){ES[n.dataset.t]=n.innerHTML});

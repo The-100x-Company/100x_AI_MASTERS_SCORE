@@ -53,7 +53,10 @@ export type TeamCombinado = { puntaje: number; real?: number; nivel?: string; ca
 // 0.8.0: the shape of a person's Expertise (hooks/perfil.ts): I, T, Pi, Peine, Generalista or none, and the area ids behind it.
 export type TeamPerfil = { forma: 'I' | 'T' | 'Pi' | 'Peine' | 'Generalista' | null; areas: string[] }
 // 0.11 `dia`: the day of the row on the server (YYYY-MM-DD).
-export type TeamPerson = { dia?: string; nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null; areas?: AreasPayload | null; combinado?: TeamCombinado | null; perfil?: TeamPerfil | null }
+// 0.12 `id`: the row's persona_k, only in memory and in the local cache (never in the page); `impacto`: 0-100 from the published results.
+// 0.12 `historia`: every figure over time, written by columns (hooks/historia.ts).
+export type Historia = { v: string; d: string[]; s: Record<string, string>; x?: string[] }
+export type TeamPerson = { historia?: Historia; id?: string; impacto?: number; dia?: string; nombre: string; puntaje: number; nivel: string; categorias: Record<Category, number | null>; potencial: { puntaje?: number; nivel?: string; categorias?: Record<Category, number | null>; confianza?: number; crack?: boolean } | null; dias: number; yo: boolean; metricas?: Record<string, [number | null, number | null]>; licencia?: string | null; recomendaciones?: { categoria: Category; texto: string }[]; resumen?: string | null; talento?: TeamTalent | null; consumo?: Consumo | null; areas?: AreasPayload | null; combinado?: TeamCombinado | null; perfil?: TeamPerfil | null }
 export type Team = {
   // The company's name and its ranking's name, both from the server: «ISMO Motors», «Ranking ISMO Motors».
   empresa?: string
@@ -76,4 +79,4 @@ export type Team = {
 // The band's nudge: a celebration or one thing to try.
 // tip: a piece of advice (shown as «Tip: …»); otherwise a celebration with its icon.
 export type BandNudge = { icon: string; text: string; tip?: boolean }
-declare module 'claude-code' { interface PluginState { 'x100-masters': { profile: MastersProfile | null; nudge: BandNudge | null; paneTab: string; ver100x: { col: string; desc: boolean; org: string | null }; datos100x: number; versionAviso: string | null; empresaAviso: string | null } } }
+declare module 'claude-code' { interface PluginState { 'x100-masters': { profile: MastersProfile | null; nudge: BandNudge | null; paneTab: string; ver100x: { col: string; desc: boolean; org: string | null }; datos100x: number; versionAviso: string | null; empresaAviso: string | null; artefacto: string | null; impactoVer: number } } }

@@ -58,6 +58,19 @@ export const portal = {
   },
 
   // La plantilla de la página.
+  // 0.12: lo que solo ve la persona en «Mi nivel».
+  lecturas: {
+    local: 'es-MX',
+    oficio: 'Oficio: {area}',
+    impacto: 'Impacto',
+    resultados: 'Tus resultados de negocio',
+    resultadosInfo: 'Cada mejora se mide contra su propia base: así se compara entre áreas\nSin confirmar vale 25 como máximo\nLa confirma otra persona de tu empresa',
+    indicador: 'Indicador', base: 'Base', hoy: 'Hoy', mejora: 'Mejora', confirman: 'Confirman',
+    otras: 'Otras IA',
+    otrasInfo: 'Se leen fechas de carpetas: nunca se abre un archivo\nSolo lo ves tú: no sale de tu computadora\nChatGPT web y Perplexity no dejan rastro: no se miden',
+    unDia: '1 día', variosDias: '{n} días', antes: 'hace más de 60 días', ultimo: 'último uso {d}',
+    nombres: { codex: 'Codex', copilot: 'Copilot', antigravity: 'Antigravity', opencode: 'OpenCode' },
+  },
   page: {
     tabMe: 'Mi nivel',
     cue: 'Baja para ver tus Spiderweb Charts',
@@ -93,7 +106,7 @@ export const portal = {
     byCat: 'Por categoría',
     byDim: 'Por dimensión',
     bellTitle: 'La campana del equipo',
-    bellInfo: 'Cómo se reparte la medida elegida\nCada punto es una persona: clic para abrirla\nClic en un tramo: quiénes están ahí\nMismos filtros que la tabla y el Spiderweb',
+    bellInfo: 'Cómo se reparte la medida elegida\nCada punto es una persona: clic para abrirla\nClic en un tramo: quiénes están ahí\nMismos filtros que la tabla y el Spiderweb\nEn Evolución: arrastra para girarla',
     view: 'Vista',
     bell: 'Campana',
     bars: 'Barras',
@@ -133,7 +146,7 @@ export const portal = {
   // Lo que el script de la página también escribe en pantalla.
   web: {
     realName: 'Nivel real',
-    nowName: 'Momento actual',
+    nowName: 'Nivel momentáneo',
     quote: '«{text}»',
     levelLabel: 'Nivel {n} · {name}',
     noData: 'Aún sin datos',
@@ -148,6 +161,7 @@ export const portal = {
     realShort: 'real {n}',
     realLevelN: 'Nivel real {n}',
     // Nombres cortos de las categorías (columnas), desempeño y unidades.
+    evoAria: 'Vista del gráfico', evoHoy: 'Actual', evoTiempo: 'Evolución', evoEscala: 'Cambió la escala del puntaje', evoAdn: 'ADN de talento', evoTodas: 'Todas las áreas', evoTodasCat: 'Todas las categorías', evoDesde: 'Se registra desde el {d}', evoNada: 'Sin datos aún', evoFalta: 'Se activa con dos días de datos', evoPuntos: '{n} puntos',
     catShort: { herramienta: 'Herramienta', estructura: 'Estructura', sistema: 'Sistema', valor: 'Valor' },
     seg: { top: 'Alto', mid: 'Medio', low: 'Bajo', none: 'Sin dato' },
     unitOrg1: 'organización',
@@ -171,6 +185,12 @@ export const portal = {
     colAdn: 'ADN',
     colProfile: 'Perfil',
     colDays: 'Días',
+    colOcupa: 'Ocupación',
+    colOcupaInfo: 'El área de negocio donde más trabaja con Claude\nPasa el cursor por el icono para ver su nombre',
+    colConoce: 'Expertise',
+    colConoceInfo: 'El área de negocio donde muestra más experiencia\nPasa el cursor por el icono para ver su nombre',
+    colImpacto: 'Impacto',
+    colImpactoInfo: 'Sus tres mejores resultados de negocio de los últimos 180 días\nCada mejora contra su propia base\nSin confirmar por otra persona: 25 como máximo',
     colDia: 'Último dato',
     colDiaInfo: 'Día del último puntaje que envió\nMás de 7 días: en gris',
     colPeople: 'Personas',

@@ -1,4 +1,4 @@
-// The rubric of «Tu Nivel en Claude» (The 100x Co): 41 metrics in four categories, each scored 1 to 5.
+// The rubric of «Tu AI Score» (The 100x Co): 41 metrics in four categories, each scored 1 to 5.
 // 0.6.0 (hilo E): levels 1-5 are the seniority scale E1 shifted by one: 1 Sin evidencia · 2 Junior · 3 Semi-senior · 4 Senior · 5 Referente.
 // Cuts, sources and the 0-100 curve: hooks/baseline.ts and docs/0B_LINEA_BASE_X100_MASTERS.md.
 // Code scores what can be counted; Haiku reads each 10-prompt window; Sonnet calibrates once a day.
@@ -170,7 +170,7 @@ export const HAIKU_SYSTEM = [
 ].join('\n')
 
 export const SONNET_SYSTEM = [
-  'Eres el evaluador senior de «Tu Nivel en Claude» (The 100x Co). Una vez al día haces la evaluación completa de una persona.',
+  'Eres el evaluador senior de «Tu AI Score» (The 100x Co). Una vez al día haces la evaluación completa de una persona.',
   'Recibes sus niveles actuales (código y Haiku), sus cifras de uso y extractos de sus prompts recientes.',
   EVALUATOR_GUARD,
   'Recalibra solo las métricas de texto: confirma o corrige cada nivel con base en la evidencia. Si el nivel de Haiku no tiene evidencia concreta y repetida detrás, bájalo. No toques las de código.',
@@ -180,7 +180,7 @@ export const SONNET_SYSTEM = [
   'Escribe 3 recomendaciones por categoría (herramienta, estructura, sistema, valor): una frase cada una, concretas, accionables mañana, con un ejemplo de prompt mejor.',
   'Cada recomendación pertenece a la categoría donde la archivas: herramienta = funciones del producto (skills, conectores o MCP, artefactos, tareas programadas, escritorio, móvil, nube, funciones de memoria); estructura = cómo pedir (objetivo, contexto, criterios, definición de terminado, casos borde, verificación); sistema = memoria, automatización, comandos, SOPs, loops y reutilización; valor = KPIs, línea base, retorno, prioridad y cierre del ciclo. Nunca pongas un consejo de una categoría en otra.',
   'Prioridad de todo consejo: (1) que la persona defina criterios verificables y su definición de terminado antes de pedir, y pida evidencia al final; (2) que use artefactos (tableros, páginas, apps) para lo que comparte o consulta seguido; (3) que programe tareas y automatice lo que repite (tareas programadas, loops, /goal, rutinas en la nube).',
-  'Escribe también 4 empujones para hoy con base en lo que hizo AYER: frases de máximo 70 caracteres, en «tú», cada una con un emoji. Tipos: «Intenta esto: …» con un prompt o comando concreto, o «Debes mejorar …» con la métrica más baja. Al menos 2 de los 4 van sobre criterios de terminado, artefactos, tareas programadas o automatización.',
+  'Escribe también 12 empujones distintos para hoy con base en lo que hizo AYER: frases de máximo 70 caracteres, en «tú», cada una con un emoji. Tipos: «…» con un prompt o comando concreto, o «Debes mejorar …» con una de las métricas más bajas. No repitas métrica ni consejo. Al menos 6 de los 12 van sobre criterios de terminado, artefactos, tareas programadas o automatización.',
   'Responde SOLO un JSON: {"niveles":{"<id>":1-5,...},"recomendaciones":[{"categoria":"herramienta|estructura|sistema|valor","texto":"..."}],"resumen":"<2 frases>","empujones":[{"icono":"<emoji>","texto":"..."}]}',
   '',
   'Métricas de texto:',

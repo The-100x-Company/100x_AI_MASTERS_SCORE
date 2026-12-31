@@ -1,16 +1,16 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import type { Category, Consumo, MastersProfile, Recommendation, Team, TeamTalent } from '../types'
-import { CATEGORIES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
+import { ALL_METRICS, CATEGORIES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
 import { addReading, buildProfile, codeValues, dayKey, emptyDay, isAutomationCall, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, KEEP_DAYS, SCALE_VERSION, memoryOf, memoryStore, mergeLevel, parseJson, prune, rebuildScoreLog, remember, remembered, totals } from './score'
-import type { DayText, TextLevel, Usage } from './score'
+import type { DayText, TextLevel, Todo, Usage } from './score'
 import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch, isScheduledRun } from './backfill'
 import type { Sample } from './backfill'
 import { PORTAL_NAME, improvements, portalFiles, spider, webIcon } from './visuals'
 import { candadoIcon, variasCuentasIcon } from './icons'
 import { nameOf, personaOf } from './hash'
 import { cleanPromptText, clipPrompt, fitBudget, sanitizeEntries, wrapPrompt } from './prompt-text'
-import { celebrations, instruccionConsejos, instruccionDiaria, parseNudges, pickNudge, ruleTips } from './nudge'
+import { CONSEJOS_DIA, celebrations, faltaTurno, instruccionConsejos, instruccionDiaria, mezcla, parseNudges, pickNudge, ruleTips } from './nudge'
 import { c, fmt, numero, t } from './i18n'
 import { leeIdioma } from './i18n/deteccion'
 import { nivelNombre } from './i18n/nivel'
@@ -23,18 +23,28 @@ import { codigoDe, combinaGrupo, DIAS_RESUMEN, equiposPropios, generaEnlace, gru
 import type { RespuestaGrupo, ResumenEquipo } from './enlace'
 import { mejorMemoria, mejorTexto, sumaDiasTexto, sumaUso } from './combinado'
 import { enNube } from './nube'
-import { conLocal, construyeEquipo } from './equipo'
+import { buscaArtefacto, publicaArtefacto, unaPagina } from './artefacto'
+import { IMPACTO_SYSTEM, abreFilas, envuelveMaterial, impactoDe, mejoraDe, parseResultados, sellaResultado } from './impacto'
+import type { Publicado, Resultado } from './impacto'
+import { oficioDe } from './lecturas'
+import type { Propio } from './lecturas-view'
+import { leeOtras } from './otras'
+import { agrega, completa, historiaVacia, junta, mismo, puntoDe, reconstruye } from './historia'
+import type { Historia } from './historia'
+import { archivosCowork, cuentasDe, duenoDe, exportacionDe, leeConversacion, leeCowork, raicesCowork, separador } from './fuentes'
+import type { Cuenta, Fuentes } from './fuentes'
+import { conLocal, construyeEquipo, pasadoDe } from './equipo'
 import type { RespuestaEquipo } from './equipo'
 import { b64u, huellaDe, huellaOrg, parseLlave, personaK, pruebaDe, secretoInterno, verificadorHex } from './cripto'
 import type { Llave } from './cripto'
-import { construyeGlobal } from './global'
+import { construyeGlobal, juntaFilas } from './global'
 import type { FilaGlobal, Global, Memo, Organizacion, RespuestaGlobal } from './global'
 import { CATEGORY_TONE, cambio, decimal, distribucionSvg, entero, evolucion, histogramaSvg, miniLinea, orderedOrgs, perfilPromedio } from './global-view'
 import type { Nudge, ScoreLog } from './nudge'
 import { addTalent, emptyTalent, parseLabels, talentProfile } from './talent-score'
 import type { TalentStore } from './talent-score'
 // areas: business areas (deep calculation once, then every 50 prompts) and their scores in each package.
-import { applyAreaBaseline, areasDeep, areasObserve, areasPayload, ask, readAreas } from './areas'
+import { AREAS, applyAreaBaseline, areasDeep, areasObserve, areasPayload, areasSuma, ask, readAreas } from './areas'
 import { AREA_BASELINE_E } from './areas-baseline'
 
 // areas: hilo E's b4 cuts (0.8.0) (uniform bands, strong area from 20 % of Ocupación, Doctoral at 95). Module level, no `$`; the id travels in the package (areas.v = «r4.b4»).
@@ -67,6 +77,7 @@ const REGISTER_SOLO_ENDPOINT = `${BASE}/x100_masters_registro_solo`
 const ORG_ENDPOINT = `${BASE}/x100_masters_alta_organizacion`
 const TEAM_ENDPOINT = `${BASE}/x100_masters_equipo2`
 const GLOBAL_ENDPOINT = `${BASE}/x100_masters_global`
+const PASADO_ENDPOINT = `${BASE}/x100_masters_pasado`
 // 0.10: the organization is its key (D1): registration by fingerprint, an active alta by the first admin, and the way out of «Comunidad» (D14).
 const REGISTER3_ENDPOINT = `${BASE}/x100_masters_registro3`
 const ALTA_ORG_ENDPOINT = `${BASE}/x100_masters_alta_org`
@@ -104,6 +115,9 @@ const nudge = atom({ plugin: 'x100-masters', key: 'nudge' } as const, null as Nu
 // 0.10.1: the newer published version an owner or admin of a zip install should upload (actualiza.ts), or null.
 const versionAviso = atom({ plugin: 'x100-masters', key: 'versionAviso' } as const, null as string | null)
 // 0.11: the last answer of the company block of the panel (created, copied, joined).
+// 0.12: the link of the person's own artifact, when this session cannot open the portal; and a counter that redraws the results.
+const artefacto = atom({ plugin: 'x100-masters', key: 'artefacto' } as const, null as string | null)
+const impactoVer = atom({ plugin: 'x100-masters', key: 'impactoVer' } as const, 0)
 const empresaAviso = atom({ plugin: 'x100-masters', key: 'empresaAviso' } as const, null as string | null)
 // The pane's selected tab (see PANE_TABS).
 const paneTab = atom({ plugin: 'x100-masters', key: 'paneTab' } as const, 'mi-nivel')
@@ -489,7 +503,7 @@ const asegura = async ($: EngineInterface): Promise<void> => {
   await idiomaListo
 }
 
-const refreshNudge = async ($: EngineInterface, built: MastersProfile, usage: Usage) => {
+const refreshNudge = async ($: EngineInterface, built: MastersProfile, usage: Usage, propio: number) => {
   const now = Date.now()
   const key = today()
   const log = await load<ScoreLog>($, 'scoreLog', {})
@@ -498,12 +512,13 @@ const refreshNudge = async ($: EngineInterface, built: MastersProfile, usage: Us
   const before = Object.keys(ranks).filter(day => day < key).sort().pop()
   const lastRank = before === undefined ? null : (ranks[before] ?? null)
   const sonnet = await load<{ day: string; items: Nudge[] }>($, 'empujones', { day: '', items: [] })
-  const tips = sonnet.day >= dayKey(now - DAY) && sonnet.items.length > 0 ? sonnet.items : ruleTips(built)
-  const chosen = pickNudge([...celebrations(built, usage, log, team, lastRank, now), ...tips.map(item => ({ ...item, tip: true }))], usage[key]?.prompts ?? 0)
+  const tips = sonnet.day >= dayKey(now - DAY) && sonnet.items.length > 0 ? [...sonnet.items, ...ruleTips(built)].slice(0, CONSEJOS_DIA) : ruleTips(built)
+  const chosen = pickNudge(mezcla(celebrations(built, usage, log, team, lastRank, now), tips.map(item => ({ ...item, tip: true }))), now)
   await update($, nudge, () => chosen)
   // Today's score and place, for tomorrow's celebrations (two weeks kept).
   const keep = (record: Record<string, unknown>, days = 14) => Object.keys(record).sort().slice(0, -days).forEach(day => delete record[day])
-  log[key] = { real: built.potential?.score ?? built.score, actual: built.score, escala: SCALE_VERSION }
+  // propio: this account alone, for one that hides its combined score.
+  log[key] = { real: built.potential?.score ?? built.score, actual: built.score, escala: SCALE_VERSION, ...(propio === built.score ? {} : { propio }) }
   keep(log, KEEP_DAYS) // 60 days (0.8.0, was 45): what the one-time resend of past days reads
   await $.store.set('scoreLog', log)
   const at = (team?.personas ?? []).findIndex(person => person.yo)
@@ -514,40 +529,84 @@ const refreshNudge = async ($: EngineInterface, built: MastersProfile, usage: Us
   }
 }
 
+// 0.12: this computer's use plus what the person did in the rest of Claude (Cowork, chat); null when there is nothing else.
+const conFuentes = async ($: EngineInterface, usage: Usage, dayText: DayText, now: number): Promise<Todo | null> => {
+  const fuentes = await load<Fuentes>($, 'fuentes', {})
+  const extras = [fuentes.cowork, fuentes.chat].flatMap(found => (found === undefined || Object.keys(prune(found.usage, now)).length === 0 ? [] : [found]))
+
+  return extras.length === 0 ? null : { uso: sumaUso([usage, ...extras.map(found => prune(found.usage, now))]), texto: sumaDiasTexto([dayText, ...extras.map(found => found.texto ?? {})]) }
+}
+
+// 0.12: today's point of the history. The first time after the sweep, and when a source is added, the last 60 days are read again.
+// `junta`: the history of the linked accounts, apart: an account that hides its combined score never sends it.
+const anotaHistoria = async ($: EngineInterface, cual: 'historia' | 'historiaJunta', built: MastersProfile, usage: Usage, dayText: DayText, todo: Todo | null, now: number): Promise<void> => {
+  if (built.days === 0 || (await enNube($))) return
+  const antes = await load<Historia>($, cual, historiaVacia())
+  const talento = await load<TalentStore>($, 'talento', emptyTalent())
+  const areas = await readAreas($)
+  let h = antes
+  const hecha = await load<Record<string, string>>($, 'historiaHecha', {})
+  const marca = `${SWEEP}|${(await load<number>($, 'fuentesAt', 0))}`
+  if (hecha[cual] !== marca && (await load<string>($, 'barrido', '')) === SWEEP) {
+    h = junta(h, reconstruye(usage, dayText, talento, areas, now, todo, memoryOf(await load<unknown>($, 'realMemory', null))), hecha[cual] !== undefined)
+    await $.store.set('historiaHecha', { ...hecha, [cual]: marca })
+  }
+  const mios = (await load<{ filas?: Publicado[] }>($, 'impactos', {})).filas?.filter(fila => fila.yo) ?? []
+  const punto = puntoDe(built, talentProfile(talento), areasPayload(areas, now), mios.length === 0 ? null : impactoDe(mios, now))
+  if (h === antes && mismo(h, dayKey(now), punto)) return
+  await $.store.set(cual, agrega(h, dayKey(now), punto))
+}
+
+// 0.12: the band's message changes with the clock, at the same minute in every open session. No model call: the messages are already written.
+function armaTurno($: EngineInterface): void {
+  $.clock.after(faltaTurno(Date.now()) + 1_000, () => {
+    void refresh($).catch(() => undefined)
+    armaTurno($)
+  })
+}
+
 const perfiles = async ($: EngineInterface) => {
   const now = Date.now()
   const { email } = await identity($)
   const usage = prune(await load<Usage>($, 'usage', {}), now)
   const memory = memoryOf(await load<unknown>($, 'realMemory', null))
+  const dayText = await load<DayText>($, 'dayText', {})
+  const todo = await conFuentes($, usage, dayText, now)
   const built = buildProfile(
     email,
     usage,
-    await load<DayText>($, 'dayText', {}),
+    dayText,
     await load<Record<string, TextLevel>>($, 'text', {}),
     await load<Recommendation[]>($, 'recs', []),
     await load<string>($, 'summary', ''),
     now,
     memory,
+    todo,
   )
   // The memory is this computer's own: what other computers contributed never enters it (leaving the link must leave nothing behind).
   if (Object.keys(built.realToday).length > 0) await $.store.set('realMemory', memoryStore(remember(memory, now, built.realToday)))
   // 0.11: with linked accounts the score is one and the same everywhere: this computer's use plus the other computers' (`enlaceOtros`).
   const otros = await enlaceVigente($)
+  const juntos = otros === null ? null : { uso: sumaUso([usage, otros.uso]), texto: sumaDiasTexto([dayText, otros.dayText]) }
+  const juntosTodo = juntos === null ? null : await conFuentes($, juntos.uso, juntos.texto, now)
   const shown =
-    otros === null
+    otros === null || juntos === null
       ? built
       : buildProfile(
           email,
-          sumaUso([usage, otros.uso]),
-          sumaDiasTexto([await load<DayText>($, 'dayText', {}), otros.dayText]),
+          juntos.uso,
+          juntos.texto,
           mejorTexto([await load<Record<string, TextLevel>>($, 'text', {}), otros.texto]),
           await load<Recommendation[]>($, 'recs', []),
           await load<string>($, 'summary', ''),
           now,
           { [dayKey(now)]: mejorMemoria([remembered(memory, now), otros.memoria]) },
+          juntosTodo,
         )
+  await anotaHistoria($, 'historia', built, usage, dayText, todo, now).catch(() => undefined)
+  if (juntos !== null) await anotaHistoria($, 'historiaJunta', shown, juntos.uso, juntos.texto, juntosTodo, now).catch(() => undefined)
   await update($, profile, () => shown)
-  await refreshNudge($, shown, usage).catch(() => undefined)
+  await refreshNudge($, shown, usage, built.score).catch(() => undefined)
 
   return { shown, propio: built }
 }
@@ -795,6 +854,13 @@ const activa = async ($: EngineInterface) => {
   let alta = await enroll($, who, keys.actual)
   let solo = false
   let key = keys.actual
+  // 0.12: the company key did not arrive this time (Bitwarden or the policy did not answer), on an account that sent to its company this week:
+  // it waits. Without this it registered in «Comunidad» and sent there, and its past days went out again when the key came back.
+  if (keys.actual === null && who.persona !== '') {
+    const ultimo = await load<UltimoEnvio | null>($, 'ultimoEnvio', null)
+    const suya = (await load<Altas>($, 'altas', {}))[who.persona]
+    if (ultimo !== null && !ultimo.solo && ultimo.dia >= dayKey(Date.now() - 7 * DAY) && typeof suya?.empresa === 'string') return { who, key: null, alta: null, solo: false }
+  }
   if (who.persona !== '' && (keys.actual === null || (alta !== null && alta.empresa === null && alta.rechazo === undefined))) {
     key = await llaveSolo($)
     alta = key === null ? null : await enrollSolo($, who, key)
@@ -806,18 +872,22 @@ const activa = async ($: EngineInterface) => {
 
 // 0.11: the server keeps one row per person and day, whoever sends last. An install with little history (a second computer, a reinstall)
 // does not write over a recent row that knows clearly more: the link (`/masters-enlazar`) is what adds two computers up.
-const POCOS_DIAS = 5
+// 0.12: nor does one that is still reading its own history: its sweep open, or its business areas not calculated yet.
+const POCOS_DIAS = 10
 const sabeMenos = async ($: EngineInterface, dias: number, solo: boolean, key: Llave, alta: Alta, rol: string): Promise<boolean> => {
-  if (solo || dias >= POCOS_DIAS) return false
+  if (solo) return false
+  const conAreas = (await readAreas($)).deep
+  if (dias >= POCOS_DIAS && conAreas && (await load<string>($, 'barrido', '')) === SWEEP) return false
   // Read apart from the ranking's cache: before the first send the ranking would be kept without this person.
   const answer = await $.http
     .fetch(TEAM_ENDPOINT, { method: 'POST', headers: HEADERS, body: JSON.stringify({ p_llave: alta.llave, p_rol: rol }) })
     .then(response => (response.ok ? (JSON.parse(response.text) as RespuestaEquipo) : null))
     .catch(() => null)
-  if (answer === null) return false
+  // Not known: nothing is written over; the next send asks again.
+  if (answer === null) return true
   const { propia } = construyeEquipo({ ...answer, filas: (Array.isArray(answer.filas) ? answer.filas : []).filter(fila => fila.yo === true), empresa_id: answer.empresa_id ?? alta.empresa_id ?? '' }, [key], null)
 
-  return propia !== null && propia.dia >= dayKey(Date.now() - 7 * DAY) && propia.dias > dias + 2
+  return propia !== null && propia.dia >= dayKey(Date.now() - 7 * DAY) && (propia.dias > dias + 2 || (propia.areas === true && !conAreas))
 }
 
 // Seals today's envelope and sends it with whatever is still queued; only installs with the company key send.
@@ -851,6 +921,7 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
     areas: areasPayload(await readAreas($)), // areas: scores only, never phrases or evidence
     consumo: consumoOf(await load<Spend>($, 'consumo', {}), now),
     combinado,
+    historia: await load<Historia | null>($, combinado === null ? 'historia' : 'historiaJunta', null),
   })
   await $.store.set('ultimoEnvio', { dia: day, enviado: at, ve, solo, claro } satisfies UltimoEnvio).catch(() => undefined)
   if (!avisado) {
@@ -868,7 +939,7 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   // 0.9.2: the window goes only once the sweep is closed; before that the score log is not rebuilt and the mark would be spent.
   const first = (await load<string>($, 'barrido', '')) === SWEEP && !resent.includes(mark)
   const log = await load<ScoreLog>($, 'scoreLog', {})
-  const past = first ? Object.entries(log).filter(([key, entry]) => key < day && key >= dayKey(now - (KEEP_DAYS - 1) * DAY) && entry.escala === SCALE_VERSION).map(([key, entry]) => armaSobrePasado(context, key, at, who.nombre, entry.actual)) : []
+  const past = first ? Object.entries(log).filter(([key, entry]) => key < day && key >= dayKey(now - (KEEP_DAYS - 1) * DAY) && entry.escala === SCALE_VERSION).map(([key, entry]) => armaSobrePasado(context, key, at, who.nombre, combinado === null ? (entry.propio ?? entry.actual) : entry.actual)) : []
   // 0.8 (M2): the outbox is per registration; an envelope sealed for one account is never sent with another account's token.
   // Only /6 envelopes stay queued: /5 ones are bound to the person in plain (S5) and the server no longer shows them, and the
   // past-days resend rebuilds that window under persona_k. Older ones (0.6.x plain) are dropped too, never sent.
@@ -876,7 +947,8 @@ const send = async ($: EngineInterface, _trigger: Trigger) => {
   const bandeja: Record<string, Sobre[]> = Array.isArray(stored) ? {} : stored
   const queued = (Array.isArray(bandeja[slot]) ? (bandeja[slot] as Sobre[]) : []).filter(entry => entry.esquema === ESQUEMA)
   const byRow = new Map<string, Sobre>()
-  for (const entry of [...queued, ...past, sealed]) byRow.set(`${entry.herramienta}|${entry.dia}`, entry)
+  // A past day resent carries only the score: it never takes the place of a whole envelope still in the queue.
+  for (const entry of [...past, ...queued, sealed]) byRow.set(`${entry.herramienta}|${entry.dia}`, entry)
   const all = [...byRow.values()].slice(-60)
   const left: Sobre[] = []
   const outcome = await post($, alta.llave, all)
@@ -918,8 +990,10 @@ const conPropia = async ($: EngineInterface, team: Team): Promise<Team> => {
   const both = await perfiles($)
   const combinado = await combinadoVigente($, alta, slotDe(alta), Date.now())
   const built = combinado === null ? both.propio : both.shown
+  const historia = await load<Historia | null>($, combinado === null ? 'historia' : 'historiaJunta', null)
 
   return conLocal(team, {
+    ...(historia === null ? {} : { historia }),
     nombre: who.nombre,
     puntaje: built.score,
     nivel: built.tier,
@@ -930,6 +1004,24 @@ const conPropia = async ($: EngineInterface, team: Team): Promise<Team> => {
     metricas: Object.fromEntries(built.metrics.flatMap(metric => (metric.level === null ? [] : [[metric.id, [Math.round(metric.level), metric.potential ?? Math.round(metric.level)] as [number, number]]]))),
     ...(combinado === null ? {} : { combinado }),
   })
+}
+
+// 0.12: what the server already keeps of everyone, one envelope a week (0017): «Evolución» has a past from the first day. Asked once a day; a server
+// without the function, or a failure, changes nothing. The own Expertise of those weeks joins this computer's history and stays there.
+const traePasado = async ($: EngineInterface, alta: Alta, llaves: readonly Llave[]): Promise<Record<string, Historia>> => {
+  const slot = slotDe(alta)
+  const cached = await load<{ dia: string; k: string; gente: Record<string, Historia> }>($, 'pasado', { dia: '', k: '', gente: {} })
+  const suyo = cached.k === slot ? cached.gente : {}
+  if (cached.k === slot && cached.dia === today()) return suyo
+  const answer = await rpc($, PASADO_ENDPOINT, { p_llave: alta.llave })
+  if (!answer.ok && answer.motivo !== 'falta') return suyo
+  const gente = answer.ok ? pasadoDe({ empresa_id: alta.empresa_id, ...(answer.data as object) }, llaves) : suyo
+  await $.store.set('pasado', { dia: today(), k: slot, gente })
+  const mio = gente[alta.personaK ?? '']
+  const antes = await load<Historia | null>($, 'historia', null)
+  if (mio !== undefined && antes !== null && antes.d.length > 0) await $.store.set('historia', completa(antes, mio))
+
+  return gente
 }
 
 // The company's ranking for the portal and the panel: the server hands back sealed rows, this computer opens them with the
@@ -973,7 +1065,9 @@ const fetchTeam = async ($: EngineInterface, vence = 10 * 60_000): Promise<Team 
     await $.store.set('alta', fresh)
     await $.store.set('altas', { ...(await load<Altas>($, 'altas', {})), [who.persona]: fresh })
   }
-  const { team: found } = construyeEquipo({ ...answer, empresa_id: empresaId }, open, null)
+  const { team: solo } = construyeEquipo({ ...answer, empresa_id: empresaId }, open, null)
+  const pasado = await traePasado($, { ...alta, empresa_id: empresaId }, open).catch(() => ({}) as Record<string, Historia>)
+  const found: Team = { ...solo, personas: solo.personas.map(person => { const h = completa(person.historia, pasado[person.id ?? '']); return h === null ? person : { ...person, historia: h } }) }
   const team = await conPropia($, found)
   await $.store.set('team', { at: Date.now(), team, v: VERSION, k: slot })
 
@@ -983,7 +1077,7 @@ const fetchTeam = async ($: EngineInterface, vence = 10 * 60_000): Promise<Team 
 // 100x's computers only (X100_SCORE_PRIVATE). The server hands 100x sealed copies of every company's scores (design
 // section 7); the rows are cached ten minutes in the store, still sealed: what they say is opened in memory for the tab and
 // never written anywhere. The opened copies live in module memory (`abiertas`), so a refresh opens only the new rows.
-type GlobalCache = { at: number; filas: FilaGlobal[]; k?: string }
+type GlobalCache = { at: number; filas: FilaGlobal[]; k?: string; dia?: string; viejas?: FilaGlobal[] }
 const GLOBAL_STORE_LIMIT = 3_000_000
 const abiertas: Memo = new Map()
 let globalRows: GlobalCache | null = null
@@ -1008,10 +1102,19 @@ const fetchGlobal = async ($: EngineInterface): Promise<boolean> => {
     })
     .catch(() => null)
   if (answer === null) return false
-  const next: GlobalCache = { at: Date.now(), filas: Array.isArray(answer.filas) ? answer.filas : [], k: maestra === null && alta !== null ? slotDe(alta) : `maestra|${maestra?.personaK ?? ''}` }
+  // 0.12: the older copies (0017), once a day; without them the tab shows what it showed.
+  const hoyD = today()
+  let viejas = globalRows?.dia === hoyD ? (globalRows.viejas ?? []) : null
+  if (viejas === null) {
+    const past = await rpc($, `${GLOBAL_ENDPOINT}_pasado`, { p_llave: token, p_interna: secretoInterno(keys.privada100x) })
+    const found = past.ok ? (past.data as RespuestaGlobal | null)?.filas : undefined
+    viejas = Array.isArray(found) ? found : []
+  }
+  const next: GlobalCache = { at: Date.now(), dia: hoyD, viejas, filas: juntaFilas(Array.isArray(answer.filas) ? answer.filas : [], viejas), k: maestra === null && alta !== null ? slotDe(alta) : `maestra|${maestra?.personaK ?? ''}` }
   globalRows = next
   // Only the sealed rows are stored, and only when they are small enough to be worth it.
-  if (JSON.stringify(next.filas).length < GLOBAL_STORE_LIMIT) await $.store.set('global', next).catch(() => undefined)
+  const { viejas: _viejas, dia: _dia, ...guarda } = next
+  if (JSON.stringify(guarda.filas).length < GLOBAL_STORE_LIMIT) await $.store.set('global', guarda).catch(() => undefined)
 
   return true
 }
@@ -1063,7 +1166,8 @@ const evaluateWindow = async ($: EngineInterface, prompts: readonly Sample[]) =>
 const evaluateDaily = async ($: EngineInterface) => {
   const key = today()
   if (await enNube($)) return
-  if (isSweeping || (await load<string>($, 'daily', '')) === key) return
+  if (isSweeping || (await load<string>($, 'daily', '')) === key || Date.now() - (await load<number>($, 'dailyFallo', 0)) < 3_600_000) return
+  await actualizaCowork($).catch(() => undefined)
   const built = await refresh($)
   if (built.prompts < 5) return
   await $.store.set('daily', key)
@@ -1072,8 +1176,11 @@ const evaluateDaily = async ($: EngineInterface) => {
   const usage = await load<Usage>($, 'usage', {})
   const yesterday = dayKey(Date.now() - DAY)
   const day = usage[yesterday]
+  // The advice speaks of the person's own work: sales, people or finance are not a developer's day.
+  const fuertes = areasPayload(await readAreas($)).fuertes.map(id => AREAS.find(area => area.id === id)?.name ?? id)
   const prompt = [
-    `Niveles actuales (promedio de ${built.days} días): ${JSON.stringify(built.metrics.map(metric => ({ id: metric.id, nivel: metric.level, real: metric.potential, valor: metric.value })))}`,
+    ...(fuertes.length === 0 ? [] : [`Áreas donde trabaja: ${fuertes.join(', ')}. Los ejemplos son de ese trabajo; si no es ingeniería, sin términos de programación.`]),
+    `Niveles actuales (promedio de ${built.days} días): ${JSON.stringify(built.metrics.map(metric => ({ id: metric.id, nombre: ALL_METRICS.find(item => item.id === metric.id)?.name ?? metric.id, nivel: metric.level, real: metric.potential, valor: metric.value })))}`,
     `Uso 30 días: ${JSON.stringify(totals(usage))}`,
     `Ayer (${yesterday}): ${day === undefined ? 'sin uso' : JSON.stringify({ prompts: day.prompts, sesiones: day.sessions, herramientas: day.tools, artefactos: day.artifacts ?? 0, nube: day.cloud ?? 0, movil: day.mobile ?? 0, automatizaciones: day.auto ?? 0, especificaciones: day.plans })}`,
     'Extractos de prompts recientes:',
@@ -1083,7 +1190,12 @@ const evaluateDaily = async ($: EngineInterface) => {
   ].join('\n')
   const result = await ask($, { model: 'sonnet', system: SONNET_SYSTEM, prompt, maxTokens: 2_800, timeoutMs: 120_000 }).catch(() => undefined)
   const parsed = result?.isAnswered === true ? parseJson(result.text) : undefined
-  if (parsed === undefined) return
+  if (parsed === undefined) {
+    // The day is not spent: it is tried again in an hour.
+    await $.store.set('daily', '')
+    await $.store.set('dailyFallo', Date.now())
+    return
+  }
   const at = new Date().toISOString()
   await keepLevels($, key, (parsed.niveles ?? {}) as Record<string, unknown>, 'sonnet', at)
   const advice = Array.isArray(parsed.recomendaciones) ? (parsed.recomendaciones as { categoria?: unknown; texto?: unknown }[]) : []
@@ -1095,10 +1207,65 @@ const evaluateDaily = async ($: EngineInterface) => {
   const nudges = parseNudges(parsed.empujones)
   if (nudges.length > 0) await $.store.set('empujones', { day: key, items: nudges })
   await send($, 'diaria')
+  await buscaResultados($).catch(() => undefined)
+  await guardaArtefacto($).catch(() => undefined)
 }
 
 // First run (and once per new sweep version or scale): rebuild the last 60 days from the person's local transcripts,
 // read one sample of each day with Haiku, then send. Runs once per person and machine, in the background.
+// Claude Code's own records of the last 60 days, line by line.
+// false: the folder of the records could not be read. That is not «no records».
+const escanea = async ($: EngineInterface, state: ReturnType<typeof newSweep>): Promise<boolean> => {
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  const projects = `${home}${sep}.claude${sep}projects`
+  const found = await $.fs.list(projects).catch(() => null)
+  const folders = (found ?? []).filter(entry => entry.kind === 'dir')
+  for (const folder of folders) {
+    const files = (await $.fs.list(`${projects}${sep}${folder.name}`).catch(() => [])).filter(entry => entry.kind === 'file' && entry.name.endsWith('.jsonl') && entry.mtimeMs >= state.since)
+    for (const file of files) await porLineas($, `${projects}${sep}${folder.name}${sep}${file.name}`, file.size, line => scanLine(state, line))
+  }
+
+  return found !== null
+}
+
+// 0.12: until this version every start of a session counted as a session of the person, also those no one typed in (scheduled runs, agents'
+// sessions): ten times too many on a busy computer, and «Profundidad» fell with it. Once per computer the sessions of the last 60 days are counted
+// again from the records. No model call. Nothing else of a day changes, no day is added, and a day's sessions can only go down.
+const REVISION = 'sesiones-1'
+const revisaSesiones = async ($: EngineInterface): Promise<void> => {
+  if ((await enNube($)) || isSweeping || (await load<string>($, 'barrido', '')) !== SWEEP || (await load<string>($, 'revision', '')) === REVISION) return
+  if (Date.now() - (await load<number>($, 'barridoEnCurso', 0)) < 30 * 60_000) return
+  const mine = Date.now() + Math.random()
+  await $.store.set('barridoEnCurso', mine)
+  if ((await load<number>($, 'barridoEnCurso', 0)) !== mine) return
+  isSweeping = true
+  try {
+    const now = Date.now()
+    const state = newSweep(now)
+    await escanea($, state)
+    const visto = finishSweep(state)
+    if (Object.keys(visto).length > 0) await corrigeSesiones($, visto, now)
+    await $.store.set('revision', REVISION)
+    await $.store.set('fuentesAt', now)
+  } finally {
+    isSweeping = false
+    await $.store.set('barridoEnCurso', 0)
+  }
+}
+const corrigeSesiones = async ($: EngineInterface, visto: Usage, now: number): Promise<void> => {
+  const usage = await load<Usage>($, 'usage', {})
+  const next: Usage = { ...usage }
+  for (const [key, day] of Object.entries(visto)) {
+    const live = usage[key]
+    if (live !== undefined && live.prompts > 0) next[key] = { ...live, sessions: Math.max(1, Math.min(live.sessions, day.sessions)) }
+  }
+  // A day with prompts whose records are gone: a person cannot have more sessions than prompts.
+  for (const [key, day] of Object.entries(next)) if (visto[key] === undefined && day.sessions > day.prompts) next[key] = { ...day, sessions: day.prompts }
+  // The log of past scores stays as it was seen.
+  await $.store.set('usage', prune(next, now))
+}
+
 const sweep = async ($: EngineInterface) => {
   if (await enNube($)) return
   if (isSweeping || (await load<string>($, 'barrido', '')) === SWEEP) return
@@ -1113,26 +1280,7 @@ const sweep = async ($: EngineInterface) => {
   try {
     const now = Date.now()
     const state = newSweep(now)
-    const home = homeOf($.plugin.root)
-    const sep = separatorOf(home)
-    const projects = `${home}${sep}.claude${sep}projects`
-    const folders = (await $.fs.list(projects).catch(() => [])).filter(entry => entry.kind === 'dir')
-    for (const folder of folders) {
-      const files = (await $.fs.list(`${projects}${sep}${folder.name}`).catch(() => [])).filter(entry => entry.kind === 'file' && entry.name.endsWith('.jsonl') && entry.mtimeMs >= state.since)
-      for (const file of files) {
-        const path = `${projects}${sep}${folder.name}${sep}${file.name}`
-        let carry = ''
-        for (let offset = 0; offset < file.size; offset += CHUNK) {
-          const chunk = await $.fs.read(path, { offset, length: CHUNK }).catch(() => '')
-          if (typeof chunk !== 'string' || chunk === '') break
-          const lines = (carry + chunk).split('\n')
-          carry = lines.pop() ?? ''
-          if (carry.length > 8 * CHUNK) carry = ''
-          for (const line of lines) scanLine(state, line)
-        }
-        if (carry !== '') scanLine(state, carry)
-      }
-    }
+    const leida = await escanea($, state)
     const swept = finishSweep(state)
     // The sweep is the truth for the days it saw; phone use seen live (prompts that arrived by Remote Control) is kept too, once.
     const live = await load<Usage>($, 'usage', {})
@@ -1157,12 +1305,14 @@ const sweep = async ($: EngineInterface) => {
       await keepTalent($, parsed.talento, sample)
       done.push(key)
       await $.store.set('barridoLeidos', done)
+      // A long sweep keeps its lock: another session would read the same days again and count the DNA twice.
+      await $.store.set('barridoEnCurso', Date.now() + Math.random())
     }
     await $.store.set('barridoLeidos', done)
     // The sweep is closed (`barrido`) only with no day pending, or after SWEEP_TRIES starts. Until then nothing else is rebuilt or
     // sent (the resend of the past days is once per scale and must not carry days without their text levels). An install whose
     // `barrido` is already this version never gets here: no re-sweep, no model call.
-    if (days.some(key => !done.includes(key))) {
+    if (!leida || days.some(key => !done.includes(key))) {
       const tried = await load<{ v?: string; n?: number } | null>($, 'barridoIntentos', null)
       const attempt = (tried?.v === SWEEP ? (tried.n ?? 0) : 0) + 1
       if (attempt < SWEEP_TRIES) {
@@ -1170,11 +1320,13 @@ const sweep = async ($: EngineInterface) => {
         return
       }
     }
-    // 0.8.0: the past days of the score log, rebuilt on the current scale; entries of the live log of this scale stay.
-    const rebuilt = rebuildScoreLog(usage, await load<DayText>($, 'dayText', {}), now)
-    const current = Object.fromEntries(Object.entries(await load<ScoreLog>($, 'scoreLog', {})).filter(([, entry]) => entry.escala === SCALE_VERSION))
+    // 0.8.0: the past days of the score log, rebuilt on the current scale. 0.12: they win over what the live log noted before the sweep, when
+    // this computer knew one or two days and wrote scores near zero; only today's entry stays.
+    const rebuilt = rebuildScoreLog(usage, await load<DayText>($, 'dayText', {}), now, KEEP_DAYS, await conFuentes($, usage, await load<DayText>($, 'dayText', {}), now))
+    const current = Object.fromEntries(Object.entries(await load<ScoreLog>($, 'scoreLog', {})).filter(([key, entry]) => entry.escala === SCALE_VERSION && key >= dayKey(now)))
     await $.store.set('scoreLog', { ...rebuilt, ...current })
     await $.store.set('barrido', SWEEP)
+    await $.store.set('revision', REVISION)
     await $.store.set('barridoLeidos', [])
     await $.store.set('barridoIntentos', null)
     await send($, 'barrido')
@@ -1184,12 +1336,166 @@ const sweep = async ($: EngineInterface) => {
   }
 }
 
+// ── 0.12 · the rest of Claude (fuentes.ts) ──────────────────────────────────────────────
+// The words of the days a source adds, read as the sweep reads them: ten prompts per day, each day once, at most 30 days per run.
+const DIAS_POR_VEZ = 30
+const leeDiasDe = async ($: EngineInterface, cual: 'cowork' | 'chat', samples: Record<string, Sample[]>, now: number): Promise<void> => {
+  const leidos = await load<Record<string, string[]>>($, 'fuentesLeidos', {})
+  const mios = (leidos[cual] ?? []).filter(dia => dia >= dayKey(now - KEEP_DAYS * DAY))
+  // Today is still open: it is read tomorrow, whole.
+  const dias = Object.keys(samples).filter(dia => dia < dayKey(now) && !mios.includes(dia)).sort().slice(-DIAS_POR_VEZ)
+  const frases: Sample[] = []
+  for (const dia of dias) {
+    const muestra = pickPrompts(samples[dia] ?? [])
+    if (muestra.length > 0) {
+      const parsed = await readPrompts($, muestra)
+      if (parsed === undefined) break
+      // They stay with their source: Claude Code's own readings are never touched, and taking the source out takes them out.
+      const fuentes = await load<Fuentes>($, 'fuentes', {})
+      const mia = fuentes[cual]
+      if (mia === undefined) return
+      const texto = structuredClone(mia.texto ?? {})
+      addReading(texto, dia, (parsed.niveles ?? {}) as Record<string, unknown>, false)
+      await $.store.set('fuentes', { ...fuentes, [cual]: { ...mia, texto } })
+      await keepTalent($, parsed.talento, muestra)
+      frases.push(...muestra)
+    }
+    mios.push(dia)
+    await $.store.set('fuentesLeidos', { ...leidos, [cual]: mios })
+  }
+  // 0.12: what could not be read for the business areas yet (their first calculation is still open) waits for the next day.
+  const espera = [...sanitizeEntries(await load<Sample[]>($, 'frasesPend', [])), ...frases].slice(-300)
+  if (espera.length > 0) await $.store.set('frasesPend', (await areasSuma($, espera, now)) ? [] : espera)
+}
+const guardaFuente = async ($: EngineInterface, cambio: Fuentes, releer: boolean): Promise<void> => {
+  await $.store.set('fuentes', { ...(await load<Fuentes>($, 'fuentes', {})), ...cambio })
+  if (releer) await $.store.set('fuentesAt', Date.now())
+}
+
+// Cowork: once a day, on its own. Its sessions stay on this computer.
+const actualizaCowork = async ($: EngineInterface): Promise<void> => {
+  if (await enNube($)) return
+  const antes = (await load<Fuentes>($, 'fuentes', {})).cowork
+  if (antes?.dia === today()) return
+  const now = Date.now()
+  const state = newSweep(now)
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  for (const file of await archivosCowork($, await raicesCowork($, home, sep), sep, state.since)) await porLineas($, file.path, file.size, line => leeCowork(state, line))
+  const usage = finishSweep(state)
+  // Days whose session the app already deleted keep their count.
+  const primera = antes === undefined || Object.keys(antes.usage).length === 0
+  await guardaFuente($, { cowork: { usage: prune({ ...antes?.usage, ...usage }, now), dia: today(), texto: antes?.texto ?? {} } }, primera && Object.keys(usage).length > 0)
+  await leeDiasDe($, 'cowork', state.samples, now)
+}
+async function porLineas($: EngineInterface, path: string, size: number, linea: (line: string) => void): Promise<void> {
+  let carry = ''
+  for (let offset = 0; offset < size; offset += CHUNK) {
+    const chunk = await $.fs.read(path, { offset, length: CHUNK }).catch(() => '')
+    if (typeof chunk !== 'string' || chunk === '') break
+    const lines = (carry + chunk).split('\n')
+    carry = lines.pop() ?? ''
+    if (carry.length > 8 * CHUNK) carry = ''
+    for (const line of lines) linea(line)
+  }
+  if (carry !== '') linea(carry)
+}
+
+// Chat: `/masters chat` reads the export the person downloaded from claude.ai. Unzipped beside Claude's settings, read and deleted.
+const CARPETA_CHAT = 'x100-chat-tmp'
+const sumaChat = async ($: EngineInterface, args: string): Promise<string> => {
+  const tx = t().panel.chat
+  if (await enNube($)) return tx.nube
+  if (/^\s*(quita|quitar|remove)\s*$/i.test(args)) {
+    const { chat: _chat, ...resto } = await load<Fuentes>($, 'fuentes', {})
+    await $.store.set('fuentes', resto)
+    const { chat: _leidos, ...otros } = await load<Record<string, string[]>>($, 'fuentesLeidos', {})
+    await $.store.set('fuentesLeidos', otros)
+    await $.store.set('fuentesAt', Date.now())
+    void refresh($).catch(() => undefined)
+    return tx.quitado
+  }
+  const now = Date.now()
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  const dada = args.trim().replace(/^["']|["']$/g, '')
+  const descargas = `${home}${sep}Downloads`
+  const zips = dada !== '' ? [dada] : exportacionDe(await $.fs.list(descargas).catch(() => []), now).map(name => `${descargas}${sep}${name}`)
+  if (zips.length === 0) return tx.pasos
+  if (!zips.every(zip => /\.zip$/i.test(zip))) return tx.noEsZip
+  const dir = `${home}${sep}.claude${sep}${CARPETA_CHAT}`
+  const state = newSweep(now)
+  let cuentas: Cuenta[] = []
+  const mio = (await identity($)).email.trim().toLowerCase()
+  let ajenas = 0
+  let leidas = 0
+  let rotas = 0
+  // Windows brings bsdtar, which opens a zip; the `tar` of a Git terminal does not: the full path.
+  const tar = sep === '\\' ? `${(await $.env.get('SystemRoot').catch(() => undefined)) ?? 'C:\\Windows'}\\System32\\tar.exe` : /^\/Users\//.test(home) ? '/usr/bin/tar' : null
+  try {
+    for (const zip of zips) {
+      await $.fs.write(`${dir}${sep}0`, '')
+      for (const nombre of ['users.json', 'conversations.json']) {
+        await $.process.run(tar === null ? ['unzip', '-o', '-j', '-q', zip, `*${nombre}`, '-d', dir] : [tar, '-xf', zip, '-C', dir, nombre], { timeoutMs: 300_000 }).catch(() => undefined)
+      }
+      const users = await $.fs.read(`${dir}${sep}users.json`).catch(() => '')
+      if (typeof users === 'string' && users !== '') cuentas = [...cuentas, ...cuentasDe(users)]
+      const yo = duenoDe(cuentas, mio)
+      const size = (await $.fs.stat(`${dir}${sep}conversations.json`).catch(() => null))?.size ?? 0
+      const separa = separador()
+      for (let offset = 0; offset < size; offset += CHUNK) {
+        const chunk = await $.fs.read(`${dir}${sep}conversations.json`, { offset, length: CHUNK }).catch(() => '')
+        if (typeof chunk !== 'string' || chunk === '') break
+        for (const raw of separa(chunk)) {
+          const que = leeConversacion(state, raw, now, yo)
+          if (que === 'suya') leidas += 1
+          else if (que === 'ajena') ajenas += 1
+          else rotas += 1
+        }
+      }
+      await limpiaChat($, dir, sep)
+    }
+  } finally {
+    await limpiaChat($, dir, sep)
+    await $.fs.remove(dir).catch(() => undefined)
+  }
+  // No account in the export, or another one's: it is not this person's use.
+  if (duenoDe(cuentas, mio) === null || (leidas === 0 && ajenas > 0)) return leidas + ajenas === 0 ? tx.noAbre : tx.otraCuenta
+  if (leidas === 0) return tx.noAbre
+  if (rotas > leidas) return tx.noAbre
+  const usage = finishSweep(state)
+  const dias = Object.keys(usage).length
+  const antes = (await load<Fuentes>($, 'fuentes', {})).chat
+  await guardaFuente($, { chat: { usage: prune(usage, now), al: dayKey(now), texto: antes?.texto ?? {} } }, true)
+  void leeDiasDe($, 'chat', state.samples, now).catch(() => undefined).then(() => refresh($)).catch(() => undefined)
+
+  return fmt(tx.sumado, { dias, prompts: numero(Object.values(usage).reduce((total, day) => total + day.prompts, 0)) })
+}
+async function limpiaChat($: EngineInterface, dir: string, sep: string): Promise<void> {
+  for (const nombre of ['0', 'users.json', 'conversations.json']) await $.fs.remove(`${dir}${sep}${nombre}`).catch(() => undefined)
+}
+
+// A session counts on the day the person types in it, once: the same rule the sweep reads the records with.
+const sesionNueva = async ($: EngineInterface, now: number): Promise<boolean> => {
+  const id = await $.session.id().catch(() => '')
+  if (typeof id !== 'string' || id === '') return false
+  const dia = dayKey(now)
+  const vistas = await load<{ dia: string; ids: string[] }>($, 'sesionesHoy', { dia: '', ids: [] })
+  const ids = vistas.dia === dia ? vistas.ids : []
+  if (ids.includes(id)) return false
+  await $.store.set('sesionesHoy', { dia, ids: [...ids, id].slice(-500) })
+
+  return true
+}
+
 // Counts a person's prompt and queues it for the next Haiku window. Never blocks the prompt.
 const observePrompt = async ($: EngineInterface, raw: string, fromPhone: boolean) => {
   const now = Date.now()
   // Everything below reads what the person wrote, not the system notices the app puts around it.
   const text = cleanPromptText(raw)
+  const estrena = await sesionNueva($, now)
   await touchDay($, day => {
+    if (estrena || day.sessions === 0) day.sessions += 1
     if (day.prompts > 0) {
       day.gaps += 1
       if (now - day.last < 10 * 60_000) day.quick += 1
@@ -1224,6 +1530,158 @@ const openPane = async ($: EngineInterface) => {
   await $.ui.open({ id: PANE, title: t().panel.tituloPanel })
 }
 
+// ── 0.12 · business results (P4) ────────────────────────────────────────────────────────
+// Proposed on this computer from what Claude delivered, the person's prompts and their memory notes; nothing leaves until they publish it.
+type Mio = Resultado & { estado: 'propuesto' | 'publicado' | 'descartado' }
+const IMPACTO = (accion: 'publica' | 'lista' | 'confirma') => `${BASE}/x100_masters_impacto_${accion}`
+const CON_CIFRAS = /\d[\s\S]*\d/
+
+// Memory notes written in the last week: at most ten, short, cleaned as a prompt is.
+const notasRecientes = async ($: EngineInterface, now: number): Promise<string[]> => {
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  const root = `${home}${sep}.claude${sep}projects`
+  const found: { path: string; at: number }[] = []
+  for (const folder of (await $.fs.list(root).catch(() => [])).filter(entry => entry.kind === 'dir').slice(0, 300))
+    for (const file of await $.fs.list(`${root}${sep}${folder.name}${sep}memory`).catch(() => []))
+      if (file.kind === 'file' && file.name.endsWith('.md') && file.mtimeMs > now - 7 * DAY) found.push({ path: `${root}${sep}${folder.name}${sep}memory${sep}${file.name}`, at: file.mtimeMs })
+  const notes: string[] = []
+  for (const { path } of found.sort((a, b) => b.at - a.at).slice(0, 10)) {
+    const text = await $.fs.read(path).catch(() => '')
+    if (typeof text === 'string') notes.push(clipPrompt(cleanPromptText(text)))
+  }
+
+  return notes
+}
+
+const buscaResultados = async ($: EngineInterface): Promise<void> => {
+  const entregas = sanitizeEntries(await load<Sample[]>($, 'entregas', []))
+  const extractos = sanitizeEntries(await load<Excerpt[]>($, 'excerpts', []))
+  const material = [...entregas.map(item => item.text), ...(await notasRecientes($, Date.now())), ...extractos.map(item => item.text)].filter(text => CON_CIFRAS.test(text))
+  const cabe: string[] = []
+  let largo = 0
+  for (const text of material) if ((largo += text.length) <= 24_000) cabe.push(text)
+  if (cabe.length === 0) return
+  const result = await ask($, { model: 'haiku', system: IMPACTO_SYSTEM, prompt: envuelveMaterial(cabe), maxTokens: 1_200, timeoutMs: 90_000 }).catch(() => undefined)
+  if (result?.isAnswered !== true) return
+  await $.store.set('entregas', [])
+  const mios = await load<Record<string, Mio>>($, 'impactoMios', {})
+  for (const r of parseResultados(parseJson(result.text), cabe.join('\n'), today())) {
+    const antes = mios[r.id]
+    // The same figures change nothing; a discarded indicator stays discarded.
+    if (antes !== undefined && (antes.estado === 'descartado' || (antes.base === r.base && antes.hoy === r.hoy))) continue
+    mios[r.id] = { ...r, estado: 'propuesto' }
+  }
+  await $.store.set('impactoMios', Object.fromEntries(Object.entries(mios).sort(([, a], [, b]) => (a.dia < b.dia ? 1 : -1)).slice(0, 50)))
+  await update($, impactoVer, n => n + 1)
+}
+
+// The company's published results, opened here with its key. Ten minutes of cache; [] while the server does not have them.
+const traeImpactos = async ($: EngineInterface, vence = 10 * 60_000): Promise<Publicado[]> => {
+  const { key, alta, solo } = await activa($)
+  if (key === null || solo || alta?.llave === undefined || alta.empresa_id === undefined) return []
+  const slot = slotDe(alta)
+  const cached = await load<{ at: number; k: string; filas: Publicado[] }>($, 'impactos', { at: 0, k: '', filas: [] })
+  if (cached.k === slot && Date.now() - cached.at < vence) return cached.filas
+  const answer = await rpc($, IMPACTO('lista'), { p_llave: alta.llave })
+  if (!answer.ok) return cached.k === slot ? cached.filas : []
+  const filas = abreFilas([key], alta.empresa_id, answer.data)
+  await $.store.set('impactos', { at: Date.now(), k: slot, filas })
+
+  return filas
+}
+
+const respuestaImpacto = (answer: Rpc, bien: string): string => (answer.ok ? bien : answer.motivo === 'falta' ? t().panel.impacto.falta : t().panel.impacto.falla)
+const publicaResultado = async ($: EngineInterface, r: Resultado): Promise<string> => {
+  const { key, alta, solo } = await activa($)
+  if (key === null || solo || alta?.llave === undefined || alta.empresa_id === undefined || alta.personaK === undefined) return t().panel.impacto.falla
+  const answer = await rpc($, IMPACTO('publica'), { p_llave: alta.llave, p_id: r.id, p_dia: r.dia, p_sobre: sellaResultado(key, alta.empresa_id, alta.personaK, r) })
+  if (answer.ok) await marcaResultado($, r.id, 'publicado')
+
+  return respuestaImpacto(answer, t().panel.impacto.publicado)
+}
+const marcaResultado = async ($: EngineInterface, id: string, estado: Mio['estado']): Promise<void> => {
+  const mios = await load<Record<string, Mio>>($, 'impactoMios', {})
+  const mio = mios[id]
+  if (mio !== undefined) await $.store.set('impactoMios', { ...mios, [id]: { ...mio, estado } })
+  await $.store.set('impactos', { at: 0, k: '', filas: [] })
+}
+const confirmaResultado = async ($: EngineInterface, r: Publicado): Promise<string> => {
+  const { alta } = await activa($)
+  const answer = await rpc($, IMPACTO('confirma'), { p_llave: alta?.llave ?? '', p_persona: r.persona, p_id: r.id, p_si: true, p_sobre: r.sobre ?? '' })
+  if (answer.ok) await $.store.set('impactos', { at: 0, k: '', filas: [] })
+
+  return respuestaImpacto(answer, t().panel.impacto.confirmado)
+}
+
+const conImpacto = (team: Team | null, filas: readonly Publicado[], now: number): Team | null =>
+  team === null || filas.length === 0
+    ? team
+    : { ...team, personas: team.personas.map(person => { const suyas = filas.filter(fila => (person.yo ? fila.yo : fila.persona === person.id)); return suyas.length === 0 ? person : { ...person, impacto: impactoDe(suyas, now) } }) }
+
+// What only the person sees in «Mi nivel»: read at the moment of opening, kept in no store and sent nowhere.
+const propioDe = async ($: EngineInterface, filas: readonly Publicado[], now: number): Promise<Propio> => {
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  const mias = filas.filter(fila => fila.yo)
+  const publicados = new Set(mias.map(fila => fila.id))
+  const propuestos = Object.values(await load<Record<string, Mio>>($, 'impactoMios', {})).filter(mio => mio.estado === 'propuesto' && !publicados.has(mio.id))
+
+  return {
+    historia: await load<Historia | null>($, (await enlaceVigente($)) === null ? 'historia' : 'historiaJunta', null),
+    oficio: oficioDe(areasPayload(await readAreas($))),
+    impacto: mias.length === 0 ? null : impactoDe(mias, now),
+    resultados: [...mias, ...propuestos.map(mio => ({ ...mio, persona: '', yo: true, confirmado: 0, confirmeYo: false }))],
+    otras: await leeOtras($, home, sep, now).catch(() => []),
+  }
+}
+
+// ── 0.12 · the artifact ─────────────────────────────────────────────────────────────────
+// Once a day, after the evaluation, on the computer that holds the history. The page is the person's own view and the ranking they already
+// see, without what only admins see nor other companies: if they share it one day, nothing else goes along.
+const guardaArtefacto = async ($: EngineInterface): Promise<void> => {
+  if ((await enNube($)) || (await load<boolean>($, 'artefactoNo', false)) === true || (await load<boolean>($, 'pausa', false)) === true) return
+  const quien = (await identity($)).persona
+  const antes = await load<Record<string, { url: string; dia: string }>>($, 'artefactos', {})
+  if (quien === '' || antes[quien]?.dia === today()) return
+  // Asked first: an account that already has one (another computer made it) gets that one updated, never a second.
+  const url = antes[quien]?.url ?? (await buscaArtefacto($))
+  if (url === undefined) return
+  const built = await refresh($)
+  if (built.days === 0) return
+  const now = Date.now()
+  const areas = await readAreas($)
+  const team = await fetchTeam($).catch(() => null)
+  const suyo = team === null ? null : { ...team, admin: false, personas: team.personas.map(({ resumen: _r, recomendaciones: _c, consumo: _k, ...person }) => person) }
+  const filas = await traeImpactos($).catch(() => [])
+  // It leaves the computer: no notes of what the person wrote, and no business result they have not published.
+  const talento = { ...talentProfile(await load<TalentStore>($, 'talento', emptyTalent())), evidence: {} }
+  const files = portalFiles(built, conImpacto(suyo, filas, now), talento, PORTAL_NAME, now, { view: areasPayload(areas), evidence: {} }, null, { ...(await propioDe($, filas, now)), resultados: filas.filter(fila => fila.yo), otras: [] })
+  const home = homeOf($.plugin.root)
+  const sep = separatorOf(home)
+  const path = `${home}${sep}.claude${sep}${PORTAL_NAME}.artefacto.html`
+  await $.fs.write(path, unaPagina(files))
+  const hecho = await publicaArtefacto($, path, url)
+  if (hecho === null) {
+    // It was deleted on claude.ai, or it cannot be read: looked up again tomorrow, never created twice today.
+    const { [quien]: _viejo, ...resto } = antes
+    await $.store.set('artefactos', resto)
+    return
+  }
+  await $.store.set('artefactos', { ...antes, [quien]: { url: hecho, dia: today() } })
+  await update($, artefacto, () => hecho)
+  if (url === null) $.ui.toast(t().panel.artefacto.listo)
+}
+
+// This session draws far from the computer that would open the browser: the cloud, SSH, or a phone.
+const esLejos = async ($: EngineInterface): Promise<boolean> => surface === 'mobile' || (await enNube($)) || Boolean(await $.env.get('SSH_CONNECTION').catch(() => undefined))
+const enlaceArtefacto = async ($: EngineInterface): Promise<void> => {
+  const quien = (await identity($)).persona
+  const sabido = (await load<Record<string, { url: string }>>($, 'artefactos', {}))[quien]?.url
+  const url = sabido ?? ((await esLejos($)) ? await buscaArtefacto($) : undefined)
+  if (typeof url === 'string') await update($, artefacto, () => url)
+}
+
 // The portal: a page and its data files (each under the host's 4 MB write limit), written next to the person's Claude
 // settings and opened in the browser. A managed mod may be refused a write under ~/.claude, so the files try the
 // plugin's own folder and the home folder after it; each refusal is kept and shown, never swallowed.
@@ -1231,6 +1689,12 @@ const reason = (x: unknown) => (x instanceof Error ? x.message : String(x)).slic
 
 const openReport = async ($: EngineInterface) => {
   const failed: string[] = []
+  // Far from the computer there is no browser to open: the row carries the link to the artifact; without one, say how to get it.
+  if (await esLejos($)) {
+    await enlaceArtefacto($)
+    if ((await read($, artefacto)) === null) $.ui.toast(t().panel.artefacto.falta)
+    return
+  }
   try {
     const built = await refresh($)
     const home = homeOf($.plugin.root)
@@ -1243,11 +1707,13 @@ const openReport = async ($: EngineInterface) => {
     void send($, 'cierre').catch(() => undefined)
     const global100x = await globalParaPortal($).catch(() => null) // 0.7.1: the «100x» tab of the portal (only with 100x's private key)
     const stamp = Date.now()
+    const impactos = await traeImpactos($, 60_000).catch(() => [])
+    const propio = await propioDe($, impactos, stamp).catch(() => null)
     const places: [string, string][] = [[`${home}${sep}.claude`, PORTAL_NAME], [$.plugin.root, PORTAL_NAME], [home, 'mi-ai-score']]
     let path: string | null = null
     for (const [folder, base] of places) {
       // The data first and the page last: a page is never left pointing at files that were not written.
-      const files = portalFiles(built, team, talent, base, stamp, areasView, global100x)
+      const files = portalFiles(built, conImpacto(team, impactos, stamp), talent, base, stamp, areasView, global100x, propio)
       const page = files[0]
       try {
         for (const file of [...files.slice(1), ...(page === undefined ? [] : [page])]) await $.fs.write(`${folder}${sep}${file.name}`, file.content)
@@ -1325,6 +1791,42 @@ const bloqueEmpresa = async ($: EngineInterface, elements: ReturnType<EngineInte
   )
 }
 
+// 0.12: results waiting for the person (publish or discard) and those of colleagues waiting for a confirmation, at most five of each.
+const bloqueImpacto = async ($: EngineInterface, elements: ReturnType<EngineInterface['ui']['resolve']>, team: Team | null) => {
+  const { Box, Button, Text } = elements
+  const l = t().panel.impacto
+  await read($, impactoVer)
+  const filas = await traeImpactos($).catch(() => [])
+  const propuestos = Object.values(await load<Record<string, Mio>>($, 'impactoMios', {})).filter(mio => mio.estado === 'propuesto').slice(0, 5)
+  const ajenos = filas.filter(fila => !fila.yo && !fila.confirmeYo).slice(0, 5)
+  if (propuestos.length + ajenos.length === 0) return null
+  const linea = (r: Resultado) => fmt(l.propuesto, { indicador: r.indicador, base: numero(r.base), hoy: numero(r.hoy), unidad: r.unidad, mejora: mejoraDe(r) ?? '–' })
+  const pulsa = (tarea: () => Promise<string | null>) => async () => {
+    const dicho = await tarea().catch(() => l.falla)
+    if (dicho !== null) $.ui.toast(dicho)
+    await update($, impactoVer, n => n + 1)
+  }
+
+  return (
+    <Box key="impacto" flexDirection="column" gap={1}>
+      <Text bold>{l.titulo}</Text>
+      {propuestos.map(r => (
+        <Box key={`imp-${r.id}`} flexDirection="row" gap={2}>
+          <Text color={INK_2}>{linea(r)}</Text>
+          <Button key={`imp-si-${r.id}`} label={l.publicar} onPress={pulsa(() => publicaResultado($, r))} />
+          <Button key={`imp-no-${r.id}`} label={l.descartar} onPress={pulsa(async () => { await marcaResultado($, r.id, 'descartado'); return null })} />
+        </Box>
+      ))}
+      {ajenos.map(r => (
+        <Box key={`imp-${r.persona.slice(0, 12)}-${r.id}`} flexDirection="row" gap={2}>
+          <Text color={INK_2}>{`${team?.personas.find(person => person.id === r.persona)?.nombre ?? '–'} · ${linea(r)}`}</Text>
+          <Button key={`imp-ok-${r.persona.slice(0, 12)}-${r.id}`} label={l.confirmar} onPress={pulsa(() => confirmaResultado($, r))} />
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
 const panelMiNivel = async ($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0]) => {
   const elements = $.ui.resolve(e)
   const { Box, Button, Text } = elements
@@ -1352,6 +1854,7 @@ const panelMiNivel = async ($: EngineInterface, e: Parameters<EngineInterface['u
           ))}
         </Box>
       ))}
+      {await bloqueImpacto($, elements, team)}
       {await bloqueEmpresa($, elements, invitacionPuesta)}
       <Text key="count" color="#84888E">{fmt(t().panel.mi.conteo, { version: VERSION, n: numero(shown.prompts), dias: shown.days })}</Text>
     </Box>
@@ -1998,21 +2501,29 @@ export const register: Register = (on, options) => {
     } catch {
       // No env: homeOf keeps the plugin path, as before 0.10.1.
     }
-    await touchDay($, day => {
-      day.sessions += 1
-    })
     // Before anything registers the account on its own: who comes with an invitation starts in the company.
     const union = aplicaInvitacion($, invitacionPuesta).catch(() => 'falla' as const)
     void refresh($).catch(() => undefined)
     void avisaVersion($).catch(() => undefined)
+    void enlaceArtefacto($).catch(() => undefined)
+    armaTurno($)
     // areas: after the 60-day sweep, the deep business-area calculation over the whole history (once per rubric).
-    void union.then(() => sweep($)).catch(() => undefined).then(async () => { const home = homeOf($.plugin.root); const sep = separatorOf(home); return (await enNube($)) ? undefined : areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }) }).catch(() => undefined)
+    void union.then(() => sweep($)).catch(() => undefined).then(() => revisaSesiones($)).catch(() => undefined).then(async () => { const home = homeOf($.plugin.root); const sep = separatorOf(home); if (await enNube($)) return; const antes = (await readAreas($)).deep; await areasDeep($, { projects: `${home}${sep}.claude${sep}projects`, sep }); if (!antes && (await readAreas($)).deep) await send($, 'barrido') }).catch(() => undefined)
 
     return next(e)
   })
 
   on('command.run', { command: 'masters' }, async ($, e) => {
     await asegura($)
+    if (/^\s*arte?i?fact/i.test(e.args ?? '')) {
+      const no = /\bno\b/i.test(e.args ?? '')
+      await $.store.set('artefactoNo', no)
+      if (!no) void guardaArtefacto($).catch(() => undefined)
+
+      return { text: no ? t().panel.artefacto.no : t().panel.artefacto.si }
+    }
+    const chat = /^\s*chat\b(.*)$/is.exec(e.args ?? '')
+    if (chat !== null) return { text: await sumaChat($, chat[1] ?? ''), isTextDisplayOnly: true }
     if (/reporte|report|portal|html|grande/i.test(e.args ?? '')) {
       await openReport($)
 
@@ -2100,6 +2611,9 @@ export const register: Register = (on, options) => {
         if (usage !== undefined) day.tokens += usage.input_tokens + usage.output_tokens + usage.cache_creation_input_tokens
         if (e.reason === 'aborted') day.steer += 1
       })
+      // 0.12: what Claude delivered, only when it carries figures; it stays on this computer and is read once a day for business results.
+      const entrega = e.reason === 'answer' && !(await enNube($)) ? clipPrompt(cleanPromptText(String(e.answer ?? ''))) : ''
+      if (CON_CIFRAS.test(entrega)) await $.store.set('entregas', [...(await load<Sample[]>($, 'entregas', [])), { at: Date.now(), text: entrega }].slice(-20)).catch(() => undefined)
       void refresh($).catch(() => undefined)
       void evaluateDaily($).catch(() => undefined)
     }
@@ -2120,8 +2634,10 @@ export const register: Register = (on, options) => {
     await asegura($)
     const inner = await next(e)
     const elements = $.ui.resolve(e)
-    const { Box, Button, Text } = elements
+    const { Box, Button, Link, Text } = elements
     const Svg = 'Svg' in elements ? elements.Svg : undefined
+    const enlace = await read($, artefacto)
+    const lejos = enlace !== null && (await esLejos($))
     await read($, profile) // redraw when the score changes
     const hint = await read($, nudge)
     const nueva = await read($, versionAviso)
@@ -2138,19 +2654,19 @@ export const register: Register = (on, options) => {
       <Box flexDirection="row" alignItems="center" gap={1}>
         {inner}
         <Box key="masters" flexDirection="row" alignItems="center" gap={1}>
-          {Svg ? <Svg key="masters-web" source={webIcon(20)} alt={t().panel.titulo} width={20} height={20} /> : null}
+          {Svg ? <Svg key="masters-web" source={webIcon(15)} alt={t().panel.titulo} width={15} height={15} /> : null}
           {/* The name is the link: it opens the web portal; /masters still opens the panel. */}
-          <Button key="masters-open" plain label={`${t().panel.banda.titulo} ↗`} onPress={() => openReport($)}>
-            <Text color="#A9ADB1" hover={{ color: '#E6E8EA' }}>{`${t().panel.banda.titulo} ↗`}</Text>
-          </Button>
+          {lejos ? <Link href={enlace} label={`${t().panel.banda.titulo} ↗`} /> : <Button key="masters-open" plain label={`${t().panel.banda.titulo} ↗`} onPress={() => openReport($)}>
+            <Text size="caption" color="#A9ADB1" hover={{ color: '#E6E8EA' }}>{`${t().panel.banda.titulo} ↗`}</Text>
+          </Button>}
           {hint === null ? null : (
             <Button key="masters-nudge" plain label={hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`} onPress={() => openReport($)}>
-              <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`}</Text>
+              <Text size="caption" color="#E9D25B" hover={{ color: '#E6E8EA' }}>{hint.tip === true ? fmt(t().panel.banda.consejo, { texto: hint.text }) : `${hint.icon} ${hint.text}`}</Text>
             </Button>
           )}
           {nueva === null ? null : (
             <Button key="masters-version" plain label={textoNueva} onPress={pulsaNueva}>
-              <Text color="#E9D25B" hover={{ color: '#E6E8EA' }}>{textoNueva}</Text>
+              <Text size="caption" color="#E9D25B" hover={{ color: '#E6E8EA' }}>{textoNueva}</Text>
             </Button>
           )}
         </Box>

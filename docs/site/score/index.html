@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tu Claude Score · Instalar</title>
-<meta name="description" content="Contesta 3 preguntas y copia el prompt exacto para instalar Tu Claude Score en Claude Code.">
+<title>Tu AI Score · Instalar</title>
+<meta name="description" content="Contesta 3 preguntas y copia el prompt exacto para instalar Tu AI Score en Claude Code.">
 <meta name="x100-dsg" content="X100.DSG/X100/v3.4.1/2026-10-03">
 <meta name="color-scheme" content="dark light">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -154,7 +154,7 @@ pre.flash{animation:fl var(--d2) var(--ease)}
       </div>
     </div>
     <div>
-      <h1>Tu Claude Score</h1>
+      <h1>Tu AI Score by The 100x Co</h1>
       <p class="sub" id="sub"></p>
     </div>
   </header>
@@ -205,7 +205,7 @@ var LANGS=[{id:"es",name:"Español"},{id:"en",name:"English"}];
 
 var L={
 es:{
- html:"es-MX",title:"Tu Claude Score · Instalar",
+ html:"es-MX",title:"Tu AI Score · Instalar",
  sub:"Contesta 3 preguntas. Copia el prompt. Pégalo en Claude Code.",
  hq:"Preguntas",hm:"Qué sale de tu computadora",hc:"Qué verás al confirmar",hp:"Tu prompt",
  copy:"Copiar",copied:"Copiado",live:"Prompt copiado",ft:"Código abierto · rama release",
@@ -218,7 +218,7 @@ es:{
  },
  mailPh:"correo1@empresa.com correo2@empresa.com",mailAria:"Correos de las personas que ven toda la organización",langAria:"Idioma",rec:"Recomendada",
  qt:{
-  p:"El punto azul marca la opción recomendada. «Toda mi organización» es solo para Owner o Admin: reparte plugin y llave por Managed settings.",
+  p:"El punto azul marca la opción recomendada. «Toda mi organización» es solo para Owner o Admin: crea la empresa; cada persona entra con una línea.",
   v_org:"Tú decides por todas las personas de tu organización. Cada persona ve un aviso una vez.",
   v_yo:"Tú decides. Lo cambias cuando quieras con /masters-datos 100x.",
   w:"Por ejemplo, la directora de RH. Solo el owner o un admin los nombra, con /masters-visores. El mod convierte cada correo en un identificador ligado a la llave en tu computadora; los correos no salen. Los correos de esta página no quedan en la dirección.",
@@ -227,19 +227,20 @@ es:{
  flow:[["Cuenta A","/masters-enlazar → muestra un código"],["Cuenta B","/masters-enlazar <código>"],["Máx. 2 cuentas","Combinado visible por defecto"]],
  tag:{no:"Nunca",se:"Sellado",ve:"100x ve",lo:"Local",co:"Control"},
  m:{
-  prompts:["Texto de tus prompts","Ni el texto ni frases sueltas salen. La radiografía se queda en tu computadora."],
-  resumen:["Resumen y recomendaciones","Se quedan en el equipo. No salen a ningún servidor."],
+  prompts:["Texto de tus prompts","Ni el texto ni frases sueltas salen. Las frases de la radiografía no van al servidor. Tampoco van en tu artefacto privado."],
+  resumen:["Resumen y recomendaciones","No van al servidor. Tu artefacto privado en claude.ai incluye tus consejos."],
   sello_org:["Nombre y puntaje","Se cifran con la llave de tu organización. Solo quien tiene la llave los abre."],
   sello_yo:["Sobre con tu puntaje","Se sella con una llave personal hecha en tu computadora. Nadie más lo abre."],
   ve_todo:["Todo (organización, nombres y puntajes)","100x recibe una copia cifrada con su llave pública: la organización, el nombre, el puntaje y los niveles."],
   ve_organizacion:["Organización y puntajes","100x recibe la organización, el puntaje y los niveles con un seudónimo (Usuario NN), sin nombre."],
   ve_anonimo:["Solo puntajes, anónimo","100x recibe el puntaje y los niveles sin la organización y sin nombre."],
   visores:["Visores de la organización","Los correos se convierten en identificadores ligados a la llave, en tu computadora. Los correos no salen."],
-  lee:["Lee hasta 60 días de conversaciones locales","Usa tu propia cuenta de Claude. El cálculo ocurre en tu computadora."],
+  lee:["Lee hasta 60 días de Claude Code y Cowork","Usa tu propia cuenta de Claude. El cálculo ocurre en tu computadora. El chat solo entra con /masters chat."],
+  artefacto:["Artefacto privado","Una vez al día tu página se publica como artefacto privado en tu claude.ai. Se apaga con /masters artefacto no. Sin verificar en una cuenta real."],
   ctrl:["Aviso único","Cada persona ve un aviso una vez. /masters-datos muestra el último envío exacto. /masters-pausa detiene los envíos."]
  },
  cf:{lw:"Escribe",ls:"Envía",la:"Después",
-  w_org:"Respalda tus settings, guarda una llave nueva (no se muestra) y crea la organización.",
+  w_org:"Instala el plugin. Tú creas la empresa y el mod hace la llave en tu computadora.",
   w_yo:"Instala el plugin en esta computadora. No hay llave.",
   s:function(v,l){return "Lo de «"+l.hm+"»; 100x: "+l.q.v.o[v]+".";},
   a_no:"Abre /masters para ver tu nivel.",
@@ -251,7 +252,8 @@ es:{
            "- ¿Qué ve 100x?: "+L.es.q.v.o[s.v]];
   if(s.p==="org")ans.push("- ¿Alguien más ve toda la organización sin ser owner?: "+(s.w==="si"?"Sí. Al terminar, dile al owner que escriba él mismo /masters-visores "+(mails(s).join(" ")||"correo1 correo2 …")+" (no guardes los correos en ningún archivo ni ejecutes el comando tú)":"No"));
   ans.push("- ¿Otra cuenta de Claude?: "+(s.c==="si"?"Sí, quiero sumarla (explícame /masters-enlazar al terminar)":"No"));
-  return ["Instala el mod «Tu Claude Score» (x100-masters) en Claude Code.","",
+  ans.push("- Después de instalar: pídeme escribir "+(s.p==="org"?"/masters-empresa "+s.v:"/masters-datos 100x "+s.v));
+  return ["Instala el mod «Tu AI Score» (x100-masters) en Claude Code.","",
    "Lee y sigue docs/0D_AGENTE_INSTALAR_X100_MASTERS.md del repositorio público "+REPO+", rama release:",
    RAW+"0D_AGENTE_INSTALAR_X100_MASTERS.md","",
    "Respuestas ya dadas (no las preguntes de nuevo):"].concat(ans,["",
@@ -259,7 +261,7 @@ es:{
  }
 },
 en:{
- html:"en",title:"Tu Claude Score · Install",
+ html:"en",title:"Tu AI Score · Install",
  sub:"Answer 3 questions. Copy the prompt. Paste it in Claude Code.",
  hq:"Questions",hm:"What leaves your computer",hc:"What you will see on confirm",hp:"Your prompt",
  copy:"Copy",copied:"Copied",live:"Prompt copied",ft:"Open source · release branch",
@@ -272,7 +274,7 @@ en:{
  },
  mailPh:"email1@company.com email2@company.com",mailAria:"Emails of the people who see the whole organization",langAria:"Language",rec:"Recommended",
  qt:{
-  p:"The blue dot marks the recommended option. «My whole organization» is for Owners or Admins only: it deploys plugin and key through Managed settings.",
+  p:"The blue dot marks the recommended option. «My whole organization» is for Owners or Admins only: it creates the company; each person joins with one line.",
   v_org:"You decide for everyone in your organization. Each person sees a notice once.",
   v_yo:"You decide. Change it any time with /masters-datos 100x.",
   w:"For example, the HR director. Only the owner or an admin names them, with /masters-visores. The mod turns each email into an identifier bound to the key on your computer; the emails never leave. The emails typed on this page stay out of the address.",
@@ -281,19 +283,20 @@ en:{
  flow:[["Account A","/masters-enlazar → shows a code"],["Account B","/masters-enlazar <code>"],["At most 2 accounts","Combined shown by default"]],
  tag:{no:"Never",se:"Sealed",ve:"100x sees",lo:"Local",co:"Control"},
  m:{
-  prompts:["Text of your prompts","Neither the text nor loose phrases leave. The X-ray stays on your computer."],
-  resumen:["Summary and recommendations","They stay on the computer. They reach no server."],
+  prompts:["Text of your prompts","Neither the text nor loose phrases leave. The X-ray phrases do not go to the server. They are not in your private artifact either."],
+  resumen:["Summary and recommendations","They do not go to the server. Your private artifact on claude.ai includes your advice."],
   sello_org:["Name and score","Encrypted with your organization's key. Only whoever holds the key opens them."],
   sello_yo:["Envelope with your score","Sealed with a personal key made on your computer. Nobody else opens it."],
   ve_todo:["Everything (organization, names and scores)","100x receives a copy encrypted with its public key: the organization, the name, the score and the levels."],
   ve_organizacion:["Organization and scores","100x receives the organization, the score and the levels under a pseudonym (Usuario NN), no name."],
   ve_anonimo:["Scores only, anonymous","100x receives the score and the levels with neither the organization nor the name."],
   visores:["Organization viewers","The emails become identifiers bound to the key, on your computer. The emails never leave."],
-  lee:["Reads up to 60 days of local conversations","It uses your own Claude account. The calculation runs on your computer."],
+  lee:["Reads up to 60 days of Claude Code and Cowork","It uses your own Claude account. The calculation runs on your computer. Chat counts only with /masters chat."],
+  artefacto:["Private artifact","Once a day your page is published as a private artifact on your claude.ai. Turn it off with /masters artefacto no. Not verified in a real account."],
   ctrl:["One-time notice","Each person sees a notice once. /masters-datos shows the last send exactly. /masters-pausa stops the sends."]
  },
  cf:{lw:"Writes",ls:"Sends",la:"Afterwards",
-  w_org:"Backs up your settings, stores a new key (not shown) and creates the organization.",
+  w_org:"Installs the plugin. You create the company and the mod makes the key on your computer.",
   w_yo:"Installs the plugin on this computer. No key.",
   s:function(v,l){return "What «"+l.hm+"» lists; 100x: "+l.q.v.o[v]+".";},
   a_no:"Open /masters to see your level.",
@@ -305,7 +308,8 @@ en:{
            "- What does 100x see?: "+L.en.q.v.o[s.v]];
   if(s.p==="org")ans.push("- Does anyone else see the whole organization without being an owner?: "+(s.w==="si"?"Yes. When done, tell the owner to type /masters-visores "+(mails(s).join(" ")||"email1 email2 …")+" themselves (do not save the emails in any file and do not run the command yourself)":"No"));
   ans.push("- Another Claude account?: "+(s.c==="si"?"Yes, I want to add it (explain /masters-enlazar when done)":"No"));
-  return ["Install the mod «Tu Claude Score» (x100-masters) in Claude Code.","",
+  ans.push("- After installing: ask me to type "+(s.p==="org"?"/masters-empresa "+s.v:"/masters-datos 100x "+s.v));
+  return ["Install the mod «Tu AI Score» (x100-masters) in Claude Code.","",
    "Read and follow docs/0D_AGENTE_INSTALAR_X100_MASTERS_EN.md from the public repository "+REPO+", branch release:",
    RAW+"0D_AGENTE_INSTALAR_X100_MASTERS_EN.md","",
    "Already answered (do not ask them again):"].concat(ans,["",
@@ -394,9 +398,9 @@ function buildQs(){
 }
 function renderRows(){
   var l=L[S.l],rows=$("rows");rows.textContent="";
-  var list=[["no","prompts"],["no","resumen"],["se",S.p==="org"?"sello_org":"sello_yo"],["ve","ve_"+S.v]];
+  var list=[["no","prompts"],["lo","resumen"],["se",S.p==="org"?"sello_org":"sello_yo"],["ve","ve_"+S.v]];
   if(S.p==="org"&&S.w==="si")list.push(["co","visores"]);
-  list.push(["lo","lee"],["co","ctrl"]);
+  list.push(["lo","lee"],["co","artefacto"],["co","ctrl"]);
   list.forEach(function(r){
     var d=el("div","row"),tg=el("div","tag t-"+r[0]);tg.appendChild(el("i"));tg.appendChild(el("span",null,l.tag[r[0]]));
     var tx=el("div","tx",l.m[r[1]][0]);

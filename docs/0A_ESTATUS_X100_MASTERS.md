@@ -1,6 +1,6 @@
-# Tu Claude Score (x100-masters) · Estatus
+# Tu AI Score (x100-masters) · Estatus
 
-Corte: **2026-12-30 13:30, hora de México**. Fuente única de estado. Este repo es PÚBLICO: sin llaves, verificadores, correos, hashes ni nombres de personas.
+Corte: **2026-12-30 21:06, hora de México**. Fuente única de estado. Este repo es PÚBLICO: sin llaves, verificadores, correos, hashes ni nombres de personas.
 
 Documentos que siguen vigentes (no se repiten aquí):
 
@@ -14,6 +14,7 @@ Documentos que siguen vigentes (no se repiten aquí):
 
 | Tarea | Estado | Último dato real (MX) |
 |---|---|---|
+| **0.12.0 · Evolución, áreas de negocio, todo Claude y revisión completa** | En PR borrador, **sin publicar**. Detalle y hallazgos abiertos en §11. 458 pruebas, validate, tres e2e locales y medición de la interfaz a 1440 y 390 px. Esperan aprobación `0016`, `0017` y `0018` | 2026-12-30 21:06 |
 | **0.11.0 · un puntaje por persona, ranking al día, pestaña 100x desde cualquier cuenta** | En PR, **sin publicar**. Detalle, evidencia y hallazgos abiertos en §8. 377 pruebas, validate, `build.py --check` y e2e 0001–0015 «TODO OK». Sin migración. Probado con datos reales en solo lectura (portal armado fuera del app); en el app real: **sin verificar** | 2026-12-30 13:30 |
 | **0.10.2 · llaves de 100x desde Bitwarden** | Se publica con la etiqueta `x100-masters-v0.10.2` (si la etiqueta no existe, aún no salió). Parte de la 0.10.0: **no incluye la 0.10.1**. Las cuentas de 100x leen sus dos llaves con `bws`, por id y solo en memoria; sin `bws` sigue el orden anterior; las cuentas de clientes nunca lo llaman. La llave privada ya no se copia de `settings.json` al archivo de llaves en cuentas de 100x. Marca `llaveOrigen` en el store: origen y si Bitwarden entregó cada llave, sin valores. 337 pruebas archivo por archivo, validate y `build.py --check` en verde; lectura real con el motor en una configuración aislada. En el app real con la cuenta de 100x: **sin verificar** | 2026-12-27 14:08 |
 | `main` = 0.10.3, **sin publicar** | 0.10.1 + 0.10.2. La siguiente publicación sale de `main`: sin el cambio de la 0.10.2, las cuentas de 100x perderían la lectura de Bitwarden | 2026-12-27 14:08 |
@@ -349,3 +350,108 @@ Haiku, ventanas sintéticas de 10 prompts, a través de un subagente y no del pl
 - Una fuga por `instala/` no es posible: el zip solo lleva archivos que git conoce.
 - Un equipo con el mod por Managed settings (`ism-mods`) no debe usar la línea: tendría el mod dos veces.
 - Una organización que bloquea plugins de terceros necesita que su Owner los permita.
+
+## 11. Versión 0.12 (2026-12-30, rama `feat/masters-012`, sin publicar)
+
+| Qué | Cómo |
+|---|---|
+| Ranking en un pantallazo | Nivel real, ADN, área más fuerte en ocupación y en conocimiento, y las cuatro categorías. Iconos y números; el nombre sale al pasar el cursor. Lo demás sigue en «Columnas» |
+| ADN | Un icono por par: los dos arquetipos en orden fijo. 11 arquetipos dan 55 pares distintos |
+| Nombres | Una mayúscula por palabra (`nombre.ts`). El nombre de una empresa no se toca |
+| Abrir desde la nube, SSH o teléfono | La computadora publica el portal una vez al día como artefacto privado de la persona (`artefacto.ts`). La nube solo lo busca y lo enlaza: no calcula, no registra y no publica. Se apaga con `/masters artefacto no` |
+| Otras IA | Segunda línea del pie de «Mi nivel»: días o último uso. No viaja en ningún sobre ni en el artefacto, ni cambia el puntaje |
+| Oficio e impacto | Lecturas aparte del puntaje (`lecturas.ts`) |
+| Impacto comparable | Porcentaje contra la base propia, nunca dinero ni tamaño. Sale de lo que Claude entregó, los prompts y las notas de memoria. Sin confirmar por otra persona vale 25 como máximo |
+
+El artefacto lleva «Mi nivel» y el ranking que la persona ya ve. No lleva la pestaña 100x ni los datos que solo ven los admins.
+
+**Pendiente de aprobación:** `deploy/sql/0016_x100_masters_impacto.sql`. Sin ella, publicar un resultado responde «El servidor todavía no recibe resultados» y lo demás funciona.
+
+**Sin verificar:** publicar y abrir el artefacto en una cuenta real, y la banda en una sesión de nube real.
+
+**Límite conocido:** quien tiene la llave de la empresa puede registrar una segunda identidad y confirmarse. El nombre de quien confirma debe revisarse antes de usar el impacto en decisiones sobre personas.
+
+### 0.12 · segunda ronda
+
+| Qué | Cómo |
+|---|---|
+| Todo Claude en el puntaje | `fuentes.ts`. **Cowork** se lee solo, una vez al día, en la computadora. **Chat y proyectos** entran con `/masters chat`, desde la exportación oficial de claude.ai. El perfil se calcula dos veces, solo con Code y con todo, y cada cifra conserva la mejor: usar más partes nunca baja el puntaje. Una exportación de toda la organización solo cuenta las conversaciones de la persona |
+| Lo que no se puede leer | claude.ai no da una vía automática en Pro, Max ni Team. Claude in Chrome y Office solo se consultan con Enterprise |
+| Evolución | `historia.ts` y `evolucion.ts`. La computadora guarda un punto por día (60 días) y uno por semana antes, sin borrar el primero. El sobre diario lleva 24 puntos sellados. **Sin cambio en el servidor** |
+| Qué recibe 100x de la evolución | Solo puntaje, nivel real y las cuatro categorías |
+| Desde cuándo | Desde el primer día con sus 30 días de uso completos: unos 30 días atrás en quien usa Claude hace más de 60, y desde su primer día en quien empezó después. De ahí en adelante no se borra. El Expertise empieza con esta versión |
+| Evolución de otras personas | Aparece cuando cada una envía con la 0.12. Hoy el servidor entrega a 100x dos copias por persona como máximo |
+| Selector | En el lugar de siempre. Se oculta si no hay dos días de datos. El estado va en la URL (`evo=`) |
+| Ranking | 15 filas, ancho completo, icono por columna, Impacto en la vista inicial |
+| Banda | 25 % menos. La evaluación diaria deja 12 mensajes escritos; el reloj los cambia cada 20 minutos sin otra llamada al modelo |
+
+**Error corregido:** cada apertura de una sesión contaba como sesión de la persona, también las automáticas. Ahora cuenta la sesión en la que la persona escribe. Las sesiones de los 60 días guardados se corrigen una vez, sin modelo; solo pueden bajar y no cambia nada más. Efecto medido en una computadora con muchas tareas automáticas: «Profundidad» pasa de 1 a 2, «Jornada» de 4,8 a 4,3, y el puntaje y el nivel real quedan iguales. La corrección relee los registros locales en segundo plano; con 26 GB, la lectura medida fuera de la app tardó 3 min 16 s.
+
+**Comprobado con datos reales:** el puntaje recalculado de cada día coincide con el que la persona vio en los 20 días comparados desde el 1 de diciembre. El nivel real recalculado queda hasta 2 puntos abajo.
+
+**Sin verificar:** una exportación real de claude.ai, una sesión real de Cowork y la banda en la app real. El formato de ambas fuentes no está documentado: si no se reconoce, no cambia nada.
+
+### 0.12 · tercera ronda
+
+| Qué | Cómo |
+|---|---|
+| Evolución en áreas apiladas | `pila.ts` calcula, `evolucion.ts` dibuja. El borde de arriba siempre es una cifra que el portal ya muestra; cada banda es su parte |
+| Áreas de negocio | Dos gráficas: Ocupación y Expertise. Clic en un área: sus subáreas. El área abierta va en la URL (`evo=areas.ventas`) |
+| Ocupación | De una persona, siempre suma 100 %. De un equipo, cada persona vale 1: el borde es el número de personas medidas |
+| Expertise | Cambió en la cuarta ronda: ver abajo |
+| Campana | Superficie 3D: cifra, días y personas. Se gira al arrastrar o con las flechas. «Barras» también es 3D |
+| Tablas retiradas | «Qué partes de Claude cuentan», «Tu entorno de Claude» y «Otras IA». Con ellas sale `entorno.ts` y el registro de uso que solo servía a esa tabla. Cowork y chat siguen contando |
+| 100x | Recibe lo mismo que antes. No hay áreas en el tiempo |
+
+### 0.12 · cuarta ronda
+
+| Qué | Cómo |
+|---|---|
+| Nada se mueve | El dibujo de la evolución va encima del actual, que conserva su lugar. `scripts/mide_layout.js` presiona cada selector y mide cada botón y recuadro. A 1440 y 390 px solo se mueve la tabla del ranking |
+| Spiderweb en el tiempo | Un gráfico: el nivel momentáneo en bandas con su nombre dentro, y el nivel real como línea amarilla punteada. Sin tabla |
+| Expertise | Suma de los puntos de todas las áreas (y de todas las personas, en un equipo). Puede bajar unos puntos: cada área promedia su mejor 10 % de frases y ese grupo crece |
+| Medias de un equipo | Empiezan el día en que la mitad de la gente ya tiene dato. Antes, cada llegada movía la media más que el avance de nadie |
+| Ranking | Las columnas conservan su ancho y las filas crecen en 420 ms. Con movimiento reducido, el cambio es directo |
+| El pasado | El servidor ya guarda un sobre por persona y día durante 60 días. `0017` lo entrega sellado, uno por semana. El Expertise de esas semanas entra al historial de la computadora y se queda |
+| 100x | La misma función para las copias de 100x: organizaciones y personas llegan con historia |
+
+### Revisión completa de la 0.12
+
+Tres revisiones aparte: robustez, instalación y documentación, consistencia y diseño.
+
+**Fallo principal: envíos que borraban datos.** Al registrarse otra vez (equipo nuevo, reinstalación, otra llave), el mod reenvía los días pasados solo con el puntaje. El servidor guarda un sobre por persona y día, así que cada uno borraba las métricas, las áreas y los días del sobre completo. En 30 días llegaron 501 sobres así, de 0.9.0 a 0.10.2, todos de días pasados. Cuántos taparon un sobre completo no se puede saber: el anterior ya no existe.
+
+| Corregido | Dónde |
+|---|---|
+| Un día pasado sin detalle no reemplaza un sobre completo, tampoco si lo envía una versión vieja | `0018`, **sin aplicar** |
+| Ni en la bandeja de salida | `register.tsx` `send` |
+| Un equipo que aún lee su historia no escribe sobre un sobre que ya tiene áreas; si el servidor no responde, espera | `sabeMenos` |
+| Al terminar el cálculo de áreas, envía otra vez | `session.start` |
+| Los puntajes cercanos a cero del primer día ya no ganan a los reconstruidos | `sweep` |
+| Una carpeta que no se pudo leer no cierra el barrido | `escanea` |
+| Si la llave de la empresa no llega ese día, la persona no pasa a «Comunidad» | `activa` |
+| Una cuenta que oculta su combinado ya no lo envía en los días pasados | `ScoreLog.propio` |
+| Las frases de Cowork y chat esperan si las áreas aún no están listas | `frasesPend` |
+| Si la evaluación diaria falla, se reintenta en una hora | `evaluateDaily` |
+| Un barrido largo renueva su candado | `sweep` |
+| El artefacto privado ya no lleva las notas de la radiografía ni los resultados de negocio sin publicar | `guardaArtefacto` |
+| Un nombre por concepto: «Nivel momentáneo» y «Expertise» | `i18n` |
+| Una sola paleta de categorías en la página y en el panel | `global-view.ts` |
+| Ranking con teclado; orden, filtro de columna y botones «Mostrar» que no mueven la tabla (medido en el navegador, sin prueba automática) | `visuals.ts` |
+| Los consejos diarios reciben las áreas donde trabaja la persona y el nombre de cada métrica | `register.tsx` |
+
+| Abierto | Severidad | Qué falta |
+|---|---|---|
+| CR37 | Alta | Quien solo usa el chat no puede subir 12 métricas, y 10 salen como nivel bajo. Marcarlas «sin medir» cambia el puntaje: decide Tomás |
+| CR38 | Media | Si el almacén se borra en una cuenta enlazada, la misma computadora cuenta dos veces hasta 60 días |
+| CR39 | Media | El almacén tiene un tope de 4 MB; la pestaña 100x puede usar 3 |
+| CR40 | Media | Si Haiku falla, se pierde esa ventana de 10 prompts |
+| CR41 | Media | Los pasos de «Cómo subir» suponen Claude Code. Falta la versión para chat y Cowork |
+| CR42 | Baja | La pestaña 100x del panel lateral es otra implementación, con otras columnas |
+| CR43 | Media | Dos catálogos con el mismo mod (`ism-mods` y `ai-score`): quien instala por las dos vías lo tiene dos veces |
+
+**Pendiente de aprobación**, cada una por separado: `0016` (Impacto), `0017` (el pasado para Evolución) y `0018` (no borrar sobres completos). Prueba de 0017 y 0018: `scripts/x100_e2e_pasado.mts`.
+
+**Pruebas que cambiaron a propósito:** tres. El selector siempre visible y el Expertise como suma son órdenes de Tomás. «round trip» buscaba «Ana» también dentro del texto cifrado, donde esas tres letras aparecen al azar en 2 de cada 100 corridas: ahora la busca en todo lo que no va cifrado, y se comprobó que aún detecta una fuga.
+
+**`claude plugin validate` no revisa tipos.** Un nombre sin importar pasó la validación y solo lo detectó una prueba nueva. Antes de publicar, corre también `tsc` sobre `hooks/`.

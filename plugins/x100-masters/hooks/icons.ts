@@ -117,6 +117,45 @@ export const archetypeIcon = (id: ArchetypeId, size: number, x?: number, y?: num
   )
 }
 
+// 0.12: one still icon per business area, in the area's own color (areas.ts). The ranking draws it beside the number.
+const AREA_BODY: Record<string, string> = {
+  growth: '<path d="M4 14v-4l11-5v14L4 14z"/><path d="M7 15v4h3v-3M18 9.5a3.5 3.5 0 0 1 0 5"/>',
+  ventas: '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-1-1.5-1.5-2.8-1.5-1.600 0-2.800.8-2.800 2.100 0 2.900 5.800 1.400 5.800 4.300 0 1.300-1.300 2.200-3 2.200-1.500 0-2.600-.6-3-1.700M12 6v12"/>',
+  producto: '<path d="M12 3.500l7.500 4.200v8.600L12 20.500l-7.500-4.200V7.700z"/><path d="M4.500 7.700L12 12l7.500-4.300M12 12v8.500"/>',
+  ingenieria: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14"/>',
+  operaciones: '<path d="M2.500 6.500h11v10h-11zM13.500 10h4l4 3.500v3h-8z"/><circle cx="7" cy="17.500" r="1.800"/><circle cx="17" cy="17.500" r="1.800"/>',
+  talento: '<circle cx="9" cy="8" r="3.200"/><path d="M3 19c0-3.500 2.600-5.500 6-5.500s6 2 6 5.500M16 5.300a3.200 3.200 0 0 1 0 5.400M18 14c2 .8 3 2.600 3 5"/>',
+  finanzas: '<path d="M3 9.500L12 4l9 5.500zM5.500 10v7M10 10v7M14 10v7M18.500 10v7M3.500 19.500h17"/>',
+  rd: '<path d="M9.500 3.500h5M10.500 3.500v6L5 18.500c-.6 1.100.1 2 1.300 2h11.400c1.200 0 1.900-.9 1.300-2L13.500 9.500v-6M8 15h8"/>',
+}
+export const areaIcon = (id: string, color: string, size: number): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${AREA_BODY[id] ?? ''}</svg>`
+
+// 0.12: one icon per column of the ranking, all different; quiet line, in the text's own color.
+const COLUMNA_BODY: Record<string, string> = {
+  pos: '<path d="M9.5 4L7.500 20M16.500 4l-2 16M4.500 9h15.500M4 15h15.500"/>',
+  persona: '<circle cx="12" cy="8" r="3.800"/><path d="M4.500 20c.5-4 3.500-6 7.500-6s7 2 7.500 6"/>',
+  org: '<path d="M5 20.500v-16h9v16M14 9.500h5v11M3 20.500h18M8 8h3M8 12h3M8 16h3"/>',
+  real: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5.500H4a3.500 3.500 0 0 0 3.500 4.500M17 5.500h3a3.500 3.500 0 0 1-3.500 4.500M12 14v4M8.500 20.500h7"/>',
+  now: '<path d="M3 12h4l2.500-7 5 14 2.500-7h4"/>',
+  adn: '<path d="M7 3c0 6 10 6 10 12v6M17 3c0 6-10 6-10 12v6M8.500 6h7M8.500 18h7"/>',
+  ocupa: '<rect x="3.500" y="8" width="17" height="11.500" rx="2"/><path d="M9 8V5.500h6V8M3.500 13h17"/>',
+  conoce: '<path d="M2.500 9.500L12 5l9.500 4.500L12 14z"/><path d="M6.500 11.500V16c1.500 1.500 3.500 2.200 5.500 2.200s4-.7 5.500-2.200v-4.500M21.500 9.500V15"/>',
+  'cat:herramienta': '<path d="M14.500 6.500a4 4 0 0 0 5 5L10 21l-4-4 9.500-9.500a4 4 0 0 1 4-4.500l-2.500 2.500.5 2 2 .5"/>',
+  'cat:estructura': '<path d="M12 3.500l8.500 4.500-8.500 4.500L3.500 8zM3.500 12l8.500 4.500 8.500-4.500M3.500 16l8.500 4.500 8.500-4.500"/>',
+  'cat:sistema': '<path d="M4 11a8 8 0 0 1 14-4.500L20 8.500M20 4v4.500h-4.500M20 13a8 8 0 0 1-14 4.500L4 15.500M4 20v-4.500h4.500"/>',
+  'cat:valor': '<path d="M7 4h10l4 5.500L12 20.500 3 9.500zM3 9.500h18M9 9.500l3 11 3-11"/>',
+  impacto: '<circle cx="11" cy="13" r="8"/><circle cx="11" cy="13" r="3.500"/><path d="M11 13L20.500 3.500M17 3.500h3.500V7"/>',
+  perfil: '<path d="M5 20V9M12 20V4M19 20v-7M3 20.500h18"/>',
+  dia: '<rect x="4" y="5.500" width="16" height="15" rx="2"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/>',
+  dias: '<path d="M12 3c1 4 5.500 5.500 5.500 11a5.500 5.500 0 0 1-11 0c0-2.500 1.500-3.500 2-5.500 1.500.8 2 1.800 2.300 2.800C12 9 12.500 6 12 3z"/>',
+  activos: '<circle cx="8.500" cy="9" r="3"/><circle cx="16.500" cy="10" r="2.400"/><path d="M3 19c.3-3.500 2.500-5 5.500-5s5.200 1.500 5.500 5M15.500 14.500c3 0 4.800 1.300 5.200 4.500"/>',
+  consumo: '<ellipse cx="12" cy="6" rx="7.500" ry="2.800"/><path d="M4.500 6v6c0 1.500 3.400 2.800 7.500 2.800s7.500-1.300 7.500-2.800V6M4.500 12v6c0 1.500 3.400 2.800 7.500 2.800s7.500-1.300 7.500-2.800v-6"/>',
+}
+export const COLUMNAS_ICONO = Object.keys(COLUMNA_BODY)
+export const columnaIcon = (id: string, size: number): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${COLUMNA_BODY[id] ?? ''}</svg>`
+
 // 0.7.0: «Varias cuentas», two linked hexagons with no text. Marks a person whose profile combines several accounts
 // (hooks/equipo.ts); the page puts it beside the name. Static, matte, `currentColor` unless a color is given.
 export const variasCuentasIcon = (size: number, color = '#A9ADB1'): string => {

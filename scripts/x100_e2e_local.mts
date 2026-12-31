@@ -860,5 +860,16 @@ await step('11', async () => {
   ok('11 (control) una firma incompleta de registro3 no existe', !r.ok && /does not exist|no function/i.test(r.err), errTxt(r))
 })
 
+// 0.12: every script of the page parses: two functions with the same name left the whole page blank and nothing said so.
+{
+  const { Script } = await import('node:vm')
+  const V: any = await import(hooks('visuals.ts'))
+  const AF: any = await import(hooks('artefacto.ts'))
+  const team = F.syntheticTeam(12, true)
+  const page: string = AF.unaPagina(V.portalFiles(F.syntheticProfile(team), team, F.syntheticTalent()))
+  const malos = [...page.matchAll(/<script(?![^>]*(?:src=|application\/json))[^>]*>([\s\S]*?)<\/script>/g)].flatMap(m => { try { new Script(m[1] as string); return [] } catch (x) { return [String(x)] } })
+  ok('12 todos los scripts del portal compilan', malos.length === 0, malos.join(' | '))
+}
+
 console.log(fails === 0 ? '\nTODO OK' : `\n${fails} FALLA(S)`)
 process.exit(fails === 0 ? 0 : 1)

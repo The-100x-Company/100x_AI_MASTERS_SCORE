@@ -75,8 +75,6 @@ export const SUBAREAS: readonly Subarea[] = [
 ]
 
 export const SUB_IDS = new Set(SUBAREAS.map(sub => sub.id))
-export const areaOf = (id: string) => AREAS.find(area => area.id === id)
-export const subOf = (id: string) => SUBAREAS.find(sub => sub.id === id)
 
 // ── Scoring: the model gives readings, the code gives scores ────────────────────────────────────────────
 // Expertise reading of one phrase in one subarea: 0 Sin evidencia · 1 Recién egresado · 2 Junior · 3 Semi-senior ·
@@ -574,6 +572,26 @@ export async function areasDeep($: EngineInterface, paths: Paths) {
   } finally {
     busy = false
     await $.store.set('areasEnCurso', 0)
+  }
+}
+
+// 0.12: the phrases of another part of Claude (Cowork, chat: fuentes.ts), once per day of use and only after the deep calculation. At most 300.
+export async function areasSuma($: EngineInterface, seen: readonly Seen[], now = Date.now()): Promise<boolean> {
+  if (busy || !(await readAreas($)).deep) return false
+  const frases = uniquePhrases(seen.flatMap(item => { const text = phraseOf(item.text); return text === null || dayKey(item.at) < occCutoff(now) ? [] : [{ at: item.at, text }] }))
+  const { picked } = sampleEven(frases, 300)
+  busy = true
+  try {
+    for (let at = 0; at < picked.length; at += BATCH) {
+      const batch = picked.slice(at, at + BATCH)
+      const readings = await classify($, batch.map(item => item.text))
+      if (readings === undefined) return false
+      await $.store.set('areas', addReadings(await readAreas($), readings, batch.map(item => item.at), now))
+    }
+
+    return true
+  } finally {
+    busy = false
   }
 }
 
