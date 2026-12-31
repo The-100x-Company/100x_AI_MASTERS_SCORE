@@ -344,6 +344,8 @@ test('the computer publishes the page once a day: no other company, no admin dat
   mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
   const hoy = dayKey(Date.now())
   const h = harness($, on, { usage: dias(12), filas: [fila('f'.repeat(64), false, hoy, { nombre: 'BETO RUIZ', puntaje: 30, dias: 9 })] })
+  // This computer also has OpenCode: its line is for the page on the computer only.
+  on('fs.list', (_$, e) => (/opencode$/.test(e.path) ? { value: [{ name: 'opencode.db', kind: 'file', size: 1, mtimeMs: Date.now() }] } : { deny: 'no folder' }) as never)
   const vistos = artefactos(on, [])
   await $.command.run({ command: 'masters', args: 'artefacto' } as never)
   await wait(() => vistos.some(call => call.action === 'publish'))
@@ -353,6 +355,8 @@ test('the computer publishes the page once a day: no other company, no admin dat
   expect(page.includes('id="g100x"')).toBe(false)
   expect(page.includes('data-tab="x"')).toBe(false)
   expect(page.includes('"admin":true')).toBe(false)
+  expect(page).toContain('<footer>')
+  expect(page.includes('OpenCode')).toBe(false)
   await $.command.run({ command: 'masters', args: 'artefacto' } as never)
   await new Promise(resolve => setTimeout(resolve, 60))
   expect(vistos.filter(call => call.action === 'publish').length).toBe(1)

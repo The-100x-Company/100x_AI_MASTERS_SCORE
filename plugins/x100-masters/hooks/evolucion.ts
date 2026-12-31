@@ -69,14 +69,14 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
   // The parts of one color: from its dark to its light.
   const tono = (c, i, n) => { const f = n < 2 ? 0 : i / (n - 1) * 1.1 - .5; return f < 0 ? mezcla(c, '#101214', -f) : mezcla(c, '#FFFFFF', f) }
   // A copy with no real level per category or dimension reads today's.
-  const cae = H => ({ d: H.d, x: H.x, get: k => { const s = H.get(k); if (some(s)) return s; return /^[CM]:/.test(k) ? H.get(k.toLowerCase().slice(0, 2) + k.slice(2)) : k === 'r' ? H.get('n') : s } })
+  const cae = H => ({ d: H.d, x: H.x, raw: H.get, get: k => { const s = H.get(k); if (some(s)) return s; return /^[CM]:/.test(k) ? H.get(k.toLowerCase().slice(0, 2) + k.slice(2)) : k === 'r' ? H.get('n') : s } })
   const pct1 = v => Math.round(v) + ' %'
   const dimsOf = c => DIMS.filter(id => NAMES[id][1] === c)
   // 100x's copies carry the dimensions of the latest day only: a category opens where its dimensions were measured over time too.
   const cuantos = s => s.filter(v => v !== null).length, conDims = (h, c) => { const n = Math.max.apply(null, dimsOf(c).map(id => cuantos(h.get('m:' + id)))); return n > 1 && n * 2 >= cuantos(h.get('c:' + c)) }
   const META = () => (window.X100_AREAS && window.X100_AREAS.ids) || { a: [], s: [], o: '', e: '' }
   // What each chart stacks: { items: [{ id, n, c, dr }], panels: [{ n, S, fin: v => text, own: (S, day, band) => text }], crumb }.
-  const nowReal = (gente, eje, keyN, keyR, items, topN, topR, op, own) => ({ items, panels: [[T('nowName'), keyN, topN], [T('realName'), keyR, topR]].map(p => ({ n: p[0], S: capas(gente, eje, items.map(x => p[1] + x.id), Object.assign({ tope: p[2] }, op)), fin: num1, own })), junto: true, fijo: keyN === 'm:' })
+  const nowReal = (gente, eje, keyN, keyR, items, topN, topR, op, own) => ({ items, panels: [[T('nowName'), keyN, topN], [T('realName'), keyR, topR]].map(p => ({ n: p[0], S: capas(gente, eje, items.map(x => p[1] + x.id), Object.assign({ tope: p[2] }, op)), fin: num1, own, liso: !gente.some(h => items.some(x => some(h.raw(p[1] + x.id)))) })), junto: true, fijo: keyN === 'm:' })
   const ownRaw = (S, i, k) => num1(S.raw[i][k])
   const pilaCat = (g, eje, c) => { const ids = dimsOf(c); return nowReal(g, eje, 'm:', 'M:', ids.map((id, i) => ({ id, n: NAMES[id][0], c: tono(CATC[c], i, ids.length) })), 'c:' + c, 'C:' + c, { resta: 1 }, ownRaw) }
   const pilaScore = (g, eje, abre) => nowReal(g, eje, 'c:', 'C:', CAT_IDS.map(c => ({ id: c, n: (CATS[c] || [c])[0], c: CATC[c], dr: !!abre && abre(c) })), 'n', 'r', { pesos: CAT_IDS.map(c => PESO[c]) }, ownRaw)
@@ -89,7 +89,7 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
     const items = area ? subs.map((s, i) => ({ id: s.id, n: s.name, c: tono(area.color, i, subs.length) })) : M.a.map(a => ({ id: a.id, n: a.name, c: a.color, dr: true }))
     const uno = team ? 1 : 100, occ = area ? { tope: uno, suma: team, grupo: M.a.map(a => 'o:' + a.id), cual: 'o:' + sub } : { tope: uno, suma: team }
     const O = capas(g, eje, items.map(x => (area ? 'O:' : 'o:') + x.id), occ), E = capas(g, eje, items.map(x => (area ? 'E:' : 'e:') + x.id), { tope: area ? 'e:' + sub : 'media' })
-    const gentes = v => num1(v) + ' ' + unit(Math.round(v * 10) / 10)
+    const gentes = (v, S, i) => num1(v) + ' ' + unit(Math.round(v * 10) / 10) + (area ? ' · ' + pct1(v / S.n[i] * 100) : '')
     return { items, fijo: !!area, crumb: area ? area.name : '', todas: T('evoTodas'), panels: [{ n: M.o, S: O, fin: team ? gentes : pct1, own: (S, i, k) => pct1(team ? S.v[i][k] / S.n[i] * 100 : S.v[i][k]) }, { n: M.e, S: E, fin: num1, own: ownRaw }] }
   }
   // Where each day falls and the outline of a band between two heights, in per cent of the drawing.
@@ -105,16 +105,18 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
     if (!at.length) return '<div><div class="pl-g"></div><div class="pl-n"><b>' + esc(p.n) + '</b><small>' + esc(T('evoNada')) + '</small></div></div>'
     const hasta = j => i => orden.slice(0, j).reduce((t, k) => t + p.S.v[i][k], 0)
     let svg = '', ls = ''
-    orden.forEach((k, j) => {
+    // A figure whose parts were never sent (100x's real level) is one plain area.
+    if (p.liso) svg = '<path d="' + line(() => 0) + back(i => p.S.top[i]) + 'Z" fill="#7C828C"/>'
+    else orden.forEach((k, j) => {
       const it = items[k], dr = it.dr ? ' data-dr="' + it.id + '"' : '', c = ' fill="' + it.c + '" data-b="' + it.id + '"' + dr
       // One day on record is a column at its date, never a slope nobody measured.
       svg += uno ? '<path d="M' + (X(z) - 4).toFixed(2) + ' ' + Y(hasta(j)(z)).toFixed(2) + 'H' + X(z).toFixed(2) + 'V' + Y(hasta(j + 1)(z)).toFixed(2) + 'H' + (X(z) - 4).toFixed(2) + 'Z"' + c + '/>' : '<path d="' + line(hasta(j)) + back(hasta(j + 1)) + 'Z"' + c + '/>'
       if (j && !uno) ls += '<path class="ls" d="' + line(hasta(j)) + '"/>'
     })
     const a = msOf(d[0]), w = msOf(d[d.length - 1]) - a, marks = (x || []).filter(k => k > d[0] && k <= d[d.length - 1]).map(k => '<u class="sc" style="left:' + ((msOf(k) - a) / w * 100).toFixed(2) + '%"></u>').join('')
-    LN.push({ d, x, tip: i => p.S.v[i] === null ? [['', '–']] : [[p.n, p.fin(p.S.top[i])]].concat(orden.slice().reverse().filter(k => p.S.v[i][k] > 0).slice(0, 14).map(k => [items[k].n, p.own(p.S, i, k)])) })
-    return '<div><div class="pl-g" data-l="' + (LN.length - 1) + '" role="img" aria-label="' + esc(p.n + ': ' + p.fin(p.S.top[at[0]]) + ' → ' + p.fin(p.S.top[z])) + '"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + svg + ls + (uno ? '' : '<path class="lt" d="' + line(i => p.S.top[i]) + '"/>') + '</svg>' + marks +
-      '<i class="pl-d" style="left:' + X(z).toFixed(2) + '%;top:' + Y(p.S.top[z]).toFixed(2) + '%"></i><b class="pl-v" style="top:' + Y(p.S.top[z]).toFixed(2) + '%">' + esc(p.fin(p.S.top[z])) + '</b><u class="cur"></u></div><div class="pl-n"><b>' + esc(p.n) + '</b><small>' + esc(uno ? fm(T('evoDesde'), { d: dayText(d[z]) }) : dayText(d[at[0]]) + ' – ' + dayText(d[z])) + '</small></div></div>'
+    LN.push({ d, x, tip: i => p.S.v[i] === null ? [['', '–']] : [[p.n, p.fin(p.S.top[i], p.S, i)]].concat((p.liso ? [] : orden).slice().reverse().filter(k => p.S.v[i][k] > 0).slice(0, 14).map(k => [items[k].n, p.own(p.S, i, k)])) })
+    return '<div><div class="pl-g" data-l="' + (LN.length - 1) + '" role="img" aria-label="' + esc(p.n + ': ' + p.fin(p.S.top[at[0]], p.S, at[0]) + ' → ' + p.fin(p.S.top[z], p.S, z)) + '"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + svg + ls + (uno ? '' : '<path class="lt" d="' + line(i => p.S.top[i]) + '"/>') + '</svg>' + marks +
+      '<i class="pl-d" style="left:' + X(z).toFixed(2) + '%;top:' + Y(p.S.top[z]).toFixed(2) + '%"></i><b class="pl-v" style="top:' + Y(p.S.top[z]).toFixed(2) + '%">' + esc(p.fin(p.S.top[z], p.S, z)) + '</b><u class="cur"></u></div><div class="pl-n"><b>' + esc(p.n) + '</b><small>' + esc(uno ? fm(T('evoDesde'), { d: dayText(d[z]) }) : dayText(d[at[0]]) + ' – ' + dayText(d[z])) + '</small></div></div>'
   }
   // The charts of one stack side by side, and the bands with their figures of the last day: a click on either opens what is inside.
   const pilaHtml = (id, d, P, x, cls) => {
@@ -123,20 +125,19 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
     const peso = k => P.panels.reduce((t, p, j) => t || (ult[j] < 0 ? 0 : p.S.v[ult[j]][k]), 0), usados = P.items.map((it, k) => k).filter(k => P.panels.some(p => p.S.v.some(v => v !== null && v[k] > 0)))
     // The biggest below; the parts of one color keep their order, from dark to light.
     const orden = P.fijo ? usados : usados.sort((a, b) => peso(b) - peso(a)), tops = P.panels.map(p => Math.max.apply(null, p.S.top.map(v => v || 0).concat(0))), hi = Math.max.apply(null, tops)
-    const fila = k => { const it = P.items[k]; return '<div role="row"' + (it.dr ? ' data-dr="' + it.id + '"' : '') + ' data-b="' + it.id + '" style="--c:' + it.c + '"><span role="rowheader" title="' + esc(it.n) + '"><i></i>' + (it.dr ? '<button type="button">' + esc(it.n) + '</button>' : esc(it.n)) + '</span>' + P.panels.map((p, j) => '<span role="cell">' + (ult[j] < 0 ? '–' : esc(p.own(p.S, ult[j], k))) + '</span>').join('') + '</div>' }
+    const fila = k => { const it = P.items[k]; return '<div role="row"' + (it.dr ? ' data-dr="' + it.id + '"' : '') + ' data-b="' + it.id + '" style="--c:' + it.c + '"><span role="rowheader" title="' + esc(it.n) + '"><i></i>' + (it.dr ? '<button type="button">' + esc(it.n) + '</button>' : esc(it.n)) + '</span>' + P.panels.map((p, j) => '<span role="cell">' + (ult[j] < 0 || p.liso ? '–' : esc(p.own(p.S, ult[j], k))) + '</span>').join('') + '</div>' }
     return (P.crumb ? '<div class="evo-t"><button type="button" class="btn" data-dr="" data-pila="' + id + '">' + esc(P.todas) + '</button><b>' + esc(P.crumb) + '</b></div>' : '') +
       '<div class="pl ' + (cls || '') + '" data-pila="' + id + '"><div class="pl-p">' + P.panels.map((p, j) => pilaPanel(d, P.items, orden, p, P.junto ? hi : tops[j], x)).join('') + '</div><div class="pl-l" role="table" style="--n:' + P.panels.length + '"><div class="hd" role="row"><span></span>' + P.panels.map(p => '<span role="columnheader">' + esc(p.n) + '</span>').join('') + '</div>' + orden.slice().reverse().map(fila).join('') + '</div></div>'
   }
   const setSw = (sw, has, on) => { sw.hidden = !has; sw.querySelectorAll('button').forEach(b => { const o = (b.dataset.e === '1') === on; b.classList.toggle('on', o); b.setAttribute('aria-pressed', o ? 'true' : 'false') }) }
   // One chart of a person, in its own place and at its own height.
   const paintViz = (box, H) => {
-    const id = box.dataset.evb, sw = box.querySelector('.evo-sw'), has = !!H && some(id === 'adn' ? H.get('a') : H.get('c:' + id)), on = has && EVO.has(id)
+    const id = box.dataset.evb, sw = box.querySelector('.evo-sw'), g = H ? [cae(H)] : [], html = !H || (id !== 'adn' && !conDims(g[0], id)) ? '' : pilaHtml(id, H.d, id === 'adn' ? pilaAdn(g, H.d) : pilaCat(g, H.d, id), H.x, id === 'adn' ? '' : 'col'), has = html !== '', on = has && EVO.has(id)
     if (sw) setSw(sw, has, on)
     let ev = box.querySelector('.evo')
     if (!on) { box.classList.remove('ev'); if (ev) ev.remove(); return }
     if (!ev) { ev = document.createElement('div'); ev.className = 'evo'; ev.style.minHeight = box.offsetHeight + 'px'; box.appendChild(ev) }
-    const g = [cae(H)]
-    ev.innerHTML = (id === 'adn' ? '' : '<div class="evo-t">' + esc((box.closest('#pane-me') ? J('titlesme') : TITLES)[id] || '') + '</div>') + pilaHtml(id, H.d, id === 'adn' ? pilaAdn(g, H.d) : pilaCat(g, H.d, id), H.x, id === 'adn' ? '' : 'col')
+    ev.innerHTML = (id === 'adn' ? '' : '<div class="evo-t">' + esc((box.closest('#pane-me') ? J('titlesme') : TITLES)[id] || '') + '</div>') + html
     box.classList.add('ev')
   }
   // The business areas, in the place of their rows: Ocupación and Expertise; a click on an area opens its subareas.
@@ -157,7 +158,7 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
   const scaleOf = (k, ps) => { let hi = 0; ps.forEach(p => { const s = k === 'adn' ? null : serP(p, colKey(p, k)); if (s) s.forEach(v => { if (v !== null) hi = Math.max(hi, v) }) }); return (hi || 1) * 1.04 }
   // What a column's figure is made of: the score, of its categories; a category, of its dimensions; anything else, one band.
   const cellPila = (H, k, key, color) => {
-    const g = [cae(H)], cat = k.indexOf('cat:') === 0 ? k.slice(4) : '', real = /^[rC]/.test(key), P = key === 'n' || key === 'r' ? pilaScore(g, H.d) : cat && conDims(g[0], cat) ? pilaCat(g, H.d, cat) : null
+    const g = [cae(H)], cat = k.indexOf('cat:') === 0 ? k.slice(4) : '', real = /^[rC]/.test(key), P = key === 'n' || (key === 'r' && CAT_IDS.some(c => some(H.get('C:' + c)))) ? pilaScore(g, H.d) : cat && conDims(g[0], cat) ? pilaCat(g, H.d, cat) : null
     if (P) return { items: P.items, S: P.panels[real ? 1 : 0].S }
     return { items: [{ n: '', c: color }], S: capas(g, H.d, [key], { tope: key }) }
   }
@@ -181,8 +182,8 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
   const evoTeam = (idx, mode) => {
     const lit = idx.filter(k => picked.has(k) && histP(people[k])), hs = (lit.length ? lit : idx).map(k => histP(people[k])).filter(Boolean); if (!hs.length) return ''
     const d = ejeDe(hs), g = hs.map(cae), abierta = EVO.get('equipo') || ''; if (d.length < 2) return ''
-    const abre = c => g.some(h => conDims(h, c)), P = mode === 'cat' ? (CATS[abierta] && abre(abierta) ? Object.assign(pilaCat(g, d, abierta), { crumb: CATS[abierta][0], todas: T('evoTodasCat') }) : pilaScore(g, d, abre)) : mode === 'dim' ? pilaDims(g, d) : mode === 'arch' ? pilaAdn(g, d) : pilaAreas(g, d, abierta, true)
-    const html = pilaHtml('equipo', d, P, []); return html ? '<div class="ar-pl">' + html + '</div>' : ''
+    const abre = c => g.some(h => conDims(h, c)), P = mode === 'cat' ? (CATS[abierta] && abre(abierta) ? Object.assign(pilaCat(g, d, abierta), { crumb: CATS[abierta][0], todas: T('evoTodasCat') }) : pilaScore(g, d, abre)) : mode === 'dim' ? (CAT_IDS.some(abre) ? pilaDims(g, d) : null) : mode === 'arch' ? pilaAdn(g, d) : pilaAreas(g, d, abierta, true)
+    const html = P ? pilaHtml('equipo', d, P, []) : ''; return html ? '<div class="ar-pl">' + html + '</div>' : ''
   }
   // The bell over time, in three dimensions: across, the figure; in depth, the days, today in front; in height, the people. Dragging (or the arrow
   // keys) turns it. The same normal curve as the bell of today, one per day, joined into a surface; in «Barras», the people counted.

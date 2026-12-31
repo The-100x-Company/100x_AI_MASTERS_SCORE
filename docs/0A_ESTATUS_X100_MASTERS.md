@@ -400,4 +400,4 @@ El artefacto lleva «Mi nivel» y el ranking que la persona ya ve. No lleva la p
 | Expertise | El borde es la media de las áreas; dentro de un área, el Expertise del área. Se registra desde el primer día con 0.12 |
 | Campana | Superficie 3D: cifra, días y personas. Se gira al arrastrar o con las flechas. «Barras» también es 3D |
 | Tablas retiradas | «Qué partes de Claude cuentan», «Tu entorno de Claude» y «Otras IA». Con ellas sale `entorno.ts` y el registro de uso que solo servía a esa tabla. Cowork y chat siguen contando |
-| 100x | Recibe lo mismo que antes: sus categorías no se abren en dimensiones ni hay áreas en el tiempo |
+| 100x | Recibe lo mismo que antes: sus categorías no se abren en dimensiones, el nivel real va sin bandas y no hay áreas en el tiempo |
