@@ -1,6 +1,6 @@
 # Tu AI Score (x100-masters) · Estatus
 
-Corte: **2026-12-30 20:53, hora de México**. Fuente única de estado. Este repo es PÚBLICO: sin llaves, verificadores, correos, hashes ni nombres de personas.
+Corte: **2026-12-30 21:06, hora de México**. Fuente única de estado. Este repo es PÚBLICO: sin llaves, verificadores, correos, hashes ni nombres de personas.
 
 Documentos que siguen vigentes (no se repiten aquí):
 
@@ -14,6 +14,7 @@ Documentos que siguen vigentes (no se repiten aquí):
 
 | Tarea | Estado | Último dato real (MX) |
 |---|---|---|
+| **0.12.0 · Evolución, áreas de negocio, todo Claude y revisión completa** | En PR borrador, **sin publicar**. Detalle y hallazgos abiertos en §11. 458 pruebas, validate, tres e2e locales y medición de la interfaz a 1440 y 390 px. Esperan aprobación `0016`, `0017` y `0018` | 2026-12-30 21:06 |
 | **0.11.0 · un puntaje por persona, ranking al día, pestaña 100x desde cualquier cuenta** | En PR, **sin publicar**. Detalle, evidencia y hallazgos abiertos en §8. 377 pruebas, validate, `build.py --check` y e2e 0001–0015 «TODO OK». Sin migración. Probado con datos reales en solo lectura (portal armado fuera del app); en el app real: **sin verificar** | 2026-12-30 13:30 |
 | **0.10.2 · llaves de 100x desde Bitwarden** | Se publica con la etiqueta `x100-masters-v0.10.2` (si la etiqueta no existe, aún no salió). Parte de la 0.10.0: **no incluye la 0.10.1**. Las cuentas de 100x leen sus dos llaves con `bws`, por id y solo en memoria; sin `bws` sigue el orden anterior; las cuentas de clientes nunca lo llaman. La llave privada ya no se copia de `settings.json` al archivo de llaves en cuentas de 100x. Marca `llaveOrigen` en el store: origen y si Bitwarden entregó cada llave, sin valores. 337 pruebas archivo por archivo, validate y `build.py --check` en verde; lectura real con el motor en una configuración aislada. En el app real con la cuenta de 100x: **sin verificar** | 2026-12-27 14:08 |
 | `main` = 0.10.3, **sin publicar** | 0.10.1 + 0.10.2. La siguiente publicación sale de `main`: sin el cambio de la 0.10.2, las cuentas de 100x perderían la lectura de Bitwarden | 2026-12-27 14:08 |
@@ -433,9 +434,10 @@ Tres revisiones aparte: robustez, instalación y documentación, consistencia y 
 | Las frases de Cowork y chat esperan si las áreas aún no están listas | `frasesPend` |
 | Si la evaluación diaria falla, se reintenta en una hora | `evaluateDaily` |
 | Un barrido largo renueva su candado | `sweep` |
+| El artefacto privado ya no lleva las notas de la radiografía ni los resultados de negocio sin publicar | `guardaArtefacto` |
 | Un nombre por concepto: «Nivel momentáneo» y «Expertise» | `i18n` |
 | Una sola paleta de categorías en la página y en el panel | `global-view.ts` |
-| Ranking con teclado; filtro de columna y botones «Mostrar» que no mueven la tabla | `visuals.ts` |
+| Ranking con teclado; orden, filtro de columna y botones «Mostrar» que no mueven la tabla (medido en el navegador, sin prueba automática) | `visuals.ts` |
 | Los consejos diarios reciben las áreas donde trabaja la persona y el nombre de cada métrica | `register.tsx` |
 
 | Abierto | Severidad | Qué falta |
@@ -451,3 +453,5 @@ Tres revisiones aparte: robustez, instalación y documentación, consistencia y 
 **Pendiente de aprobación**, cada una por separado: `0016` (Impacto), `0017` (el pasado para Evolución) y `0018` (no borrar sobres completos). Prueba de 0017 y 0018: `scripts/x100_e2e_pasado.mts`.
 
 **Pruebas que cambiaron a propósito:** tres. El selector siempre visible y el Expertise como suma son órdenes de Tomás. «round trip» buscaba «Ana» también dentro del texto cifrado, donde esas tres letras aparecen al azar en 2 de cada 100 corridas: ahora la busca en todo lo que no va cifrado, y se comprobó que aún detecta una fuga.
+
+**`claude plugin validate` no revisa tipos.** Un nombre sin importar pasó la validación y solo lo detectó una prueba nueva. Antes de publicar, corre también `tsc` sobre `hooks/`.

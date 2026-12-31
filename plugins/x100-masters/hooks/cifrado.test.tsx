@@ -1,8 +1,9 @@
 import { expect, test, mock } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
-import { b64u, huellaOrg, parseLlave, personaK, pruebaDe } from './cripto'
+import { abre, b64u, huellaOrg, parseLlave, personaK, pruebaDe } from './cripto'
 import { personaOf } from './hash'
 import { SCALE_VERSION, dayKey } from './score'
+import { aadDe } from './sobres'
 import { portalFiles } from './visuals'
 import { syntheticProfile, syntheticTalent, syntheticTeam } from './portal.fixture'
 
@@ -582,4 +583,14 @@ test('0.10 (D14): a person who is on their own is not retired from the community
   await h.tenPrompts()
   await wait(() => h.sobres.length > 0)
   expect(h.calls.some(call => /retira_solo/.test(call.url))).toBe(false)
+})
+
+test('0.12: a past day resent by an account that hides its combined score carries its own score, never the combined one', async ($, on) => {
+  const ayer = dayKey(Date.now() - DAY)
+  const h = harness($, on, { key: true, store: [['scoreLog', { [ayer]: { real: 90, actual: 90, propio: 30, escala: SCALE_VERSION } }]] })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length >= 2)
+  const sobre = h.sobres.find(item => item.dia === ayer)!
+  const claro = abre([parseLlave(KEY_TEXT)!], aadDe(EMPRESA, PK, 'claude-code', ayer, 'cifrado'), String(sobre.cifrado))
+  expect(claro).toContain('"puntaje":30')
 })

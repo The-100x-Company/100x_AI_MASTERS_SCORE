@@ -26,24 +26,32 @@ function Invoke-Git {
     if ($LASTEXITCODE -ne 0) { Stop-Publicar "git $($GitArgs -join ' ') fallo." }
 }
 
+# PS 5.1: un comando que no existe no cambia $LASTEXITCODE, asi que la revision de abajo pasaria de largo. Se resuelven antes.
+$claude = $null
+if ($env:CLAUDE_CODE_EXECPATH -and (Test-Path -LiteralPath $env:CLAUDE_CODE_EXECPATH -PathType Leaf)) { $claude = $env:CLAUDE_CODE_EXECPATH }
+if (-not $claude) { $claude = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source }
+if (-not $claude) { Stop-Publicar 'No encuentro claude: ni CLAUDE_CODE_EXECPATH ni PATH. No se publico nada.' }
+$python = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+if (-not $python) { Stop-Publicar 'No encuentro python en el PATH. No se publico nada.' }
+
 # 1. Estado: rama main, arbol limpio, repo coherente.
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
 if ($branch -ne 'main') { Stop-Estado "Estas en '$branch'. Publica solo desde main." }
 if ((git status --porcelain)) { Stop-Estado 'Hay cambios sin commit. Commitea antes de publicar.' }
-python -I scripts/build.py --check
+& $python -I scripts/build.py --check
 if ($LASTEXITCODE -ne 0) { Stop-Publicar 'scripts/build.py --check fallo.' }
 # 0.11: nada se publica sin sus pruebas (release llega sola a todos los equipos).
-claude plugin validate .
+& $claude plugin validate .
 if ($LASTEXITCODE -ne 0) { Stop-Publicar 'claude plugin validate fallo.' }
 # instala/ (catalogo por URL y zip, sin git) sale del mismo mod.
 if ($Mod -eq 'x100-masters') {
-    python -I scripts/instala.py --check
+    & $python -I scripts/instala.py --check
     if ($LASTEXITCODE -ne 0) { Stop-Publicar 'instala/ no esta al dia.' }
 }
 # El de la raiz solo mira el catalogo; el del mod revisa su manifiesto, sus hooks y sus tipos.
-claude plugin validate "plugins/$Mod"
+& $claude plugin validate "plugins/$Mod"
 if ($LASTEXITCODE -ne 0) { Stop-Publicar "claude plugin validate plugins/$Mod fallo." }
-claude plugin test "plugins/$Mod"
+& $claude plugin test "plugins/$Mod"
 if ($LASTEXITCODE -ne 0) { Stop-Publicar "Las pruebas de $Mod fallaron. No se publico nada." }
 
 # 1b. La rubrica de los evaluadores tiene fecha: vencida, no se publica (hooks/vigencia.ts).

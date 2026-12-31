@@ -1,15 +1,15 @@
-# Instrucciones para el agente: instalar «Tu Claude Score» (0.10)
-
-> **Desde 0.11, haz solo esto:** ejecuta `claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json`. En lugar de `claude` usa el ejecutable de `CLAUDE_CODE_EXECPATH`, si existe. Luego pide abrir una sesión nueva y escribir `/masters`: ahí un Owner crea su empresa y copia la línea de su equipo. No generes llaves ni archivos. Lo de abajo queda para rotar una llave.
+# Instrucciones para el agente: instalar «Tu AI Score by The 100x Co»
 
 English: [0D_AGENTE_INSTALAR_X100_MASTERS_EN.md](0D_AGENTE_INSTALAR_X100_MASTERS_EN.md)
 
-Claude Code sigue estas instrucciones cuando una persona quiere instalar el mod desde el repositorio público `The-100x-Company/100x_AI_MASTERS_SCORE` (rama `release`). Hay dos entradas, y las dos terminan aquí:
+Claude Code sigue estas instrucciones cuando una persona quiere instalar el mod desde el repositorio público `The-100x-Company/100x_AI_MASTERS_SCORE` (rama `release`). Hay dos entradas:
 
-- **Con la página.** La persona contesta las preguntas en `docs/site/score/index.html`, copia el prompt que arma la página y lo pega. Ese prompt trae una sección «Respuestas ya dadas».
-- **Sin la página.** La persona pide «instala Tu Claude Score desde The-100x-Company/100x_AI_MASTERS_SCORE». No trae respuestas: tú haces las mismas preguntas, una por una.
+- **Con la página.** La persona contesta en `docs/site/score/index.html` y pega el prompt. Ese prompt trae «Respuestas ya dadas».
+- **Sin la página.** La persona pide «instala Tu AI Score desde The-100x-Company/100x_AI_MASTERS_SCORE». Tú haces las preguntas.
 
-El plugin se llama `x100-masters`; el producto visible se llama «Tu Claude Score» (antes «AI Score»; el panel puede seguir diciendo «AI Score»).
+La instalación es una línea. No generes llaves ni archivos. No necesita `git`. La generación manual de llave solo sirve para rotarla (sección «Rotar la llave»).
+
+**Antes de instalar:** si `~/.claude/remote-settings.json` ya activa `x100-masters`, no instales. La persona ya tiene el mod por Managed settings.
 
 ## Protocolo de preguntas (obligatorio, antes de tocar nada)
 
@@ -22,7 +22,7 @@ El plugin se llama `x100-masters`; el producto visible se llama «Tu Claude Scor
 
 | Opción | Cuándo se ofrece | Descripción que se muestra |
 |---|---|---|
-| **Toda mi organización** (Recomendada) | La cuenta es Team o Enterprise y `organizationRole` es `owner`, `primary_owner` o `admin` | Crea la llave de la organización y reparte plugin y llave a todas las personas por Managed settings. Nadie más instala nada. |
+| **Toda mi organización** (Recomendada) | La cuenta es Team o Enterprise y `organizationRole` es `owner`, `primary_owner` o `admin` | Crea la empresa. Cada persona entra con una línea, o nadie pega nada si el Owner usa Managed settings. |
 | **Solo mi cuenta** | Siempre | Instala el plugin solo en esta computadora. No necesita llave. |
 
 - **Cuenta de miembro** (sin rol de owner, primary_owner ni admin) o **cuenta personal** (Pro, Max, sin organización): **no hagas la pregunta 1.** Ve directo a «Solo mi cuenta» y dilo en una línea.
@@ -57,147 +57,74 @@ Con «Sí», explica en pocas líneas, sin ejecutar nada: en una cuenta se escri
 
 Una última pregunta con un resumen de 3 líneas:
 
-- **Escribe:** qué archivos respalda y escribe (según la ruta) y que la llave nueva se genera aquí y no se muestra.
-- **Envía:** a quién llega qué, según las respuestas 1 y 2 (todo, organización y puntajes, o solo puntajes; los prompts nunca salen).
+- **Escribe:** instala el plugin en esta computadora.
+- **Envía:** a quién llega qué, según las respuestas 1 y 2. Los prompts nunca se envían.
 - **Después:** el aviso que cada persona ve una vez, y los comandos `/masters-datos` y `/masters-pausa`.
 
 Opciones: **Instalar** (Recomendada) y **Cancelar**. Con «Cancelar», no escribas nada y termina. Solo con «Instalar» sigues.
 
-## Reglas (valen para las dos rutas)
+## Reglas
 
-- **Una llave es un secreto.** Nunca la muestres en el informe final ni la copies a ningún lugar distinto de los que dice el paso. La única excepción es el archivo local de la ruta Organización, que existe para eso.
-- **El agente nunca pide ni escribe la llave de una organización que ya existe.** Esa llave la pega la persona, ella misma, en el cuadro de mensaje (`/masters-llave …`). No la pidas en el chat, no la escribas en ningún archivo, no la repitas.
+- **Una llave es un secreto.** Nunca la muestres ni la pidas en el chat. Nunca la escribas en archivos, salvo lo que dice «Rotar la llave».
 - Nunca muestres el correo de la persona ni envíes mensajes a su nombre.
-- Fusiona siempre: no borres ninguna llave que ya exista en un JSON. Antes de escribir un archivo de configuración, respáldalo con la fecha en el nombre (`<archivo>.respaldo-AAAA-MM-DD`).
-- Ventanas de PowerShell ocultas en Windows (`-WindowStyle Hidden`), salvo cuando la persona debe ver algo.
-- **No instales `git` ni ningún otro programa, ni lo ofrezcas.** Claude Code ya lo necesita para funcionar, así que existe. Esta instalación solo escribe la configuración que dicen los pasos.
+- Fusiona siempre: no borres ajustes que ya existan. Antes de escribir un archivo de configuración, respáldalo con la fecha en el nombre.
+- **No instales `git` ni ningún otro programa, ni lo ofrezcas.**
 
----
+## Instalar (las dos rutas)
+
+Requiere Claude Code 2.1.275 o posterior. Corre:
+
+```text
+claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json
+```
+
+En lugar de `claude` usa el ejecutable de `CLAUDE_CODE_EXECPATH`, si existe. Después pide abrir una sesión nueva y escribir `/masters`. El aviso «1 userConfig option not yet set» se puede ignorar.
 
 ## Ruta «Toda mi organización»
 
-Entradas: la respuesta a la pregunta 2 (`<modo>` = `todo`, `organizacion` o `anonimo`). No hay dominios ni lista de personas: **la organización es su llave**. No hay aprobación de 100x: la organización se crea al instante.
+1. **Crear la empresa con la respuesta de «¿Qué ve 100x?».** El Owner o Admin escribe `/masters-empresa <todo|organizacion|anonimo>` (o elige en el panel de `/masters`). Con un correo gratuito, agrega el nombre de la empresa. El mod crea la llave en su computadora y copia la línea del equipo.
+2. **Guardar la llave.** Pide al Owner guardar la línea en su gestor de contraseñas. La línea lleva la llave de la empresa.
+3. **Repartir.** Cada persona pega la línea. La línea se envía solo por canal privado. Queda en el historial de la conversación donde se pega: cada persona borra esa conversación después.
+4. **Sin que nadie pegue nada** (opcional, Team o Enterprise). `/masters-empresa managed` copia el JSON. El Owner lo suma en Organization settings › Claude Code › Managed settings. No borra lo que ya está. Quien ya tiene el mod por esta vía no pega la línea.
+5. **Visores y otra cuenta.** Con «Sí» en 2b o en 3, explica `/masters-visores` o `/masters-enlazar`.
 
-### Paso 1 · Generar la llave de la organización
-
-32 bytes del aleatorio del sistema, formato `k1.<base64url>` (`k1` es el id de la llave). Si `~/.claude/remote-settings.json` ya trae `env.X100_SCORE_KEY` (la organización ya tenía una), esta es una **rotación**: el id es el siguiente (`k2`, `k3`…) y la llave anterior pasa a `env.X100_SCORE_KEY_PREV` en el paso 3. Si el admin dice que repone una llave perdida, usa `k2` (o el siguiente) aunque `remote-settings.json` no traiga ninguna: nunca repitas un id ya usado. Dilo en el informe.
-
-Windows PowerShell 5.1 (ventana oculta):
-
-```powershell
-$b = New-Object byte[] 32
-$r = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$r.GetBytes($b); $r.Dispose()
-$id = 'k1'   # k2, k3… en una rotación
-$llave = "$id." + [Convert]::ToBase64String($b).TrimEnd('=').Replace('+','-').Replace('/','_')
-```
-
-macOS y Linux:
-
-```bash
-ID=k1   # k2, k3… en una rotación
-LLAVE="$ID.$(openssl rand 32 | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
-```
-
-Guárdala en una variable de la sesión del comando. No la imprimas en pantalla ni en tu respuesta. Debe medir 46 caracteres (el id `k1.` más 43).
-
-### Paso 2 · Respaldar
-
-Copia con fecha en el nombre, en la misma carpeta, de:
-
-- `~/.claude/settings.json`;
-- `~/.claude/remote-settings.json` (lo que claude.ai entrega hoy como Managed settings);
-- el managed settings local si existe: Windows `C:\Program Files\ClaudeCode\managed-settings.json`; macOS `/Library/Application Support/ClaudeCode/managed-settings.json`; Linux `/etc/claude-code/managed-settings.json`.
-
-### Paso 3 · Armar el JSON de Managed settings
-
-Parte del contenido que claude.ai ya entrega (`~/.claude/remote-settings.json`) y fusiona estas tres cosas sin borrar nada:
-
-1. `extraKnownMarketplaces["ism-mods"]` = fuente `github`, repo `The-100x-Company/100x_AI_MASTERS_SCORE`, `ref` `release`, `autoUpdate: true`. Descarga https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/deploy/managed-settings.ism-mods.json y toma esas dos llaves de ahí; ese archivo no lleva versión y no cambia nunca.
-2. `enabledPlugins["x100-masters@ism-mods"]` = `true`.
-3. `env.X100_SCORE_KEY` = la llave del paso 1. En una rotación, `env.X100_SCORE_KEY_PREV` = la que estaba. Si ya existe `env`, conserva sus otras variables.
-
-Resultado (la llave real solo aparece en el archivo del paso 4):
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "ism-mods": {
-      "source": { "source": "github", "repo": "The-100x-Company/100x_AI_MASTERS_SCORE", "ref": "release" },
-      "autoUpdate": true
-    }
-  },
-  "enabledPlugins": { "x100-masters@ism-mods": true },
-  "env": { "X100_SCORE_KEY": "<LLAVE>" }
-}
-```
-
-Valida que sea JSON válido antes de seguir.
-
-### Paso 4 · Dejar dos textos listos en un archivo local
-
-Escribe `~/.claude/ai-score-alta-<AAAA-MM-DD>.txt` con estas dos secciones. Es el único archivo que contiene la llave: no está en ninguna carpeta sincronizada ni en un repo.
-
-**Sección 1 · JSON para pegar en claude.ai.** El del paso 3, con la llave real.
-
-**Sección 2 · Las líneas de `/masters-llave`**, con la llave real:
-
-```text
-/masters-llave <LLAVE> <modo>     (para el admin: crea la organización)
-/masters-llave <LLAVE>            (para quien no recibió la llave por Managed settings)
-```
-
-Con esta frase debajo: «Pega la segunda línea tal cual en el cuadro de mensaje de Claude Code, solo si el ranking dice que falta la llave; lo demás es automático». La persona decide a quién y por qué canal la envía. La línea es el secreto de la organización: solo por canal privado.
-
-### Paso 5 · Crear la organización
-
-Ejecuta `/masters-llave <LLAVE> <modo>` en esta cuenta. El mod llama a `x100_masters_alta_org` (solo con rol owner, primary_owner o admin): crea la organización **activa** con el nombre `organizationName` de `~/.claude.json` y la decisión `<modo>` de la pregunta 2. Si el entorno no te deja ejecutar el comando, deja la línea en el archivo del paso 4 y pide al admin pegarla él mismo. Responde «Llave k1 guardada para <organización>»; con «Llave no válida» avisa y no sigas. Nadie de 100x aprueba nada.
-
-### Paso 6 · Pedirle al admin dos cosas
-
-1. Guardar la llave en su gestor de contraseñas **ahora**, antes de pegar el JSON. Si se pierde, los datos ya enviados quedan ilegibles para siempre (ver «Recuperar la llave» en 0C).
-2. Pegar el JSON de la sección 1 en claude.ai › Organization settings › Claude Code › Managed settings › Manage › Update settings, y guardar. Hazlo tú en el navegador si tienes uno conectado; si no, entrégale el JSON listo para pegar. Después, borrar el archivo del paso 4.
-
-### Paso 7 · Verificar
-
-claude.ai conserva y reparte el `env` de Managed settings (plan Team), pero **la bajada a cada equipo puede tardar**: Claude Code la consulta al arrancar y cada hora (https://code.claude.com/docs/en/server-managed-settings). Ejemplo verificado: en un equipo que solo usa el app de escritorio no bajó tras dos reinicios (unos 15 min); bajó al abrir una sesión de terminal `claude` con `/login` de la cuenta de la organización, sin diálogo de aprobación. En el app de escritorio no se ha visto bajar sola [?]. Por eso:
-
-- Pídele reiniciar Claude Code y lee `~/.claude/remote-settings.json`. Si trae `env.X100_SCORE_KEY` (solo comprueba que existe y mide 46 caracteres; no la muestres): listo en esta computadora.
-- Si no la trae, **no es un fallo**: dilo así: «puede tardar; si el ranking dice que falta la llave, pega la línea». No escribas la llave en `settings.json` ni en ningún otro archivo.
-- `/masters-llave` sin argumento dice de dónde lee la llave esa computadora (Managed settings, este equipo, `settings.json` o ninguna).
-
-Cierra con la pregunta 3 si la respuesta fue «Sí» (explicación de `/masters-enlazar`).
-
-### Informe final de «Toda mi organización» (máximo 5 líneas)
-
-Respuesta de «¿Qué ve 100x?», llave nueva o rotación y su id, respaldos hechos, si `remote-settings.json` trajo la llave o falta que baje, y lo que le queda al admin: guardar la llave, pegar el JSON y repartir la línea. Sin la llave.
-
----
+Informe final (máximo 4 líneas): qué se instaló, la respuesta de «¿Qué ve 100x?» y lo que le queda al Owner. Sin llave.
 
 ## Ruta «Solo mi cuenta»
 
-Se llega aquí por la pregunta 1, o directo si la cuenta es de miembro o personal. **No hay llave que escribir.**
+1. **Qué ve 100x.** Con «Todo» no hay nada que hacer. Con «Solo puntajes, anónimo», pide escribir `/masters-datos 100x anonimo` después de instalar.
+2. **Línea de una empresa.** Si su admin le dio una línea de equipo o `/masters-llave …`, la pega la persona en una sesión nueva. Después borra esa conversación. No la pidas ni la escribas tú. Sin esa línea el score es solo suyo.
+3. **Verificar.** `/masters` abre el panel y muestra «Mi nivel».
+4. **Otra cuenta.** Con «Sí» en la pregunta 3, explica `/masters-enlazar`.
 
-1. **Marketplace y plugin con el CLI del app.** Corre:
+Informe final (máximo 3 líneas): qué se instaló y la decisión de «¿Qué ve 100x?». Sin llave.
 
-   ```text
-   claude plugin marketplace add The-100x-Company/100x_AI_MASTERS_SCORE#release
-   claude plugin install x100-masters@ism-mods
+## Rotar la llave (solo organizaciones con Managed settings)
+
+> Sin verificar con una empresa real en 0.11 o posterior: el servidor debe conocer la huella de la llave nueva. Prueba con una computadora antes de repartirla.
+
+1. Genera la llave nueva: 32 bytes aleatorios, formato `k2.<base64url>` (el siguiente id; nunca repitas uno). Mide 46 caracteres. No la imprimas.
+
+   Windows PowerShell 5.1:
+
+   ```powershell
+   $b = New-Object byte[] 32
+   $r = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+   $r.GetBytes($b); $r.Dispose()
+   $llave = 'k2.' + [Convert]::ToBase64String($b).TrimEnd('=').Replace('+','-').Replace('/','_')
    ```
 
-   Si el comando `claude` no existe o falla, fusiona en `~/.claude/settings.json` (con respaldo) las llaves `extraKnownMarketplaces` y `enabledPlugins` del archivo https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/main/deploy/managed-settings.ism-mods.json (sin `env`) y dilo.
-2. **Recargar.** Corre `/reload-plugins` si puedes; si no, pídele reiniciar Claude Code.
-3. **Lo que ve 100x.** Con «Todo (organización, nombres y puntajes)» no hay nada que hacer (es lo normal). Con «Solo puntajes, anónimo», pídele escribir `/masters-datos 100x anonimo` (valores del diseño §11), o ejecútalo tú si el entorno lo permite.
-4. **Llave de una organización.** Si su admin le dio una línea `/masters-llave …`, la pega la persona, ella misma, en una sesión nueva, y escribe `/clear` después. **No la pidas en el chat, no la escribas tú, no la guardes en archivos.** Sin esa línea el score es solo suyo.
-5. **Verificar.** Pídele escribir `/masters`: debe abrir el panel y mostrar «Mi nivel».
-6. **Otra cuenta.** Con «Sí» en la pregunta 3, explícale `/masters-enlazar` (pregunta 3).
+   macOS y Linux:
 
-### Informe final de «Solo mi cuenta» (máximo 4 líneas)
+   ```bash
+   LLAVE="k2.$(openssl rand 32 | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
+   ```
 
-Si el CLI instaló el plugin o se usó el respaldo por settings, archivo cambiado y su respaldo (si lo hubo), y la decisión de «¿Qué ve 100x?». Sin llave.
-
----
+2. Respalda `~/.claude/settings.json` y `~/.claude/remote-settings.json`.
+3. Parte del JSON que claude.ai ya entrega. Pon la llave nueva en `env.X100_SCORE_KEY` y la anterior en `env.X100_SCORE_KEY_PREV`. No borres nada más.
+4. El Owner guarda la llave nueva en su gestor de contraseñas y pega el JSON en Managed settings.
+5. Verifica con `/masters-llave` sin argumento: dice de dónde lee la llave y su id. La bajada a cada computadora puede tardar ([documentación](https://code.claude.com/docs/en/server-managed-settings)).
 
 ## Qué sale y qué controla la persona (dísela en una línea)
 
-Los prompts nunca salen. El resumen y las recomendaciones tampoco. El mod lee hasta 60 días de conversaciones locales de Claude Code y Cowork con la propia cuenta de Claude, y el chat solo si la persona usa `/masters chat`. Lo que sale va sellado con la llave de la organización; 100x ve todo (organización, nombres y puntajes), la organización y los puntajes, o solo puntajes, según la pregunta 2. Cada persona ve un aviso una vez. `/masters-datos` muestra el último envío tal como salió; `/masters-pausa` detiene los envíos.
+Los prompts nunca se envían. El resumen y los consejos no van al servidor. El mod lee Claude Code y Cowork en la computadora, y el chat solo con `/masters chat`. Lo que va al servidor va cifrado. 100x recibe su copia según la pregunta 2. Una vez al día la página propia se publica como artefacto privado en claude.ai (`/masters artefacto no` lo apaga). `/masters-datos` muestra el último envío; `/masters-pausa` detiene los envíos.

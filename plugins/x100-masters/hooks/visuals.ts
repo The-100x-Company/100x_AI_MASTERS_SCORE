@@ -812,7 +812,7 @@ const PORTAL_JS = String.raw`(() => {
   const inScope = p => (seg === 'all' || segOf(p) === seg) && (lvSel === null || levelNo(totalVal(p)) === lvSel) && passesFx(p) && passes(p)
 
   const box = $('#rank-table'), sc = $('#rank-sc'), moreBox = $('#rank-more')
-  const arrow = k => sort.key === k ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''
+  const arrow = k => sort.key === k ? '<i class="ord">' + (sort.dir > 0 ? '↑' : '↓') + '</i>' : ''
   const funnel = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg>'
   // Every column has its own icon; a dimension wears its category's, an area or an archetype its own.
   const CIC = J('cicons') || {}
@@ -1777,10 +1777,10 @@ th.s1,td.s1{position:sticky;left:var(--s0);z-index:3;width:var(--s1);min-width:v
 .seg{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px;vertical-align:middle}
 .th-in{display:flex;align-items:center;gap:2px}.th-lab{cursor:pointer;user-select:none}.th-lab[draggable=true]{cursor:grab}
 .th-f{background:none;border:0;color:var(--ink3);cursor:pointer;padding:2px 3px;margin-left:2px;opacity:.5;display:inline-flex}.th-f:hover{opacity:1}.th-f.on{color:var(--accent);opacity:1}
-.fi{position:absolute;left:0;top:100%;z-index:8;width:92px;background:#111316;border:1px solid var(--hair2);color:var(--ink);border-radius:3px;font:12px ${MONO};padding:3px 6px;text-transform:none;letter-spacing:0}
+.ord{position:absolute;right:-9px;bottom:0;font-style:normal}.fi{position:absolute;left:0;top:100%;z-index:8;width:100%;min-width:92px;height:32px;box-sizing:border-box;background:#111316;border:1px solid var(--hair2);color:var(--ink);border-radius:3px;font:12px ${MONO};padding:3px 6px;text-transform:none;letter-spacing:0}
 th.over{background:rgba(109,146,214,.12)}th.hl,td[data-hl]{background:rgba(109,146,214,.06)}
 th.tn{text-align:left}
-.th-lab{display:inline-flex;align-items:center;gap:6px}.ci{display:inline-flex;color:var(--ink2)}.ci svg{width:16px;height:16px}#rank-table th:not(.s0):not(.s1) .th-lab{flex-direction:column;gap:3px}#rank-table th{vertical-align:bottom}
+.th-lab{display:inline-flex;align-items:center;gap:6px;position:relative}.ci{display:inline-flex;color:var(--ink2)}.ci svg{width:16px;height:16px}#rank-table th:not(.s0):not(.s1) .th-lab{flex-direction:column;gap:3px}#rank-table th{vertical-align:bottom}
 #rank-table td.n,#rank-table td.c,#rank-table th:not(.s0):not(.s1){text-align:center}#rank-table th:not(.s0):not(.s1) .th-in{justify-content:center}
 td.c{padding:9px 4px;font-variant-numeric:tabular-nums}td.c.real{color:var(--warm);font-weight:560}td.c svg{width:18px;height:18px;vertical-align:-4px}td.ic svg{margin-right:5px}td.adn-m svg+svg{margin-left:3px}
 .th-in .th-f{position:absolute;right:0;top:7px;margin:0;opacity:0;background:var(--paper)}th:hover .th-f,.th-f:focus-visible,.th-f.on{opacity:1}

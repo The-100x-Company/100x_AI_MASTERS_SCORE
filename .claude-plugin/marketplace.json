@@ -19,7 +19,7 @@
     {
       "name": "x100-masters",
       "source": "./plugins/x100-masters",
-      "description": "Tu Nivel en Claude by The 100x Co: 37 metrics, spider charts and recommendations; sends scores, never prompts."
+      "description": "Tu AI Score by The 100x Co: 41 metrics, spider charts and recommendations; sends sealed scores, never prompts."
     }
   ]
 }

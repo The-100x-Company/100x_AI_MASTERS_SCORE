@@ -5,8 +5,9 @@
 -- El servidor guarda un sobre por persona y día, así que cada uno borraba las métricas, las áreas y los días del sobre completo.
 -- Las versiones ya instaladas lo siguen haciendo: por eso la protección va aquí.
 --
--- Qué cambia: en un día pasado (dos días o más), si ya hay un sobre, no se reemplaza cuando el nuevo no trae la parte de admins y el guardado
--- sí, o cuando la copia de 100x del nuevo mide menos de 70 % de la guardada. Hoy y ayer se reemplazan como siempre.
+-- Qué cambia: un sobre guardado con la parte de admins no se reemplaza por uno sin ella, sea del día que sea: el envío del día siempre la trae,
+-- solo el reenvío de días pasados no. En Comunidad ningún sobre la trae: ahí, en un día de hace dos o más, no se reemplaza cuando la copia de
+-- 100x del nuevo mide menos de 70 % de la guardada. Hoy y ayer quedan fuera de esa medida: «hoy» de la persona puede ser «ayer» en UTC.
 -- La respuesta no cambia: el mod da el sobre por entregado y no insiste.
 -- Lo que ya se borró no vuelve.
 
@@ -70,9 +71,9 @@ begin
       cifrado = excluded.cifrado, cifrado_admin = excluded.cifrado_admin,
       copia_100x = excluded.copia_100x, aporte_100x = excluded.aporte_100x
     -- 0018: un día pasado que llega solo con el puntaje no pisa el sobre completo que ya está.
-    where not (v_dia < current_date - 1 and (
+    where not (
       (excluded.cifrado_admin is null and sobres.cifrado_admin is not null)
-      or octet_length(coalesce(excluded.copia_100x, '')) * 10 < octet_length(coalesce(sobres.copia_100x, '')) * 7));
+      or (v_dia < current_date - 1 and octet_length(coalesce(excluded.copia_100x, '')) * 10 < octet_length(coalesce(sobres.copia_100x, '')) * 7));
     v_n := v_n + 1;
   end loop;
 

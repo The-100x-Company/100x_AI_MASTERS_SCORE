@@ -171,8 +171,12 @@ try {
   const c0 = await copia()
   must(await envia(s1, [S.armaSobrePasado(ctx(s1, { solo: true }), dia(9), `${hoy}T12:00:00Z`, '', 3)]), 's1 pobre')
   ok('0018 en Comunidad la copia completa tampoco se pierde', (await copia()) === c0, `${c0} → ${await copia()}`)
-  must(await envia(a1, [pobre(a1, dia(0), 7)]), 'hoy')
-  ok('0018 el día de hoy se reemplaza como siempre', (await tam(a1, dia(0))).a === false)
+  const ayer = (await tam(a1, dia(1))).c
+  must(await envia(a1, [pobre(a1, dia(1), 7)]), 'ayer pobre')
+  ok('0018 el día de ayer tampoco se borra', (await tam(a1, dia(1))).c === ayer)
+  const leido = async (d: string) => HI.serieDe(E.pasadoDe({ empresa_id: a1.empresa, filas: await sql(`select persona, herramienta, dia::text dia, cifrado from x100_masters.sobres where persona = $1 and dia = $2::date`, [a1.persona, d]) }, [K_A])[a1.persona], 'n')[0]
+  must(await envia(a1, [completo(a1, dia(0), 3)]), 'hoy completo')
+  ok('0018 el envío del día reemplaza al anterior, aunque el puntaje baje', (await leido(dia(0))) === 3, String(await leido(dia(0))))
 } catch (e: any) {
   ok(`sin excepciones: ${e.message}`, false)
 }

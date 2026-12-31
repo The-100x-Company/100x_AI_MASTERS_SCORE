@@ -146,7 +146,7 @@ export const panel = {
     origenManaged: 'Llave {id} leída de Managed settings (la entrega la organización de Claude).',
     origenEquipo: 'Llave {id} guardada en este equipo con /masters-llave.',
     origenSettings: 'Llave {id} leída de ~/.claude/settings.json (respaldo de la primera organización que la usó).',
-    origenNinguna: 'Sin llave de empresa para esta cuenta: usas AI Score en modo personal (tu score es solo tuyo y 100x recibe la copia anónima). Para el ranking de tu equipo, pega la línea /masters-llave que te dio tu admin.',
+    origenNinguna: 'Sin llave de empresa para esta cuenta: usas AI Score en modo personal (tu score es solo tuyo y 100x recibe su copia). Para el ranking de tu equipo, pega la línea /masters-llave que te dio tu admin.',
     solicitada: 'Llave {id} guardada. Se pidió el alta de {dominio} en 100x: queda por confirmar. Mientras tanto usas AI Score en modo personal; el ranking se activa solo cuando 100x la apruebe.',
     yaExiste: 'El dominio {dominio} ya está dado de alta con otra llave: no se guardó. Pide a tu admin la línea /masters-llave vigente.',
     noGuarda: 'No se pudo guardar la llave en este equipo. Vuelve a intentarlo.',

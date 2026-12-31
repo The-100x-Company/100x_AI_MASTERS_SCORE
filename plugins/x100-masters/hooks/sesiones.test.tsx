@@ -11,7 +11,7 @@ const wait = async (until: () => boolean) => { for (let i = 0; i < 600 && !until
 const base = (path: string) => /[^\\/]+$/.exec(path)?.[0] ?? path
 const linea = (back: number, sesion: string) => JSON.stringify({ type: 'user', timestamp: new Date(Date.now() - back * DAY).toISOString(), origin: { kind: 'human' }, sessionId: sesion, uuid: `${back}-${sesion}`, message: { content: `revisa el error ${back} del formulario y dime cómo quedó` } })
 
-const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], store: [string, unknown][], o: { transcript?: string; correo?: string; conversaciones?: string } = {}) => {
+const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], store: [string, unknown][], o: { transcript?: string; correo?: string; conversaciones?: string; responde?: string } = {}) => {
   const mem = new Map<string, unknown>([['barrido', SWEEP], ['areasFallo', Date.now()], ['avisoVisto', 1], ['daily', dayKey(Date.now())], ...store])
   const files = new Map<string, string>(o.transcript === undefined ? [] : [['a.jsonl', o.transcript]])
   const borrados: string[] = []
@@ -46,7 +46,7 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], store:
     return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
   })
   on('http.fetch', () => ({ deny: 'offline' }))
-  on('model.complete', () => { modelo += 1; return { value: { isAnswered: false, reason: 'no' } } as never })
+  on('model.complete', () => { modelo += 1; return { value: o.responde === undefined ? { isAnswered: false, reason: 'no' } : { isAnswered: true, text: o.responde, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } } as never })
   return { mem, files, borrados, procesos, leidas: () => leidas, modelo: () => modelo, usa: (id: string) => { sesion = id }, start: () => $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true } as never), escribe: (text: string) => $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } } as never) }
 }
 
@@ -111,4 +111,50 @@ test('/masters chat refuses the export of another account and what is not an exp
   expect((await pide($, 'chat')).text).toContain('otra cuenta')
   expect((await pide($, 'chat C:\\x\\datos.txt')).text).toContain('ZIP')
   expect(h.mem.get('fuentes')).toBeUndefined()
+})
+
+test('0.12: the phrases of the chat wait while the business areas are not calculated yet, instead of being lost', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, [['revision', 'sesiones-1']], { conversaciones: chat(4), responde: '{"niveles":{"criterios":4}}' })
+  await pide($, 'chat')
+  await wait(() => ((h.mem.get('frasesPend') as unknown[] | undefined) ?? []).length === 4)
+  expect((h.mem.get('frasesPend') as { text: string }[]).map(item => item.text).sort()).toEqual([0, 1, 2, 3].map(k => `resume el contrato ${k}`))
+})
+
+test('0.12: a daily evaluation the model did not answer does not spend the day: it waits an hour and tries again', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  on('turn.complete', () => ({ text: '' }) as never)
+  const uso: Usage = Object.fromEntries([1, 2, 3].map(n => [hace(n), { ...emptyDay(Date.now()), prompts: 20, sessions: 2 }]))
+  const h = harness($, on, [['revision', 'sesiones-1'], ['daily', ''], ['usage', uso]])
+  const turno = () => $.turn.complete({ reason: 'answer', answer: 'listo' } as never)
+  await turno()
+  await wait(() => typeof h.mem.get('dailyFallo') === 'number')
+  expect(h.mem.get('daily')).toBe('')
+  const llamadas = h.modelo()
+  expect(llamadas).toBeGreaterThan(0)
+  await turno()
+  await new Promise(resolve => setTimeout(resolve, 200))
+  expect(h.modelo()).toBe(llamadas)
+  h.mem.set('dailyFallo', Date.now() - 2 * 3_600_000)
+  await turno()
+  await wait(() => h.modelo() > llamadas)
+  expect(h.modelo()).toBeGreaterThan(llamadas)
+})
+
+test('0.12: the private artifact carries no note of what the person wrote and no business result they have not published', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  on('turn.complete', () => ({ text: '' }) as never)
+  on('ui.toast', () => ({ value: undefined }) as never)
+  const acciones: string[] = []
+  on('tool.call', (_$, e) => { const args = e as unknown as { action: string }; acciones.push(args.action); return { result: args.action === 'list' ? { artifacts: [] } : { url: 'https://claude.ai/code/artifact/0123456789abcdef' } } as never })
+  const uso: Usage = Object.fromEntries([1, 2, 3].map(n => [hace(n), { ...emptyDay(Date.now()), prompts: 20, sessions: 2 }]))
+  const talento = { days: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => [hace(n), { w: { builder: 5, strategist: 4, data: 2 }, total: 14, n: 20, c: 9 }])), evidence: { builder: ['NOTA-PRIVADA'] } }
+  const mio = { id: 'r1', estado: 'propuesto', titulo: 'RESULTADO-SIN-PUBLICAR', nombre: 'RESULTADO-SIN-PUBLICAR', area: 'ventas', antes: 10, despues: 20, unidad: '%', dia: hace(1), sube: true, tipo: 'avance' }
+  const h = harness($, on, [['revision', 'sesiones-1'], ['daily', ''], ['usage', uso], ['talento', talento], ['impactoMios', { r1: mio }]], { responde: '{"niveles":{"criterios":4}}' })
+  await $.turn.complete({ reason: 'answer', answer: 'listo' } as never)
+  await wait(() => acciones.includes('publish'))
+  const pagina = [...h.files.entries()].find(([name]) => name.endsWith('.artefacto.html'))?.[1] ?? ''
+  expect(pagina.length).toBeGreaterThan(10_000)
+  expect(pagina.includes('NOTA-PRIVADA')).toBe(false)
+  expect(pagina.includes('RESULTADO-SIN-PUBLICAR')).toBe(false)
 })

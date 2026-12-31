@@ -433,3 +433,17 @@ test('the computer publishes the page once a day: no other company, no admin dat
   await new Promise(resolve => setTimeout(resolve, 60))
   expect(vistos.filter(call => call.action === 'publish').length).toBe(1)
 })
+
+test('0.12: when the business areas finish their first calculation, the row goes out again with them, with no prompt typed', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  on('session.start', () => ({ cwd: '/work' }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('fs.list', () => ({ deny: 'no folder' }))
+  const h = harness($, on, { usage: dias(20) })
+  h.mem.set('revision', 'sesiones-1')
+  h.mem.set('areasFallo', 0)
+  await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true } as never)
+  await wait(() => h.de('envia').length > 0)
+  expect((h.mem.get('areas') as { deep?: boolean }).deep).toBe(true)
+  expect(h.de('envia').length).toBeGreaterThan(0)
+})

@@ -1,6 +1,6 @@
-# x100-masters · AI Score (The 100x Company)
+# x100-masters · Tu AI Score by The 100x Co
 
-Mide qué tan bien usa Claude cada persona y envía los puntajes cifrados en la computadora, nunca los prompts. Descripción para quien lo usa, privacidad, instalación y preguntas frecuentes: [README del repositorio](../../README.es.md) ([English](../../README.md)).
+Mide qué tan bien usa Claude cada persona. Envía puntajes cifrados en la computadora, nunca los prompts. Esta página describe la 0.12, **en revisión, sin publicar**. Descripción para quien lo usa, privacidad, instalación y preguntas frecuentes: [README del repositorio](../../README.es.md) ([English](../../README.md)).
 
 ## Qué calcula (`hooks/rubric.ts`, `hooks/score.ts`)
 
@@ -12,21 +12,30 @@ Mide qué tan bien usa Claude cada persona y envía los puntajes cifrados en la 
 
 ## Envío y ranking
 
-- Cada 10 prompts, una vez al día y al cerrar la sesión; solo con la llave de la empresa (`X100_SCORE_KEY`, una por organización: Managed settings, o lo guardado con `/masters-llave <llave>` en `~/.claude/x100-score-keys.json`; `/masters-llave` sin argumento dice de dónde se lee). Sin llave no se registra ni se envía nada.
-- Se cifra todo en el equipo (nombre, puntaje, métricas, resumen, consumo). En claro quedan la empresa, el identificador HMAC de la persona (`persona_k`), el día, la versión del mod y el id de la llave.
-- **Alta con prueba de llave (0.8):** la base solo entrega un token a quien demuestra tener la llave de la empresa; 100x guarda un verificador de esa llave. Contrato: [`docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md`](../../docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md), sección 9.
+- Cada 10 prompts, una vez al día y al cerrar la sesión.
+- Con empresa: se cifra con la llave de la organización (`X100_SCORE_KEY`: Managed settings, o lo guardado con `/masters-llave` en `~/.claude/x100-score-keys.json`).
+- Persona sola, sin llave: envía a 100x su copia y un sobre cifrado con una llave personal que solo ella abre.
+- La empresa lee nombre, puntaje, métricas, talento, áreas e historia. Owners y admins además reciben el consumo de tokens del mod y el rol. El resumen y los consejos no se envían al servidor.
+- En claro quedan la empresa, el identificador HMAC de la persona (`persona_k`), el día, la versión del mod y el id de la llave.
+- Artefacto privado: una vez al día la computadora publica la página propia en claude.ai (`artefacto.ts`), con consejos y resultados de negocio propios. Se apaga con `/masters artefacto no`. Sin verificar en una cuenta real.
+- **Alta con prueba de llave:** la base solo entrega un token a quien demuestra tener la llave de la empresa; guarda un verificador que se envía al crear la empresa. Contrato: [`docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md`](../../docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md), sección 9.
 - El servidor entrega filas cifradas y el mod las abre con la llave y arma el equipo.
 - Móvil y nube salen «sin medir» si no hay ningún día con dato en este equipo.
 - **Alta por llave (0.10):** la organización es su llave; el dominio ya no decide. Nivel de lo que ve 100x por organización: `todo` (por defecto), `organizacion` o `anonimo`. Contrato: sección 11 del mismo documento.
 
 ## Comandos
 
-- `/masters chat [ruta del ZIP]`: suma al puntaje el chat y los proyectos de claude.ai desde la exportación oficial de la persona. `/masters chat quitar` lo quita. La exportación se abre en la computadora, se lee y se borra la copia; el ZIP original no se toca.
-- `/masters-llave <llave> [todo|organizacion|anonimo]`: guarda la llave de la organización y, en el alta, el nivel de 100x.
-- `/masters-visores <correos>`: owner o admin de Claude; personas que ven toda la organización. Los correos no se guardan.
-- `/masters-enlazar`: une hasta 2 cuentas de la misma persona en un puntaje combinado (`salir`, `oculto`, `visible`).
-- `/masters-datos`: qué sale del equipo y a quién; `/masters-datos 100x anonimo|todo` para una persona sola.
-- `/masters-pausa`: detiene y reanuda el envío.
+| Comando | Qué hace |
+|---|---|
+| `/masters` | Abre el panel. `/masters reporte` abre el portal. |
+| `/masters chat [ruta del ZIP]` | Suma el chat y los proyectos de claude.ai desde la exportación oficial de la persona. La copia descomprimida se borra; el ZIP no se toca. `/masters chat quitar` lo quita. |
+| `/masters artefacto no` | Detiene el artefacto privado. `/masters artefacto` lo enciende. |
+| `/masters-empresa [todo\|organizacion\|anonimo] [nombre]` | Owner o admin: crea la empresa o copia la línea del equipo. También `managed` y `dominios`. |
+| `/masters-llave [llave] [todo\|organizacion\|anonimo]` | Guarda la llave. Sin nada: de dónde se lee. |
+| `/masters-datos [100x anonimo\|todo]` | Qué salió; una persona sola elige qué ve 100x. |
+| `/masters-pausa [estado]` | Detiene y reanuda el envío. |
+| `/masters-enlazar [código\|salir\|oculto\|visible]` | Une hasta 2 cuentas de la misma persona. |
+| `/masters-visores [correos]` | Owner o admin: quién más ve toda la organización. Los correos no se guardan. |
 
 ## Idiomas
 
@@ -34,8 +43,14 @@ Español (fuente y respaldo) e inglés; el portal cambia de idioma con el select
 
 ## En pantalla
 
-Un botón ⬡ en la banda y `/masters` abren el panel y el portal (Mi nivel, Ranking y, para 100x, la pestaña «100x»).
+Un botón ⬡ en la banda y `/masters` abren el panel y el portal (Mi nivel, Ranking y, para 100x, la pestaña «100x»). La banda cambia de mensaje cada 20 minutos.
 
 ## Instalación
 
-Un solo prompt que se pega en Claude; el agente pregunta si es **Organización** o **Individuo** y el resto. Guía: `docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md`; pasos del agente: `docs/0D_AGENTE_INSTALAR_X100_MASTERS.md`.
+Claude Code 2.1.275 o posterior. Una línea, sin `git`:
+
+```text
+Instala Tu AI Score: ejecuta claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json (en lugar de «claude» usa el ejecutable de la variable CLAUDE_CODE_EXECPATH, si existe) y después dime que abra una sesión nueva y escriba /masters.
+```
+
+No la pegues si tu organización ya entrega el mod por Managed settings. Detalles y desinstalación: [README del repositorio](../../README.es.md#instalación). Llave (rotar o recuperar): `docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA.md`.

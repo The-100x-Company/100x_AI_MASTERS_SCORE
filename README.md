@@ -1,22 +1,37 @@
-# AI Score by The 100x Company
+# Tu AI Score by The 100x Co
 
 > **Este repositorio es público. No subas datos de ISMO, clientes ni llaves.**
 
 **English** · [Español](README.es.md) · [Português](README.pt.md) · [Français](README.fr.md)
 
-AI Score is a Claude Code mod that measures how well each person uses Claude and shows it as a score, a level and a map of strengths. Everything is calculated on the person's computer and sent encrypted with a key that belongs to their company; the prompts never leave.
+Tu AI Score is a Claude Code mod that measures how well each person uses Claude and shows it as a score, a level and a map of strengths. The score is calculated on the person's computer. What goes to the ranking is encrypted there first. The prompts are never sent.
 
-It runs inside Claude Code (terminal and the **Code** tab of the desktop app). It does not touch the Chat tab, Cowork or claude.ai.
+It runs inside Claude Code (terminal and the **Code** tab of the desktop app). It also reads Cowork on the computer and, if you ask, your claude.ai chat export.
+
+> This page describes 0.12. 0.12 is **in review, not published**.
 
 ![My level: score, real level versus current level, talent DNA and Spiderweb charts](docs/img/ai-score-my-level.png)
 
 ![Team ranking with level filter, real level, current level, DNA and profile columns](docs/img/ai-score-ranking.png)
 
-![The 100x view: organizations compared with anonymous data](docs/img/ai-score-100x-organizations.png)
+![The 100x view: organizations compared](docs/img/ai-score-100x-organizations.png)
 
 ## Open to anyone (since 0.9.0)
 
-No key and no code needed to start: install the plugin and you get your own score. A company turns its ranking on by pasting one key (`/masters-llave`); 100x confirms each new company before its ranking opens. A person on their own sends only the anonymous copy for 100x. Details: [install guide](docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md).
+No key and no code are needed to start. Install the plugin and you get your own score. A company turns its ranking on at once: an Owner or Admin creates it in `/masters`. A person on their own sends the copy for 100x and an envelope that only they can open. Details: [install guide](docs/0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md).
+
+## New in 0.12 (in review, not published)
+
+- **Evolution:** stacked-area charts over time on every chart of My level, the company ranking and 100x. It needs two days of data.
+- **Business areas over time:** Occupation and Expertise, one chart each. Click an area to see its subareas.
+- **Bell:** a 3D surface over time.
+- **Ranking:** an icon per column, 15 rows at first.
+- **Impact:** business results against their own starting value. Publishing one needs a server change (`0016`) that awaits approval.
+- **All of Claude:** Claude Code, Cowork and the claude.ai chat export count.
+- **Band:** a new message every 20 minutes.
+- **Private artifact:** your page opens from the cloud or your phone.
+
+Past weeks of other people in Evolution need a server change (`0017`) that awaits approval.
 
 ## What it measures
 
@@ -30,22 +45,56 @@ No key and no code needed to start: install the plugin and you get your own scor
 - **Real level versus current level.** The *real level* is the highest level you reached on at least 10 days in the last 60, with 3 of them inside 15 consecutive days; it stays for 180 days, so a vacation does not lower it. The *current level* follows your recent activity.
 - **Business areas.** 8 areas with 44 subareas (growth and marketing, sales and revenue, product and design, engineering and data, operations, talent, finance and legal, R&D). Each subarea gets two readings from your whole history: *Occupation* (do you do this kind of work) and *Expertise* (do you think like someone in this area). They show whether you are a specialist or a generalist.
 - **Talent DNA.** 11 archetypes (10 plus Learner); your DNA is the pair that fits you best, with an ideal partner and an ideal teacher from your team.
-- **Daily nudges** written by Sonnet about yesterday's work, aimed at the habits that move the score most.
+- **Nudges** written by Sonnet once a day about yesterday's work. The band above the prompt changes the message every 20 minutes.
+- **All of Claude.** Claude Code counts live. Cowork counts once a day. Claude chat and projects count if you add your export. Adding a source never lowers a figure. Claude in Chrome and Office are not counted.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/masters` | Opens your panel. |
+| `/masters report` | Opens the full page in the browser. |
+| `/masters chat [ZIP path]` | Adds your claude.ai chat from your export. `/masters chat remove` takes it out. |
+| `/masters artefacto no` | Stops the private artifact. `/masters artefacto` turns it on again. |
+| `/masters-empresa [all\|organization\|anonymous] [name]` | Owner or Admin: creates the ranking or copies the team's line. Also `managed` and `domains`. |
+| `/masters-llave [key] [todo\|organizacion\|anonimo]` | Saves the company key. With nothing: where the key is read from. |
+| `/masters-datos [100x anonimo\|todo]` | Shows the last send. A person on their own chooses what 100x sees. |
+| `/masters-pausa [estado]` | Stops or resumes the sends. |
+| `/masters-enlazar [code\|salir\|oculto\|visible]` | Links your accounts, up to 2. |
+| `/masters-visores [emails]` | Owner or Admin: who else sees the whole organization. |
 
 ## Privacy and encryption
 
-- **Prompts never leave the computer.** Not their text, not single phrases. A Claude model through your own session reads excerpts to grade them, the same as any message you send to Claude. Nothing else receives them.
-- **Everything that is sent is encrypted on the computer** with your company's key (XChaCha20-Poly1305). The server stores only ciphertext. Anyone with access to the database, 100x included, cannot read names, scores or texts. Only someone who holds the company key can open them.
-- **Emails never leave.** The person is identified in the database by an HMAC computed with the company key: it cannot be reversed or recomputed from an email without that key. The domain is stored in the clear.
-- **What stays in the clear:** company id, the person's HMAC identifier, tool (`claude-code`), dates, mod version and key id.
-- **Key check at registration.** The database hands out an access token only to an install that proves it holds the company key (a proof computed from the key; the key itself is never sent). 100x loads a verifier of each company's key (not the key, it opens nothing). Until a company's verifier is loaded, nobody from that company can register.
-- **One key per organization.** A computer with accounts from two companies encrypts each account with the key of its own organization, never the other one.
-- **Anonymous copy for 100x, always on, declared at install time.** It is encrypted with 100x's public key, so only 100x opens it. It contains: organization name, a stable pseudonym per person, score, level, real level, talent DNA, expertise per area, and the date. It does not contain name, email, summary, recommendations or consumption. It exists to compare organizations, not people. It cannot be turned off.
-- **The summary, the recommendations and the mod's own token consumption** travel in a separate envelope that the server hands only to people who declare an owner or admin role.
+- **Prompts are never sent.** Not their text, not single phrases. A Claude model, through your own session, reads excerpts to grade them, as with any message you send to Claude.
+- **Cowork is read once a day** on your computer.
+- **Claude chat is read only if you ask.** `/masters chat` reads the official claude.ai export that you download. It is read on your computer and the unzipped copy is deleted. Your ZIP stays.
+- **Your page is published as your private artifact.** Once a day your computer publishes it on your claude.ai account. Only you can open it, until you share it. It is not encrypted with the company key.
+  - It holds your own view: your advice and the business results you published. It does not hold the X-ray notes.
+  - It holds the ranking you already see, without admin-only data and without the 100x tab.
+  - Turn it off with `/masters artefacto no`. An artifact that already exists stays until you delete it on claude.ai.
+  - Not verified in a real account.
+- **What goes to the server is encrypted on your computer** (XChaCha20-Poly1305). A company uses the company key. A person on their own uses a personal key. The server stores ciphertext.
+- **100x gets its own copy**, encrypted with the public key of 100x. You cannot turn the copy off. `/masters-pausa` stops all sends.
+  - `todo` (default): organization, your name (after the notice) and scores.
+  - `organizacion`: organization and scores, no name.
+  - `anonimo`: scores, with no organization and no name.
+  - Scores means: a stable pseudonym, score, levels, metrics, categories, real level, talent DNA, expertise per area, their history (score, real level, categories), the combined score of linked accounts and the date.
+  - It never holds email, summary, advice, consumption, occupation or phrases.
+  - A company: whoever creates it chooses for everyone. A person on their own: `/masters-datos 100x anonimo` or `/masters-datos 100x todo`.
+- **Summary and advice are not sent to the server.** Owners and admins get only the mod's token use and the role.
+- **Business results** go to the company only when you publish them, encrypted with the company key.
+- **Emails never leave.** The database identifies the person by an HMAC computed with the key. It cannot be reversed without that key. The email domain is stored in the clear.
+- **In the clear:** company id and name, the person's HMAC identifier, tool (`claude-code`), dates, mod version and key id.
+- **Key check at registration.** The database stores a verifier of the company key, sent when the company is created. It is not the key and opens nothing. Only an install that proves it holds the key gets an access token.
+- **One key per organization.** A computer with accounts from two companies encrypts each account with the key of its own organization.
 
-The full contract: [docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md](docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md) (Spanish).
+The contract: [docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md](docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md) (Spanish).
 
 ## Install
+
+Needs Claude Code 2.1.275 or later (the version `claude plugin validate` states for this kind of install).
+
+**Before you paste:** if your organization already gives you the mod through Managed settings, do not paste the line. You would have the mod twice.
 
 **One person.** Paste this line in Claude Code (terminal or the app's Code tab). No `git` needed.
 
@@ -53,15 +102,18 @@ The full contract: [docs/0A_DISENO_CIFRADO_X100_MASTERS_070.md](docs/0A_DISENO_C
 Install Tu AI Score: run claude plugin install x100-masters --marketplace https://raw.githubusercontent.com/The-100x-Company/100x_AI_MASTERS_SCORE/release/instala/marketplace.json (instead of "claude" use the executable in the CLAUDE_CODE_EXECPATH variable, if it is set) and then tell me to open a new session and type /masters.
 ```
 
+You can ignore the notice «1 userConfig option not yet set».
+
 **Your company.** An Owner or Admin installs with the line above, types `/masters` and chooses what 100x sees. The mod makes the key on that computer and copies the team's line. Each person pastes that line and is in the ranking.
 
-**With nobody pasting anything** (Team or Enterprise). The Owner presses "Copy the JSON for claude.ai" and pastes it once in **Organization settings > Claude Code > Managed settings**.
+**With nobody pasting anything** (Team or Enterprise). The Owner presses "Copy the JSON for claude.ai" and adds it in **Organization settings > Claude Code > Managed settings**. Do not delete settings that are already there.
 
 - The team's line carries the company key. Send it over a private channel and keep it in your password manager.
+- The line stays in the history of the conversation where it is pasted. Delete that conversation afterwards.
 - A personal account does not join the company ranking on its own: the person presses "Join with this account".
 - New version: the mod says so and updates with one click. With Managed settings it arrives by itself.
 
-Tested with Claude Code 2.1.332 and 2.1.358 on Windows.
+Earlier versions were tested with Claude Code 2.1.332 and 2.1.358 on Windows. Not verified: macOS, the one-line install from the published branch, the artifact in a real account.
 
 ## Languages
 
@@ -69,26 +121,32 @@ In this version the mod speaks Spanish and English. It picks the language from t
 
 ## Known limits
 
-- It measures Claude Code only: terminal and the Code tab of the desktop app.
-- Mobile and cloud are seen only through local traces: days with sessions driven by Remote Control, and cloud sessions, routines and scheduled tasks launched or managed from this computer. What happens entirely outside the computer is not seen. When there is no trace the metric shows "not measured" and stays out of the average.
-- The domain and the owner or admin role are declared by the mod; the database cannot check them against Anthropic. Someone who registers without the company key receives envelopes they cannot open.
+- It reads Claude Code, Cowork and the chat export. It cannot read claude.ai by itself. Claude in Chrome and Office are not counted.
+- The formats of Cowork and of the chat export are not documented. Not verified with a real session or a real export.
+- Mobile and cloud are seen only through local traces: days with sessions driven by Remote Control, and cloud sessions, routines and scheduled tasks launched or managed from this computer. When there is no trace the metric shows "not measured" and stays out of the average.
+- The domain and the owner or admin role are declared by the mod. The database cannot check them against Anthropic. Someone who registers without the company key receives envelopes they cannot open.
 - Whoever holds the company key reads everything of that company. Share it only through a private channel.
-- The lists that 100x loads (accepted individuals, admins, linked profiles) use the plain SHA-256 of each email, so whoever knows an email can check whether it is on those lists. At each registration the server receives that plain hash only to look it up and does not store it. Everywhere else the person is the HMAC identifier.
+- The lists that 100x loads (accepted individuals, admins, linked profiles) use the plain SHA-256 of each email, so whoever knows an email can check whether it is on those lists. At each registration the server receives that plain hash only to look it up and does not store it.
 - `claude --safe-mode` turns off every mod.
 
 ## FAQ
 
-**Can my boss see my prompts?** No. Prompts never leave your computer. Your boss sees what everyone in the company ranking sees: score, levels, DNA and profile. Owners and admins also see the team charts and the detail of each person (including summary and recommendations).
+**Can my boss see my prompts?** No. Prompts are never sent. Your boss sees what everyone in the company ranking sees: score, levels, DNA and profile. Owners and admins also see the team charts and the detail of each person. They do not get your summary or your advice.
 
-**What if we lose the key?** The data already sent becomes unreadable for good, for the company and for 100x: there is no copy and no recovery at 100x. An Owner can read the key again in Managed settings. If it is gone everywhere, the admin creates a new key (`k2`), it is distributed as usual and each computer re-sends its local history. The history held on the server is lost. Details in the 0C guide, section "Recover the key".
+**What does 100x see?** Its own copy, at the level chosen: `todo` (default, with your name), `organizacion` or `anonimo`. See Privacy.
 
-**Does 100x see my company?** 100x sees the anonymous copy: organization name, a pseudonym per person, scores and levels. It cannot read names, emails, summaries, recommendations or consumption, and it cannot tell who is behind a pseudonym.
+**What if we lose the key?** The data already sent becomes unreadable for good. An Owner can read the key again in Managed settings. If it is gone everywhere, the admin creates a new key (`k2`), it is shared as usual and each computer re-sends its local history. The history on the server is lost. Exception: if 100x set up your company with the zip route, 100x made the key and keeps a copy. Details in the 0C guide, section "Recovering the key".
 
-**Does it work with several accounts or organizations on one computer?** Yes. Each account uses the key of its own organization; they are never mixed. If one person has accounts in several companies, 100x can link them into a combined profile (more below). The ranking of each company then shows the combined result with a small icon.
+**Does it work with several accounts or organizations on one computer?** Yes. Each account uses the key of its own organization.
 
-**What does linking accounts involve?** Usage counters of those accounts are summed and the best text level is kept. For linked people, 100x also sees their activity counters, never prompts.
+**What does linking accounts do?** `/masters-enlazar` joins up to 2 accounts of one person in a combined score. Your computers calculate it. Your company sees it unless you type `/masters-enlazar oculto`.
 
-**How do I uninstall it?** Individual: `claude plugin uninstall x100-masters@ism-mods`, and delete `~/.claude/x100-score-keys.json` if you want to remove the saved key. Organization: an Owner removes the `x100-masters@ism-mods` entry (and `X100_SCORE_KEY`) from Managed settings; a plugin enabled by Managed settings cannot be disabled from the computer.
+**How do I uninstall it?**
+
+- Installed with the line: `claude plugin uninstall x100-masters@ai-score`.
+- Given by Managed settings: an Owner removes `x100-masters@ai-score` (or `x100-masters@ism-mods` in older setups) and `X100_SCORE_KEY`. You cannot turn it off from your computer.
+- Uploaded as a zip in claude.ai (`x100-masters@synced`): an Owner removes the plugin there.
+- To remove the saved key, delete `~/.claude/x100-score-keys.json`. To remove the artifact, delete it on claude.ai.
 
 ## Development
 
@@ -102,7 +160,7 @@ python -I scripts/build.py --check
 
 Publish a version: raise `version` in `plugins/<mod>/.claude-plugin/plugin.json`, commit on `main`, then run `.\scripts\0A_PUBLICAR.ps1 -Mod <mod>`. It checks, pushes `main`, moves `release` and tags `<mod>-v<version>`. Computers receive it in their next session or with `/reload-plugins`. Without a new version nobody updates. `release` is production: protect it in GitHub.
 
-The Managed settings JSON carries no version and never changes: [deploy/managed-settings.ism-mods.json](deploy/managed-settings.ism-mods.json) is the generic one, and [100x](deploy/managed-settings.100x.json) and [ISMO](deploy/managed-settings.ismo.json) are ready to paste once the key is copied from Bitwarden.
+The Managed settings JSON carries no version and never changes: [deploy/managed-settings.ism-mods.json](deploy/managed-settings.ism-mods.json) is the generic one, and [100x](deploy/managed-settings.100x.json) and [ISMO](deploy/managed-settings.ismo.json) are ready to add to Managed settings once the key is copied from Bitwarden. Add them; do not delete what is there.
 
 <sub>Other mods in this repository</sub>
 

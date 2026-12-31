@@ -1,27 +1,31 @@
-# Instalar «Tu Claude Score» en otra empresa
+# Instalar «Tu AI Score by The 100x Co» en otra empresa
 
-> **Desde 0.11 basta una línea.** Ver «Instalación» en [README.es.md](../README.es.md). Lo de abajo sirve para rotar o recuperar la llave y para empresas ya instaladas.
+> **Desde 0.11 basta una línea.** Ver [Instalación](../README.es.md#instalación). Lo de abajo sirve para rotar o recuperar la llave y para empresas ya instaladas. Esta guía describe la 0.12, **en revisión, sin publicar**.
 
 English: [0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md](0C_INSTALAR_X100_MASTERS_OTRA_EMPRESA_EN.md)
 
-Un solo mod sirve a todas las empresas (el plugin se llama `x100-masters`; lo que se ve es «Tu Claude Score», antes «AI Score»). Todo lo que sale de la computadora va cifrado con una **llave de organización** que crea el admin: sin la llave nadie puede leerlo. Cada organización ve solo su ranking. La organización es su llave: no hay alta, dominios ni aprobación de 100x.
+Un solo mod sirve a todas las empresas (el plugin se llama `x100-masters`; lo que se ve es «Tu AI Score»). Lo que va al ranking se cifra con una **llave de organización** que crea el admin: sin la llave nadie puede leerlo. Cada organización ve solo su ranking. La organización es su llave: no hay dominios ni aprobación de 100x.
 
 ## INFO de instalación (léela antes de instalar)
 
 **Qué se mide.** Cómo usa Claude cada persona: 41 dimensiones en 4 categorías (herramienta, estructura, sistema, valor), nivel real y nivel momentáneo, radiografía de talento y áreas de negocio. Se calcula en la computadora de cada persona.
 
-**Qué sale de la computadora, sellado con la llave de la organización.** Nombre, puntaje, nivel, categorías, métricas, talento, áreas y rol. Nadie con acceso a la base puede leerlos. Solo quien tiene la llave de la organización los abre. Resumen y recomendaciones no salen del equipo.
+**Qué va al servidor, cifrado con la llave de la organización.** Nombre, puntaje, nivel, categorías, métricas, talento, áreas, historia, consumo de tokens del mod y rol. Solo quien tiene la llave de la organización los abre. El resumen y los consejos no se envían al servidor.
 
-**Qué queda en claro.** Id de la organización, código de la persona (derivado de su llave; el correo nunca sale), herramienta (`claude-code`), fechas, versión del mod e id de la llave.
+**Qué queda en claro.** Id y nombre de la organización, código de la persona (derivado de su llave; el correo nunca sale), dominio del correo, herramienta (`claude-code`), fechas, versión del mod e id de la llave.
 
 **Qué ve 100x, según «¿Qué ve 100x?».** El mod manda a 100x una copia cifrada con la llave pública de 100x, que solo 100x abre.
-- **Todo (organización, nombres y puntajes)** (por defecto): la organización, el nombre, el seudónimo estable, el puntaje, las categorías, el nivel por métrica, el nivel real, la columna ADN, el expertise por área y, si la persona enlazó cuentas, el puntaje combinado.
+- **Todo (organización, nombres y puntajes)** (por defecto): la organización, el nombre, el seudónimo estable, el puntaje, las categorías, el nivel por métrica, el nivel real, la columna ADN, el expertise por área, su historia (puntaje, nivel real, categorías) y, si la persona enlazó cuentas, el puntaje combinado.
 - **Organización y puntajes:** lo mismo sin nombre («Usuario NN»).
 - **Solo puntajes, anónimo:** los puntajes sin la organización y sin nombre.
 
 Para una organización decide su owner, por todas las personas. Una persona sola decide ella (`/masters-datos 100x <todo|anonimo>`). Un owner o admin puede nombrar visores de toda la organización que no son owner (por ejemplo, la directora de RH) con `/masters-visores correo1 correo2 …`: el mod convierte cada correo en un identificador ligado a la llave en esa computadora y los correos no salen. Nunca trae resumen, recomendaciones, consumo, ocupación por área ni ninguna frase.
 
-**Los prompts nunca salen.** Ni su texto ni frases sueltas. El mod lee hasta 60 días de conversaciones locales con la propia cuenta de Claude. Las frases de la radiografía y la evidencia de las áreas se quedan en la computadora.
+**Los prompts nunca se envían.** Ni su texto ni frases sueltas. El mod lee hasta 60 días de Claude Code y de Cowork en la computadora, con la propia cuenta de Claude. El chat de claude.ai solo entra si la persona usa `/masters chat` con su exportación oficial.
+
+**Artefacto privado.** Una vez al día la computadora publica la página propia como artefacto privado en claude.ai, con sus consejos, los resultados de negocio que publicó y el ranking que ya ve. No va cifrado con la llave. `/masters artefacto no` lo apaga. Sin verificar en una cuenta real.
+
+**Pendiente de aprobación del dueño.** Las migraciones `deploy/sql/0016_x100_masters_impacto.sql` (Impacto) y `0017_x100_masters_pasado.sql` (semanas pasadas para Evolución; solo funciones de lectura) no están aplicadas. Tampoco `0018_x100_masters_no_pisa.sql` (un envío incompleto no borra uno completo).
 
 **Control de cada persona.** Ve un aviso una vez. `/masters-datos` muestra el último envío exacto; `/masters-pausa` detiene los envíos.
 
@@ -33,9 +37,9 @@ Para una organización decide su owner, por todas las personas. Una persona sola
 
 ## Qué hace cada quien
 
-**Admin de la organización (una vez).** Es el Owner, Primary owner o Admin de la organización de Claude. Instala con la página o pidiéndoselo a Claude (abajo) y contesta las preguntas. El agente genera la llave, crea la organización con `/masters-llave <llave> <todo|organizacion|anonimo>`, arma el JSON de Managed settings y deja dos textos listos. El admin guarda la llave en su gestor de contraseñas y pega el JSON en claude.ai. No hay nada que enviar a 100x.
+**Admin de la organización (una vez).** Es el Owner, Primary owner o Admin de la organización de Claude. Instala con una línea, escribe `/masters-empresa <todo|organizacion|anonimo>` y copia la línea del equipo. Guarda esa línea en su gestor de contraseñas. No hay nada que enviar a 100x.
 
-**Cada persona (nada).** Si la organización usa cuentas de Claude de la organización, el mod le llega solo, con su llave, por Managed settings. La entrega **puede tardar**: se consulta al arrancar Claude Code y cada hora. Si el ranking dice que falta la llave, pega en el cuadro de mensaje la línea `/masters-llave …` que le dio su admin. Una vez. Con cuenta personal, instala «Solo mi cuenta» y no necesita llave.
+**Cada persona.** Pega la línea del equipo y queda en el ranking. La línea lleva la llave: queda en el historial de esa conversación, así que conviene borrarla después. Si el Owner usa Managed settings, nadie pega nada; la entrega **puede tardar** (se consulta al arrancar Claude Code y cada hora). Quien ya tiene el mod por Managed settings no pega la línea. El aviso «1 userConfig option not yet set» se puede ignorar si usas el mod solo.
 
 **100x.** No aprueba ni registra nada. Recibe la copia que dicen las respuestas a «¿Qué ve 100x?».
 
@@ -45,16 +49,16 @@ Las dos llevan al mismo agente y a las mismas preguntas. Los pasos completos viv
 
 **Con la página** (`docs/site/score/index.html`). La persona contesta 3 preguntas, y la página arma en vivo el prompt exacto para pegar en Claude Code. El prompt manda al agente a leer el 0D de la rama `release` y trae las respuestas ya dadas: el agente no las repite. La página no envía nada a ningún servidor; su estado vive en la URL.
 
-**Pidiéndoselo a Claude.** La persona escribe: «Instala Tu Claude Score desde The-100x-Company/100x_AI_MASTERS_SCORE». El agente lee el 0D y hace las mismas preguntas, una por una, con el módulo de preguntas.
+**Pidiéndoselo a Claude.** La persona escribe: «Instala Tu AI Score desde The-100x-Company/100x_AI_MASTERS_SCORE». El agente lee el 0D y hace las mismas preguntas, una por una, con el módulo de preguntas.
 
 Las preguntas (la opción recomendada va primero):
 
-1. **¿Para quién?** **Toda mi organización** (solo para Owner, Primary owner o Admin de una cuenta Team o Enterprise: reparte plugin y llave por Managed settings) o **Solo mi cuenta**. Una cuenta de miembro o personal pasa directo a «Solo mi cuenta».
+1. **¿Para quién?** **Toda mi organización** (solo para Owner, Primary owner o Admin de una cuenta Team o Enterprise) o **Solo mi cuenta**. Una cuenta de miembro o personal pasa directo a «Solo mi cuenta».
 2. **¿Qué ve 100x?** **Todo (organización, nombres y puntajes)**, **Organización y puntajes** o **Solo puntajes, anónimo**. Para la organización decide el owner, por todas las personas; para «Solo mi cuenta», la persona.
 3. **¿Tienes otra cuenta de Claude?** **No**, o **Sí, quiero sumarla**: se explica `/masters-enlazar` (un código en una cuenta, `/masters-enlazar <código>` en la otra; máximo 2 cuentas; el combinado se ve por defecto).
 4. **Confirmar.** Resumen de 3 líneas (qué se escribe, qué se envía). **Instalar** o **Cancelar**.
 
-Con «Solo mi cuenta» el agente instala el plugin y no hay llave. Si el admin de su organización le dio una línea `/masters-llave …`, la persona la pega ella misma en el cuadro de mensaje. El agente no la pide en el chat ni la escribe en archivos. Conviene hacerlo en una sesión nueva y escribir `/clear` después: lo que se escribe en una sesión puede quedar en su historial.
+Con «Solo mi cuenta» el agente instala el plugin y no hay llave. Si el admin de su organización le dio una línea `/masters-llave …`, la persona la pega ella misma en el cuadro de mensaje. El agente no la pide en el chat ni la escribe en archivos. Conviene hacerlo en una sesión nueva y borrar esa conversación después: lo que se escribe en una sesión puede quedar en su historial.
 
 La llave es un secreto de la empresa: quien la tiene lee los datos de todos sus equipos. Reenvía la línea solo por un canal privado, nunca en un canal público ni por correo abierto.
 
@@ -71,7 +75,7 @@ Nada por cada organización. `/masters-llave <llave> <todo|organizacion|anonimo>
 
 ## Recuperar la llave
 
-La llave es `X100_SCORE_KEY`, con formato `k1.` más 43 caracteres. 100x **no puede recuperarla**: nunca la recibe.
+La llave es `X100_SCORE_KEY`, con formato `k1.` más 43 caracteres. 100x **no puede recuperarla**: nunca la recibe. Excepción: en la vía del zip (abajo) 100x crea la llave y guarda una copia.
 
 **Dónde vive.**
 
@@ -83,24 +87,25 @@ La llave es `X100_SCORE_KEY`, con formato `k1.` más 43 caracteres. 100x **no pu
 
 **Miembro sin Managed settings.** Se copia de un equipo que aún la tenga: en `~/.claude/x100-score-keys.json` (Windows: `%USERPROFILE%\.claude\x100-score-keys.json`), la entrada de su organización, campo `X100_SCORE_KEY`. En equipos instalados antes de 0.7.1 puede estar en `~/.claude/settings.json` → `env.X100_SCORE_KEY`. Se reparte con la línea `/masters-llave <llave>`, por un canal privado.
 
-**Pérdida total** (ya no está en ningún lado). Se genera una llave nueva `k2` (se vuelve a instalar, se elige «Toda mi organización» y se le dice al agente que repone una llave perdida: usa `k2`, nunca repite un id), se reparte como siempre y cada equipo reenvía sus últimos 60 días con ella. **Se pierde la historia anterior del servidor**: lo cifrado con `k1` no se puede abrir. Los equipos conservan su propia historia local de 60 días, que es lo que se reenvía.
+**Pérdida total** (ya no está en ningún lado). Se genera una llave nueva `k2` (ver «Rotar la llave» en el 0D), se reparte como siempre y cada computadora reenvía sus últimos 60 días con ella. **Se pierde la historia anterior del servidor**: lo cifrado con `k1` no se puede abrir. Las computadoras conservan su propia historia local.
 
 ## Sin git: zip en claude.ai (0.10.1)
 
 Para organizaciones cuyos equipos no tienen `git` (pasa con el app de escritorio en Windows: `claude plugin marketplace add` falla con «Command 'git' not found»). No hay agente ni preguntas del lado del cliente.
 
 - **100x** corre `node --experimental-strip-types scripts/x100_alta_cliente.mts <CLI> --nombre "<Nombre>"`. El script genera la llave, la guarda primero en Bitwarden (`<CLI>_SCORE_KEY`), crea la organización activa en el servidor (`x100_masters_alta_org`, nivel `todo`; `--ve` para otro) y deja dos archivos en `C:\100x\zScratch\X100_MASTERS_<CLI>\`: el plugin (`.zip`) y la llave (`_MANAGED.json`, solo `env`). Nunca imprime la llave. `--dry-run` ensaya sin Bitwarden ni servidor.
-- **El Owner** sigue https://www.the100xco.com/score/subir/?c=<CLI>: sube el zip (Organization settings › Plugins › Upload a plugin, acceso «Required»), pega el JSON en Managed settings (reemplaza lo que había, incluido el marketplace `ism-mods`), reinicia la app y abre `/masters`. Requisitos de claude.ai: Owner o Primary Owner, plan Team o Enterprise, Skills y Cowork activos. Cada miembro lo recibe como `x100-masters@synced` en su siguiente sesión (Claude Code 2.1.273 o más).
+- **El Owner** sigue https://www.the100xco.com/score/subir/?c=<CLI>: sube el zip (Organization settings › Plugins › Upload a plugin, acceso «Required»), suma `env.X100_SCORE_KEY` a Managed settings sin borrar lo que ya está (si existen `ism-mods` y `x100-masters@ism-mods`, quita solo esas entradas), reinicia la app y abre `/masters`. Requisitos de claude.ai: Owner o Primary Owner, plan Team o Enterprise, Skills y Cowork activos. Cada miembro lo recibe como `x100-masters@synced` en su siguiente sesión (Claude Code 2.1.273 o más).
 - **Actualizaciones:** el zip no depende del cliente. Tras publicar una versión, `x100_alta_cliente.mts <CLI> --zip` lo regenera y el Owner lo vuelve a subir en el mismo marketplace; claude.ai lo entrega a todos. El mod avisa a owners y admins de una instalación por zip (un toast por versión y una línea en la banda) cuando `release` tiene una versión más nueva.
 - **Quien ya lo intentó con carpeta local:** desinstalar `x100-masters@ism-mods`, quitar el marketplace `ism-mods` y borrar el archivo de texto con la llave. Desde 0.10.1 el mod también funciona leído desde una carpeta fuera de `.claude` (usa la carpeta del usuario).
 - Sin verificar en una organización real: que un plugin subido cargue el mod y que el `env` de Managed settings llegue sin el marketplace.
 
 ## Qué hay que saber del despliegue
 
-- El JSON de `deploy/managed-settings.ism-mods.json` (marketplace y plugin) no lleva versión ni hash y **no cambia nunca**: apunta a la rama `release` de este repo con actualización automática. La llave va aparte, en `env.X100_SCORE_KEY`, y la arma el agente.
-- Requisito de esta vía: la computadora tiene `git` (el marketplace se descarga por HTTPS desde GitHub; el repo es público, sin cuenta). Claude Code ya lo necesita, así que existe; el agente no lo instala ni lo ofrece. Con Managed settings, una computadora sin git no recibe el mod: para esas organizaciones, la vía del zip (arriba).
+- Las instalaciones nuevas usan la línea o el JSON que copia `/masters-empresa managed` (marketplace `ai-score`, sin `git`).
+- Las instalaciones anteriores usan `deploy/managed-settings.ism-mods.json` (`x100-masters@ism-mods`). Ese archivo no lleva versión y **no cambia**: apunta a la rama `release`. La llave va aparte, en `env.X100_SCORE_KEY`.
+- Esa vía anterior necesita `git` en la computadora.
 - claude.ai conserva y reparte el `env` de Managed settings (plan Team), pero la bajada a cada equipo **puede tardar**: se consulta al arrancar Claude Code y cada hora ([documentación oficial](https://code.claude.com/docs/en/server-managed-settings)). En un equipo que solo usa el app de escritorio no bajó tras dos reinicios (unos 15 min); bajó al abrir una sesión de terminal `claude` con `/login` de la cuenta de la organización, sin diálogo de aprobación. No se ha visto bajar sola en el app [?]: puede tardar; si el ranking dice que falta la llave, se pega la línea `/masters-llave …`.
-- El mod lee las llaves de la cuenta activa en este orden: `~/.claude/remote-settings.json` (lo que entrega claude.ai), `~/.claude/x100-score-keys.json` (lo que guarda `/masters-llave`) y `~/.claude/settings.json` (solo como respaldo de la primera organización que lo usó). Sin llave el mod no envía nada; el panel local sigue funcionando y la pestaña del equipo avisa que falta.
+- El mod lee las llaves de la cuenta activa en este orden: `~/.claude/remote-settings.json` (lo que entrega claude.ai), `~/.claude/x100-score-keys.json` (lo que guarda `/masters-llave`) y `~/.claude/settings.json` (solo como respaldo de la primera organización que lo usó). Sin llave, una persona sola envía su copia para 100x y un sobre que solo ella abre.
 - Owners y admins ven el Spiderweb y la campana del equipo después de su primer envío, que es el que declara su rol. Ese envío llega al terminar el barrido del historial o al cerrar la sesión.
 
 ## Actualizaciones (para 100x)
@@ -117,7 +122,7 @@ Sin versión nueva en `plugin.json` nadie se actualiza. Managed settings y el pr
 - Sin correos: la base guarda el código de la persona derivado de su llave; nunca el correo.
 - Llave de instalación: el mod la pide en su primer registro; la base guarda solo su hash. Sin ella no hay envío ni lectura. Se registra una sola vez por persona y llave.
 - Tablas cerradas, solo funciones revisadas, con límites por empresa. Una empresa nunca recibe los sobres de otra.
-- El consumo de tokens del mod y el resumen y las recomendaciones van en un sobre aparte que el servidor entrega solo a quien declara rol de owner o admin.
+- El consumo de tokens del mod y el rol van en un sobre aparte que el servidor entrega solo a quien declara rol de owner o admin. El resumen y los consejos no se envían.
 
 ## Límites conocidos
 

@@ -147,3 +147,25 @@ test('0.12: what the live log noted before the sweep, when this computer knew on
   expect(log[ayer]?.actual).toBeGreaterThan(-1)
   expect(log[vacio]).toBeUndefined()
 })
+
+test('0.12: a person with no Claude Code records at all: the sweep closes at the third start and does not stay open for ever', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { barrido: 'v3', haiku: () => true, ilegible: true })
+  for (const n of [1, 2, 3]) {
+    await h.start()
+    await wait(() => h.closed() >= n)
+    expect(h.mem.get('barrido')).toBe(n < 3 ? 'v3' : SWEEP)
+  }
+})
+
+test('0.12: a long sweep renews its lock after each day it reads', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const vistos: unknown[] = []
+  const h: { mem?: Map<string, unknown> } = {}
+  const real = harness($, on, { barrido: 'v3', haiku: () => { vistos.push(h.mem?.get('barridoEnCurso')); return true } })
+  h.mem = real.mem
+  await real.start()
+  await wait(() => real.closed() >= 1)
+  expect(vistos.length).toBe(3)
+  expect(new Set(vistos).size).toBe(3)
+})

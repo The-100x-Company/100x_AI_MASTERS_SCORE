@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import type { Category, Consumo, MastersProfile, Recommendation, Team, TeamTalent } from '../types'
-import { CATEGORIES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
+import { ALL_METRICS, CATEGORIES, HAIKU_SYSTEM, SONNET_SYSTEM, TEXT_METRICS } from './rubric'
 import { addReading, buildProfile, codeValues, dayKey, emptyDay, isAutomationCall, isMemoryWrite, isSystemFile, mentionsFile, mentionsPlan, SPEC_TOOLS, isSpecFile, KEEP_DAYS, SCALE_VERSION, memoryOf, memoryStore, mergeLevel, parseJson, prune, rebuildScoreLog, remember, remembered, totals } from './score'
 import type { DayText, TextLevel, Todo, Usage } from './score'
 import { finishSweep, newSweep, pickPrompts, scanLine, isArtifactPublish, isCloudLaunch, isScheduledRun } from './backfill'
@@ -1654,7 +1654,9 @@ const guardaArtefacto = async ($: EngineInterface): Promise<void> => {
   const team = await fetchTeam($).catch(() => null)
   const suyo = team === null ? null : { ...team, admin: false, personas: team.personas.map(({ resumen: _r, recomendaciones: _c, consumo: _k, ...person }) => person) }
   const filas = await traeImpactos($).catch(() => [])
-  const files = portalFiles(built, conImpacto(suyo, filas, now), talentProfile(await load<TalentStore>($, 'talento', emptyTalent())), PORTAL_NAME, now, { view: areasPayload(areas), evidence: {} }, null, { ...(await propioDe($, filas, now)), otras: [] })
+  // It leaves the computer: no notes of what the person wrote, and no business result they have not published.
+  const talento = { ...talentProfile(await load<TalentStore>($, 'talento', emptyTalent())), evidence: {} }
+  const files = portalFiles(built, conImpacto(suyo, filas, now), talento, PORTAL_NAME, now, { view: areasPayload(areas), evidence: {} }, null, { ...(await propioDe($, filas, now)), resultados: filas.filter(fila => fila.yo), otras: [] })
   const home = homeOf($.plugin.root)
   const sep = separatorOf(home)
   const path = `${home}${sep}.claude${sep}${PORTAL_NAME}.artefacto.html`
