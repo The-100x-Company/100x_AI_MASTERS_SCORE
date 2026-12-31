@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { PUNTOS_SOBRE, aclara, agrega, deDias, enDia, historiaVacia, junta, mediaDe, mismo, parseHistoria, reconstruye, serieDe, soloPuntajes } from './historia'
+import { PUNTOS_SOBRE, aclara, agrega, completa, deDias, enDia, historiaVacia, junta, mediaDe, mismo, parseHistoria, puntoDe, reconstruye, serieDe, soloPuntajes } from './historia'
 import type { Historia } from './historia'
 import { evoSwitch } from './evolucion'
 import { emptyTalent } from './talent-score'
@@ -95,8 +95,9 @@ test('every chart keeps its place and carries its own selector, in both language
   team.personas = team.personas.map((p, k) => (k === 0 ? { ...p, yo: true, historia: larga(5) } : { ...p, yo: false }))
   const page = portalFiles(syntheticProfile(team), team, syntheticTalent())[0]?.content ?? ''
   for (const id of ['herramienta', 'estructura', 'sistema', 'valor', 'adn', 'tabla', 'equipo', 'campana']) expect(page).toContain(`data-evo="${id}"`)
-  // Hidden until the page finds two days on record: no selector that leads to an empty chart.
-  expect(evoSwitch('adn')).toMatch(/ hidden>/)
+  // Always in its place (nothing appears later and pushes what is beside it), and off until the page finds two days on record.
+  expect(evoSwitch('adn')).not.toContain('hidden')
+  expect(evoSwitch('adn')).toMatch(/data-e="1" aria-disabled="true"/)
   expect(page).toContain(`"d":["${dia(4)}"`)
   expect(page).toContain('Evolución')
 })
@@ -118,4 +119,22 @@ test('100x: the line of a person and of an organization reaches the page, from t
   const larga24 = deDias(Object.fromEntries(Array.from({ length: 24 }, (_, k) => [dia(k * 5 + 1), { n: 40 + k, r: 50, 'c:valor': 30 }])))
   const conLinea = calculaGlobal(syntheticCopias(hoy, [['Acme', 1]]).filter(c => c.dia > '2026-12-01').map(c => ({ ...c, historia: larga24 })), hoy)
   expect(conLinea.organizaciones[0]?.personas[0]?.historia?.d.length).toBe(25)
+})
+
+test('the past the server keeps: whole days before this computer\'s first one, then only the Expertise; nothing on record is replaced', () => {
+  const mia = deDias({ [dia(3)]: { n: 40, 'o:ventas': 100 }, [dia(1)]: { n: 50, 'e:ventas': 70 } })
+  const vieja = deDias({ [dia(9)]: { n: 20, 'e:ventas': 10 }, [dia(2)]: { n: 99, 'e:ventas': 30 }, [dia(1)]: { n: 99, 'e:ventas': 99 }, [dia(-3)]: { n: 99 } })
+  const h = completa(mia, vieja)
+  expect(h?.d).toEqual([dia(9), dia(3), dia(2), dia(1)])
+  expect(serieDe(h, 'n')).toEqual([20, 40, null, 50])
+  expect(serieDe(h, 'e:ventas')).toEqual([10, null, 30, 70])
+  expect(completa(null, vieja)).toBe(vieja)
+  expect(completa(mia, undefined)).toBe(mia)
+})
+
+test('areas all in zero are an install that read nothing: no point, so the last known figure stays', () => {
+  const medido = { score: 5, categories: {}, metrics: [], potential: null } as never
+  const areas = (o: number, e: number) => ({ v: 'r4.b4', listo: true, perfil: 'generalista', fuertes: [], a: { ventas: [o, e], growth: [0, 0] }, s: { revops: [o, e] }, frases: 9 }) as never
+  expect(puntoDe(medido, null, areas(0, 0))).toEqual({ n: 5 })
+  expect(puntoDe(medido, null, areas(0, 40))).toEqual({ n: 5, 'e:ventas': 40, 'e:growth': 0, 'E:revops': 40 })
 })

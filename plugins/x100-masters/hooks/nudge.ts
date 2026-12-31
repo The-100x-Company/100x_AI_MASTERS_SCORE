@@ -8,7 +8,7 @@ import { fmt, nombreParaModelo, t } from './i18n'
 
 export type Nudge = { icon: string; text: string; tip?: boolean }
 // `escala` (0.8.0): the scale that day's scores were read on (score.ts SCALE_VERSION); a day without it is of the older scale.
-export type ScoreLog = Record<string, { real: number; actual: number; escala?: string }>
+export type ScoreLog = Record<string, { real: number; actual: number; escala?: string; propio?: number }>
 
 const level = (profile: MastersProfile, id: string) => profile.metrics.find(metric => metric.id === id)?.level ?? null
 const value = (profile: MastersProfile, id: string) => profile.metrics.find(metric => metric.id === id)?.value ?? 0

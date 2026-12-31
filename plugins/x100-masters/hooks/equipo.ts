@@ -3,9 +3,11 @@
 // the same way: deploy/sql/0008_x100_masters_areas.sql is the reference. Pure: no `$`, no clock.
 import type { Category, Consumo, Team, TeamPerson, TeamTalent, AreasPayload } from '../types'
 import { normalizaNombre } from './nombre'
-import { parseHistoria } from './historia'
+import { deDias, parseHistoria, puntoDe } from './historia'
+import type { Historia, Medido, Punto } from './historia'
 import { abre } from './cripto'
 import type { Llave } from './cripto'
+import { AREAS_RUBRIC_VERSION } from './areas-rubric'
 import { CATEGORIES, levelName } from './rubric'
 import { HERRAMIENTA, aadDe } from './sobres'
 import type { CifradoAdmin, Combinado } from './sobres'
@@ -155,8 +157,26 @@ export const conLocal = (team: Team, local: Pick<TeamPerson, 'nombre' | 'puntaje
   return { ...rest, personas, ...calculaMedias(personas) }
 }
 
+// 0.12: the answer of `x100_masters_pasado` (0017) → what each person's envelopes said, week by week. Areas read with another rubric are left out.
+export const pasadoDe = (respuesta: Pick<RespuestaEquipo, 'empresa_id' | 'filas'>, llaves: readonly Llave[]): Record<string, Historia> => {
+  const dias: Record<string, Record<string, Punto>> = {}
+  for (const fila of Array.isArray(respuesta.filas) ? respuesta.filas : []) {
+    const dia = String(fila.dia ?? '').slice(0, 10)
+    const cifrado = typeof fila.cifrado === 'string' ? parse(abre(llaves, aadDe(respuesta.empresa_id ?? '', fila.persona, fila.herramienta ?? HERRAMIENTA, dia, 'cifrado'), fila.cifrado)) : null
+    const p = cifrado === null ? null : personOf(fila, cifrado, null)
+    if (p === null || (p.puntaje === 0 && p.potencial === null)) continue
+    const talento = p.talento?.listo === true && Object.keys(p.talento.puntajes).length > 0 ? { ready: true, scores: p.talento.puntajes, top: p.talento.top.map(id => ({ id })) } : null
+    const areas = p.areas?.v.startsWith(`${AREAS_RUBRIC_VERSION}.`) === true ? p.areas : null
+    const punto = puntoDe({ score: p.puntaje, categories: p.categorias, metrics: Object.entries(p.metricas ?? {}).map(([id, [level, potential]]) => ({ id, level, potential })), potential: typeof p.potencial?.puntaje === 'number' ? { score: p.potencial.puntaje, categories: p.potencial.categorias } : null } as unknown as Medido, talento as unknown as Parameters<typeof puntoDe>[1], areas)
+    const suyos = (dias[fila.persona] ??= {})
+    suyos[dia] = { ...(suyos[dia] ?? {}), ...punto }
+  }
+
+  return Object.fromEntries(Object.entries(dias).map(([persona, suyos]) => [persona, deDias(suyos)]))
+}
+
 // `propia`: the day and the days of use of the caller's own row on the server, whatever is drawn.
-export type Equipo = { team: Team; abiertas: number; omitidas: number; propia: { dia: string; dias: number } | null }
+export type Equipo = { team: Team; abiertas: number; omitidas: number; propia: { dia: string; dias: number; areas?: true } | null }
 
 // Opens every row with the company key (the current one, then the previous one during a rotation) and builds the Team.
 // `propio`: the combined profile of the caller, already opened (design section 6).
@@ -202,5 +222,5 @@ export const construyeEquipo = (respuesta: RespuestaEquipo, llaves: readonly Lla
 
   const mia = [...latest.values()].find(item => item.persona.yo)
 
-  return { team, abiertas: personas.length, omitidas, propia: mia === undefined ? null : { dia: mia.fila.dia, dias: mia.persona.dias } }
+  return { team, abiertas: personas.length, omitidas, propia: mia === undefined ? null : { dia: mia.fila.dia, dias: mia.persona.dias, ...(mia.persona.areas?.listo === true ? { areas: true as const } : {}) } }
 }

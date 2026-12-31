@@ -342,7 +342,6 @@ export const rebuildScoreLog = (usage: Usage, dayText: DayText, now: number, day
   return log
 }
 
-export const metricName = (id: string) => ALL_METRICS.find(metric => metric.id === id)?.name ?? id
 
 // The first JSON object in a model answer, or undefined.
 export const parseJson = (text: string): Record<string, unknown> | undefined => {

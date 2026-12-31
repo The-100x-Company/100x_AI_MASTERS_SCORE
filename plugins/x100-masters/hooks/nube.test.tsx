@@ -6,6 +6,8 @@ import type { ResumenEquipo } from './enlace'
 import { conLocal, construyeEquipo } from './equipo'
 import { construyeGlobal } from './global'
 import { personaOf } from './hash'
+import { serieDe } from './historia'
+import type { Historia } from './historia'
 import { SCALE_VERSION, dayKey, emptyDay } from './score'
 import type { Usage } from './score'
 import { aadCopia, aadDe } from './sobres'
@@ -31,7 +33,7 @@ const wait = async (until: () => boolean) => {
 const baseName = (path: string) => /[^\\/]+$/.exec(path)?.[0] ?? path
 const fila = (persona: string, yo: boolean, dia: string, datos: Record<string, unknown>) => ({ persona, yo, herramienta: 'claude-code', dia, enviado: `${dia}T10:00:00Z`, cifrado: sella(KISM, aadDe(EMPRESA, persona, 'claude-code', dia, 'cifrado'), JSON.stringify({ nivel: '', categorias: {}, metricas: [], potencial: null, licencia: null, talento: null, areas: null, tendencia: {}, ...datos })) })
 
-type Opciones = { settings?: Record<string, string>; usage?: Usage; filas?: unknown[]; interna?: boolean; llaveros?: Record<string, unknown>; bws?: boolean }
+type Opciones = { settings?: Record<string, string>; usage?: Usage; filas?: unknown[]; interna?: boolean; llaveros?: Record<string, unknown>; bws?: boolean; pasado?: unknown[]; cae?: boolean }
 const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], o: Opciones = {}) => {
   const mem = new Map<string, unknown>([['barrido', `v4-${SCALE_VERSION}`], ['areasFallo', Date.now()], ['avisoVisto', 1], ['usage', o.usage ?? {}]])
   const files = new Map<string, string>([['remote-settings.json', JSON.stringify({ env: { X100_SCORE_KEY: texto(KISM) } })], ...(o.settings === undefined ? [] : [['settings.json', JSON.stringify({ env: o.settings })] as [string, string]]), ...(o.llaveros === undefined ? [] : [['x100-score-keys.json', JSON.stringify(o.llaveros)] as [string, string]])])
@@ -64,6 +66,8 @@ const harness = ($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], o: Opc
       ? reply({ llave: 'tok-100', empresa: '100x', empresa_id: E100, ranking: 'Ranking 100x', interna: o.interna !== false })
       : reply({ llave: 'tok-ism', empresa: 'Acme SA', empresa_id: EMPRESA, ranking: 'Ranking Acme SA', interna: false, ve_100x: 'todo', combina: true })
     if (/_envia$/.test(e.url)) return reply({ guardados: 1 })
+    if (/equipo2$/.test(e.url) && o.cae === true) return { deny: 'offline' }
+    if (/_pasado$/.test(e.url) && o.pasado !== undefined) return reply({ empresa_id: EMPRESA, filas: o.pasado })
     if (/equipo2$/.test(e.url)) return reply({ empresa: 'Acme SA', empresa_id: EMPRESA, admin: true, corte: new Date().toISOString(), filas: o.filas ?? [] })
     // As the real `llave_interna`: only a token of 100x's own company and the secret of the private key.
     if (/_global$/.test(e.url)) {
@@ -144,6 +148,70 @@ test('an install with one day of use does not write over a recent row that knows
     await new Promise(resolve => setTimeout(resolve, 150))
     expect([conocidos, hace, h.de('envia').length > antes]).toEqual([conocidos, hace, envia])
   }
+})
+
+test('0.12: an install that still reads its own history does not write over a row that has its business areas; once it has them, it sends', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const areas = { v: 'r4.b4', listo: true, perfil: 'generalista', fuertes: [], a: { ventas: [100, 60] }, s: {}, frases: 90 }
+  const h = harness($, on, { usage: dias(20), filas: [fila(PK, true, dayKey(Date.now() - DAY), { nombre: 'Ana', puntaje: 48, dias: 10, areas })] })
+  await h.prompts(10)
+  await wait(() => h.de('equipo2').length > 0)
+  await new Promise(resolve => setTimeout(resolve, 200))
+  expect(h.de('envia').length).toBe(0)
+  h.mem.set('areas', { v: 'r4', deep: true })
+  await h.prompts(10)
+  await wait(() => h.de('envia').length > 0)
+  expect(h.de('envia').length).toBeGreaterThan(0)
+})
+
+test('0.12: when the server does not say what it has, an install with little history waits instead of writing over it', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { cae: true })
+  await h.prompts(10)
+  await wait(() => h.de('equipo2').length > 0)
+  await new Promise(resolve => setTimeout(resolve, 200))
+  expect(h.de('envia').length).toBe(0)
+})
+
+test('0.12: a company key that does not arrive this time does not move the person to «Comunidad»', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const h = harness($, on, { usage: dias(20) })
+  h.files.delete('remote-settings.json')
+  h.mem.set('altas', { [personaOf(EMAIL)]: { at: Date.now(), empresa: 'Acme SA', empresa_id: EMPRESA } })
+  h.mem.set('ultimoEnvio', { dia: dayKey(Date.now() - DAY), enviado: '', ve: 'todo', solo: false, claro: {} })
+  await h.prompts(10)
+  await new Promise(resolve => setTimeout(resolve, 250))
+  expect([h.de('registro_solo').length, h.de('envia').length]).toEqual([0, 0])
+  // Control: after a week without the key, the person goes on alone.
+  h.mem.set('ultimoEnvio', { dia: dayKey(Date.now() - 8 * DAY), enviado: '', ve: 'todo', solo: false, claro: {} })
+  await h.prompts(10)
+  await wait(() => h.de('registro_solo').length > 0)
+  expect(h.de('registro_solo').length).toBeGreaterThan(0)
+})
+
+test('0.12: the past the server keeps reaches the ranking and this computer\'s history, asked once a day; without the function nothing changes', async ($, on) => {
+  mock.env(on, { LC_ALL: 'es_MX.UTF-8' })
+  const areas = (e: number) => ({ v: 'r4.b4', listo: true, perfil: 'generalista', fuertes: [], a: { ventas: [100, e] }, s: {}, frases: 90 })
+  const hace = (n: number) => dayKey(Date.now() - n * DAY)
+  const o: Opciones = { usage: dias(20), filas: [fila(PK, true, hace(1), { nombre: 'Ana', puntaje: 48, dias: 20 }), fila('b'.repeat(64), false, hace(1), { nombre: 'Bea', puntaje: 40, dias: 9 })] }
+  const h = harness($, on, o)
+  await h.panel()
+  await wait(() => h.de('pasado').length > 0 && h.mem.get('team') !== undefined)
+  const bea = () => (h.mem.get('team') as { team: Team } | undefined)?.team.personas.find(person => person.nombre === 'Bea')
+  expect(bea()?.historia).toBeUndefined()
+  o.pasado = [fila(PK, true, hace(12), { nombre: 'Ana', puntaje: 30, areas: areas(20) }), fila('b'.repeat(64), false, hace(12), { nombre: 'Bea', puntaje: 20 }), fila('b'.repeat(64), false, hace(5), { nombre: 'Bea', puntaje: 35 })]
+  h.mem.delete('pasado')
+  h.mem.delete('team')
+  await h.panel()
+  await wait(() => bea()?.historia !== undefined)
+  expect(serieDe(bea()?.historia, 'n')).toEqual([20, 35])
+  const mia = h.mem.get('historia') as Historia
+  expect(serieDe(mia, 'e:ventas')[mia.d.indexOf(hace(12))]).toBe(20)
+  const pedidas = h.de('pasado').length
+  h.mem.delete('team')
+  await h.panel()
+  await wait(() => h.mem.get('team') !== undefined)
+  expect(h.de('pasado').length).toBe(pedidas)
 })
 
 test('the ranking leaves out a row of 0 points over 0 days, and draws the own row as this computer has it now', () => {

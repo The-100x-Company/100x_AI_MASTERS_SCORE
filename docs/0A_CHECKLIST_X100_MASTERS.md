@@ -150,3 +150,8 @@ Papel `#0D0E11`, tarjeta `#15171A`, tinta `#E6E8EA`, línea `#24272A`, acento az
 11. Las áreas de negocio en el tiempo son dos gráficas, Ocupación y Expertise, como la gráfica de Cobranza: áreas sólidas, línea clara entre bandas, punto rojo y total al final, nombre abajo.
 12. La campana en el tiempo es tridimensional.
 13. Sin las tablas «Qué partes de Claude cuentan», «Tu entorno de Claude» y «Otras IA». Otras IA va en la segunda línea del pie.
+14. **Regla de diseño 100x: un control cambia el dibujo, nada más.** Ningún botón, título, recuadro o gráfico cambia de tamaño ni de lugar al hacer clic. Un control que no aplica queda en su sitio, apagado. Se comprueba con `scripts/mide_layout.js`.
+15. En los Spiderweb, la evolución muestra solo el nivel momentáneo. El nivel real es una línea resaltada dentro de la misma gráfica. Sin tabla debajo.
+16. Las dos gráficas de áreas de negocio tienen historial. El Expertise es suma de puntos, no base 100 %: sube con el tiempo. La Ocupación queda como está.
+17. En el ranking, los mini gráficos de la evolución se quedan. La tabla crece con una transición suave: es la única excepción a la regla 14.
+18. La pestaña 100x también tiene Evolución.

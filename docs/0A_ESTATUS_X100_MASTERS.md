@@ -1,6 +1,6 @@
-# Tu Claude Score (x100-masters) · Estatus
+# Tu AI Score (x100-masters) · Estatus
 
-Corte: **2026-12-30 16:41, hora de México**. Fuente única de estado. Este repo es PÚBLICO: sin llaves, verificadores, correos, hashes ni nombres de personas.
+Corte: **2026-12-30 20:53, hora de México**. Fuente única de estado. Este repo es PÚBLICO: sin llaves, verificadores, correos, hashes ni nombres de personas.
 
 Documentos que siguen vigentes (no se repiten aquí):
 
@@ -397,7 +397,57 @@ El artefacto lleva «Mi nivel» y el ranking que la persona ya ve. No lleva la p
 | Evolución en áreas apiladas | `pila.ts` calcula, `evolucion.ts` dibuja. El borde de arriba siempre es una cifra que el portal ya muestra; cada banda es su parte |
 | Áreas de negocio | Dos gráficas: Ocupación y Expertise. Clic en un área: sus subáreas. El área abierta va en la URL (`evo=areas.ventas`) |
 | Ocupación | De una persona, siempre suma 100 %. De un equipo, cada persona vale 1: el borde es el número de personas medidas |
-| Expertise | El borde es la media de las áreas; dentro de un área, el Expertise del área. Se registra desde el primer día con 0.12 |
+| Expertise | Cambió en la cuarta ronda: ver abajo |
 | Campana | Superficie 3D: cifra, días y personas. Se gira al arrastrar o con las flechas. «Barras» también es 3D |
 | Tablas retiradas | «Qué partes de Claude cuentan», «Tu entorno de Claude» y «Otras IA». Con ellas sale `entorno.ts` y el registro de uso que solo servía a esa tabla. Cowork y chat siguen contando |
-| 100x | Recibe lo mismo que antes: sus categorías no se abren en dimensiones, el nivel real va sin bandas y no hay áreas en el tiempo |
+| 100x | Recibe lo mismo que antes. No hay áreas en el tiempo |
+
+### 0.12 · cuarta ronda
+
+| Qué | Cómo |
+|---|---|
+| Nada se mueve | El dibujo de la evolución va encima del actual, que conserva su lugar. `scripts/mide_layout.js` presiona cada selector y mide cada botón y recuadro. A 1440 y 390 px solo se mueve la tabla del ranking |
+| Spiderweb en el tiempo | Un gráfico: el nivel momentáneo en bandas con su nombre dentro, y el nivel real como línea amarilla punteada. Sin tabla |
+| Expertise | Suma de los puntos de todas las áreas (y de todas las personas, en un equipo). Puede bajar unos puntos: cada área promedia su mejor 10 % de frases y ese grupo crece |
+| Medias de un equipo | Empiezan el día en que la mitad de la gente ya tiene dato. Antes, cada llegada movía la media más que el avance de nadie |
+| Ranking | Las columnas conservan su ancho y las filas crecen en 420 ms. Con movimiento reducido, el cambio es directo |
+| El pasado | El servidor ya guarda un sobre por persona y día durante 60 días. `0017` lo entrega sellado, uno por semana. El Expertise de esas semanas entra al historial de la computadora y se queda |
+| 100x | La misma función para las copias de 100x: organizaciones y personas llegan con historia |
+
+### Revisión completa de la 0.12
+
+Tres revisiones aparte: robustez, instalación y documentación, consistencia y diseño.
+
+**Fallo principal: envíos que borraban datos.** Al registrarse otra vez (equipo nuevo, reinstalación, otra llave), el mod reenvía los días pasados solo con el puntaje. El servidor guarda un sobre por persona y día, así que cada uno borraba las métricas, las áreas y los días del sobre completo. En 30 días llegaron 501 sobres así, de 0.9.0 a 0.10.2, todos de días pasados. Cuántos taparon un sobre completo no se puede saber: el anterior ya no existe.
+
+| Corregido | Dónde |
+|---|---|
+| Un día pasado sin detalle no reemplaza un sobre completo, tampoco si lo envía una versión vieja | `0018`, **sin aplicar** |
+| Ni en la bandeja de salida | `register.tsx` `send` |
+| Un equipo que aún lee su historia no escribe sobre un sobre que ya tiene áreas; si el servidor no responde, espera | `sabeMenos` |
+| Al terminar el cálculo de áreas, envía otra vez | `session.start` |
+| Los puntajes cercanos a cero del primer día ya no ganan a los reconstruidos | `sweep` |
+| Una carpeta que no se pudo leer no cierra el barrido | `escanea` |
+| Si la llave de la empresa no llega ese día, la persona no pasa a «Comunidad» | `activa` |
+| Una cuenta que oculta su combinado ya no lo envía en los días pasados | `ScoreLog.propio` |
+| Las frases de Cowork y chat esperan si las áreas aún no están listas | `frasesPend` |
+| Si la evaluación diaria falla, se reintenta en una hora | `evaluateDaily` |
+| Un barrido largo renueva su candado | `sweep` |
+| Un nombre por concepto: «Nivel momentáneo» y «Expertise» | `i18n` |
+| Una sola paleta de categorías en la página y en el panel | `global-view.ts` |
+| Ranking con teclado; filtro de columna y botones «Mostrar» que no mueven la tabla | `visuals.ts` |
+| Los consejos diarios reciben las áreas donde trabaja la persona y el nombre de cada métrica | `register.tsx` |
+
+| Abierto | Severidad | Qué falta |
+|---|---|---|
+| CR37 | Alta | Quien solo usa el chat no puede subir 12 métricas, y 10 salen como nivel bajo. Marcarlas «sin medir» cambia el puntaje: decide Tomás |
+| CR38 | Media | Si el almacén se borra en una cuenta enlazada, la misma computadora cuenta dos veces hasta 60 días |
+| CR39 | Media | El almacén tiene un tope de 4 MB; la pestaña 100x puede usar 3 |
+| CR40 | Media | Si Haiku falla, se pierde esa ventana de 10 prompts |
+| CR41 | Media | Los pasos de «Cómo subir» suponen Claude Code. Falta la versión para chat y Cowork |
+| CR42 | Baja | La pestaña 100x del panel lateral es otra implementación, con otras columnas |
+| CR43 | Media | Dos catálogos con el mismo mod (`ism-mods` y `ai-score`): quien instala por las dos vías lo tiene dos veces |
+
+**Pendiente de aprobación**, cada una por separado: `0016` (Impacto), `0017` (el pasado para Evolución) y `0018` (no borrar sobres completos). Prueba de 0017 y 0018: `scripts/x100_e2e_pasado.mts`.
+
+**Pruebas que cambiaron a propósito:** tres. El selector siempre visible y el Expertise como suma son órdenes de Tomás. «round trip» buscaba «Ana» también dentro del texto cifrado, donde esas tres letras aparecen al azar en 2 de cada 100 corridas: ahora la busca en todo lo que no va cifrado, y se comprobó que aún detecta una fuga.

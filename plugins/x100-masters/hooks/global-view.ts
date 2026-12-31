@@ -12,8 +12,8 @@ const HAIR = '#24272A'
 const ACCENT = '#6D92D6'
 const SANS = `'Host Grotesk','Segoe UI',system-ui,sans-serif`
 const MONO = `'Geist Mono',ui-monospace,Consolas,monospace`
-// Matte family for the four categories (decorative, never neon).
-export const CATEGORY_TONE: Record<Category, string> = { herramienta: '#84888E', estructura: '#A9ADB1', sistema: '#4FD1A5', valor: '#B58F6A' }
+// The four categories, in the same colors as the page.
+export const CATEGORY_TONE: Record<Category, string> = { herramienta: '#7E9ED6', estructura: '#C7B26A', sistema: '#B48CC4', valor: '#94B27E' }
 
 const f = (n: number) => String(Math.round(n * 10) / 10)
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')

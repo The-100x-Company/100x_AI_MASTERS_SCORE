@@ -146,17 +146,21 @@ export const puntoDe = (built: Medido, talento: Pick<TalentProfile, 'ready' | 's
     if (adn !== undefined) p.a = adn
   }
   if (areas !== null && areas.listo) {
+    // All zeros is an install that has read nothing yet (or lost what it had), not work or knowledge that went away: no point, and the line keeps its last figure.
+    const hay = (k: 0 | 1) => AREAS.some(area => (areas.a[area.id]?.[k] ?? 0) > 0)
+    const conO = hay(0)
+    const conE = hay(1)
     for (const area of AREAS) {
       const par = areas.a[area.id]
       if (par === undefined) continue
-      p[`o:${area.id}`] = par[0]
-      p[`e:${area.id}`] = par[1]
+      if (conO) p[`o:${area.id}`] = par[0]
+      if (conE) p[`e:${area.id}`] = par[1]
     }
     for (const sub of SUBAREAS) {
       const par = areas.s[sub.id]
       if (par === undefined) continue
-      p[`O:${sub.id}`] = par[0]
-      p[`E:${sub.id}`] = par[1]
+      if (conO) p[`O:${sub.id}`] = par[0]
+      if (conE) p[`E:${sub.id}`] = par[1]
     }
   }
   if (impacto !== null) p.i = impacto
@@ -200,7 +204,7 @@ export const deDias = (puntos: Record<string, Punto>): Historia => {
   return { v: SCALE_VERSION, d, s: Object.fromEntries([...claves].map(clave => [clave, d.map(dia => cifra((puntos[dia] as Punto)[clave])).join('')])) }
 }
 
-// Several people as one line: the mean, on each day, of the last figure known of everyone who already had one.
+// Several people as one line: the mean, on each day, of the last figure known of everyone who already had one, from the day half of them had it.
 export const mediaDe = (historias: readonly Historia[], max = PUNTOS_SOBRE): Historia | null => {
   const dias = [...new Set(historias.flatMap(h => h.d))].sort()
   if (dias.length === 0) return null
@@ -217,11 +221,12 @@ export const mediaDe = (historias: readonly Historia[], max = PUNTOS_SOBRE): His
       return (pasos[i] as number[]).map(n => { for (; k < n; k++) ultimo = v[k] ?? ultimo; return ultimo })
     })
     const por = clave.charAt(1) === ':' && /^m/i.test(clave) ? 10 : 1
+    const pleno = series.filter(item => item[item.length - 1] !== null).length / 2
     s[clave] = eje
       .map((_, at) => {
         const vals = series.map(item => item[at] ?? null).filter((v): v is number => v !== null)
 
-        return vals.length === 0 ? '--' : cifra((vals.reduce((a, b) => a + b, 0) / vals.length) * por)
+        return vals.length === 0 || vals.length < pleno ? '--' : cifra((vals.reduce((a, b) => a + b, 0) / vals.length) * por)
       })
       .join('')
   }
@@ -248,6 +253,22 @@ export const junta = (vieja: Historia, nueva: Historia, pisa: boolean): Historia
   }
 
   return h
+}
+// What the server already keeps of a person (0017: one envelope a week), under the history at hand. Before its first day, the whole day; from then
+// on only the Expertise, the one figure this computer cannot read again. Nothing already there is ever replaced.
+export const completa = (h: Historia | null | undefined, pasado: Historia | null | undefined): Historia | null => {
+  if (pasado === null || pasado === undefined || pasado.d.length === 0) return h ?? null
+  if (h === null || h === undefined || h.d.length === 0) return pasado
+  const dias = puntosDe(h)
+  const primero = h.d[0] as string
+  const ultimo = h.d[h.d.length - 1] as string
+  for (const [dia, punto] of Object.entries(puntosDe(pasado))) {
+    if (dia > ultimo) continue
+    const suma = dia < primero ? punto : Object.fromEntries(Object.entries(punto).filter(([clave]) => /^[eE]:/.test(clave)))
+    if (Object.keys(suma).length > 0) dias[dia] = { ...suma, ...(dias[dia] ?? {}) }
+  }
+
+  return { ...deDias(dias), v: h.v, ...(h.x === undefined ? {} : { x: h.x }) }
 }
 export const mismo = (h: Historia, dia: string, punto: Punto): boolean => {
   const previo = puntosDe({ ...h, d: h.d.slice(-1), s: Object.fromEntries(Object.entries(h.s).map(([k, raw]) => [k, raw.slice(-2)])) })[dia]

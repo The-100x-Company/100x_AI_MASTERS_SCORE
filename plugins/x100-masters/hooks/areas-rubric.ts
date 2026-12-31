@@ -12,8 +12,6 @@ export const AREAS_RUBRIC_VERSION = 'r4'
 export const EXPERTISE_VALUES = [0, 10, 25, 45, 70, 90, 100] as const
 export const EXPERTISE_NAMES = ['Sin evidencia', 'Recién egresado', 'Junior', 'Semi-senior', 'Senior', 'Referente', 'Doctoral'] as const
 
-// The seniority names of the five 0-100 Expertise bands (areas.ts levelOf). Doctoral is a mark at 95+, not a band.
-export const ANCHOR_NAMES = ['Sin evidencia', 'Junior', 'Semi-senior', 'Senior', 'Referente'] as const
 
 export type SubRubric = {
   id: string

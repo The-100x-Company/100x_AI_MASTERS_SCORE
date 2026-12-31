@@ -140,7 +140,11 @@ test('round trip: the mod registers with its public key, sends sealed envelopes 
   expect(envia.length).toBeGreaterThan(0)
   for (const call of envia) {
     expect(JSON.parse(call.body).p_llave).toBe('tok-123')
-    for (const secret of ['Ana Ruiz', 'Ana', 'ana.ruiz', EMAIL, PERSONA, 'puntaje', 'nombre', 'resumen', 'recomendaciones', 'consumo', b64u(KEY_BYTES)]) expect(call.body.includes(secret)).toBe(false)
+    // Three letters turn up by chance in the sealed text (about 2 runs in 100): «Ana» is looked for in everything that is not sealed.
+    const claro = call.body.replace(/"[a-z]\d\.[A-Za-z0-9_.-]{40,}"/g, '""')
+    expect(claro.length).toBeLessThan(call.body.length / 2)
+    expect(claro.includes('Ana')).toBe(false)
+    for (const secret of ['Ana Ruiz', 'ana.ruiz', EMAIL, PERSONA, 'puntaje', 'nombre', 'resumen', 'recomendaciones', 'consumo', b64u(KEY_BYTES)]) expect(call.body.includes(secret)).toBe(false)
     // Only the day of the send in plain.
     for (const sobre of JSON.parse(call.body).p_sobres as { enviado: string }[]) expect(sobre.enviado).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   }
@@ -387,6 +391,15 @@ test('0.9.2: while the sweep is still open (another session holds it), a send ca
   await new Promise(resolve => setTimeout(resolve, 150))
   expect(h.sobres.map(sobre => sobre.dia)).toEqual([dayKey(Date.now())])
   expect(h.mem.get('reenvio') ?? []).toEqual([])
+})
+
+test('0.12: a past day resent with the score alone does not take the place of its whole envelope still in the queue', async ($, on) => {
+  const ayer = dayKey(Date.now() - DAY)
+  const entero = { esquema: 'x100-masters/6', version: '0.12.0', herramienta: 'claude-code', dia: ayer, llave_id: 'k1', enviado: ayer, cifrado: 's1.entero', cifrado_admin: 's1.admin' }
+  const h = harness($, on, { key: true, store: [['scoreLog', pastLog(3)], ['outbox', { [SLOT]: [entero] }]] })
+  await h.tenPrompts()
+  await wait(() => h.sobres.length >= 4)
+  expect(h.sobres.filter(sobre => sobre.dia === ayer).map(sobre => sobre.cifrado)).toEqual(['s1.entero'])
 })
 
 // ---- 0.10: Score abierto

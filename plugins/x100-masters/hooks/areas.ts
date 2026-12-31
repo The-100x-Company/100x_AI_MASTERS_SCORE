@@ -75,8 +75,6 @@ export const SUBAREAS: readonly Subarea[] = [
 ]
 
 export const SUB_IDS = new Set(SUBAREAS.map(sub => sub.id))
-export const areaOf = (id: string) => AREAS.find(area => area.id === id)
-export const subOf = (id: string) => SUBAREAS.find(sub => sub.id === id)
 
 // ── Scoring: the model gives readings, the code gives scores ────────────────────────────────────────────
 // Expertise reading of one phrase in one subarea: 0 Sin evidencia · 1 Recién egresado · 2 Junior · 3 Semi-senior ·

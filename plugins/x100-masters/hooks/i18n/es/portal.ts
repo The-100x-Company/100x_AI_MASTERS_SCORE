@@ -146,7 +146,7 @@ export const portal = {
   // Lo que el script de la página también escribe en pantalla.
   web: {
     realName: 'Nivel real',
-    nowName: 'Momento actual',
+    nowName: 'Nivel momentáneo',
     quote: '«{text}»',
     levelLabel: 'Nivel {n} · {name}',
     noData: 'Aún sin datos',
@@ -161,7 +161,7 @@ export const portal = {
     realShort: 'real {n}',
     realLevelN: 'Nivel real {n}',
     // Nombres cortos de las categorías (columnas), desempeño y unidades.
-    evoAria: 'Vista del gráfico', evoHoy: 'Actual', evoTiempo: 'Evolución', evoEscala: 'Cambió la escala del puntaje', evoAdn: 'ADN de talento', evoTodas: 'Todas las áreas', evoTodasCat: 'Todas las categorías', evoDesde: 'Se registra desde el {d}', evoNada: 'Sin datos aún',
+    evoAria: 'Vista del gráfico', evoHoy: 'Actual', evoTiempo: 'Evolución', evoEscala: 'Cambió la escala del puntaje', evoAdn: 'ADN de talento', evoTodas: 'Todas las áreas', evoTodasCat: 'Todas las categorías', evoDesde: 'Se registra desde el {d}', evoNada: 'Sin datos aún', evoFalta: 'Se activa con dos días de datos', evoPuntos: '{n} puntos',
     catShort: { herramienta: 'Herramienta', estructura: 'Estructura', sistema: 'Sistema', valor: 'Valor' },
     seg: { top: 'Alto', mid: 'Medio', low: 'Bajo', none: 'Sin dato' },
     unitOrg1: 'organización',
@@ -187,7 +187,7 @@ export const portal = {
     colDays: 'Días',
     colOcupa: 'Ocupación',
     colOcupaInfo: 'El área de negocio donde más trabaja con Claude\nPasa el cursor por el icono para ver su nombre',
-    colConoce: 'Conocimiento',
+    colConoce: 'Expertise',
     colConoceInfo: 'El área de negocio donde muestra más experiencia\nPasa el cursor por el icono para ver su nombre',
     colImpacto: 'Impacto',
     colImpactoInfo: 'Sus tres mejores resultados de negocio de los últimos 180 días\nCada mejora contra su propia base\nSin confirmar por otra persona: 25 como máximo',

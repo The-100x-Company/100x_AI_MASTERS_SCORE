@@ -284,6 +284,13 @@ export const calculaGlobal = (copias: readonly CopiaAbierta[], hoy: string, omit
   }
 }
 
+// The latest copies and the older ones (0017), each row once.
+export const juntaFilas = (nuevas: readonly FilaGlobal[], viejas: readonly FilaGlobal[]): FilaGlobal[] => {
+  const vistas = new Set(nuevas.map(fila => fila.copia_100x))
+
+  return [...nuevas, ...viejas.filter(fila => !vistas.has(fila.copia_100x))]
+}
+
 // One call: the rows of the server, 100x's private key and today's day → everything the tab draws.
 export const construyeGlobal = (respuesta: RespuestaGlobal, privada: Uint8Array, hoy: string, memo?: Memo): Global => {
   const { copias, omitidas } = abreFilas(privada, Array.isArray(respuesta.filas) ? respuesta.filas : [], memo)

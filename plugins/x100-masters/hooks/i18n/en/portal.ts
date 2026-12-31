@@ -134,7 +134,7 @@ export const portal: Textos['portal'] = {
 
   web: {
     realName: 'Real level',
-    nowName: 'Right now',
+    nowName: 'Current level',
     quote: '“{text}”',
     levelLabel: 'Level {n} · {name}',
     noData: 'No data yet',
@@ -148,7 +148,7 @@ export const portal: Textos['portal'] = {
     outOf: '/100 ⓘ',
     realShort: 'real {n}',
     realLevelN: 'Real level {n}',
-    evoAria: 'Chart view', evoHoy: 'Current', evoTiempo: 'Over time', evoEscala: 'The scoring scale changed', evoAdn: 'Talent DNA', evoTodas: 'All areas', evoTodasCat: 'All categories', evoDesde: 'On record since {d}', evoNada: 'No data yet',
+    evoAria: 'Chart view', evoHoy: 'Current', evoTiempo: 'Over time', evoEscala: 'The scoring scale changed', evoAdn: 'Talent DNA', evoTodas: 'All areas', evoTodasCat: 'All categories', evoDesde: 'On record since {d}', evoNada: 'No data yet', evoFalta: 'Turns on with two days of data', evoPuntos: '{n} points',
     catShort: { herramienta: 'Tool', estructura: 'Structure', sistema: 'System', valor: 'Value' },
     seg: { top: 'Top', mid: 'Mid', low: 'Low', none: 'No data' },
     unitOrg1: 'organization',
@@ -173,7 +173,7 @@ export const portal: Textos['portal'] = {
     colDays: 'Days',
     colOcupa: 'Occupation',
     colOcupaInfo: 'The business area where they work most with Claude\nHover the icon to see its name',
-    colConoce: 'Knowledge',
+    colConoce: 'Expertise',
     colConoceInfo: 'The business area where they show the most expertise\nHover the icon to see its name',
     colImpacto: 'Impact',
     colImpactoInfo: 'Their three best business results of the last 180 days\nEach improvement against its own baseline\nUnconfirmed by another person: 25 at most',

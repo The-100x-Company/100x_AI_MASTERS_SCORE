@@ -8,30 +8,35 @@ import { capas } from './pila'
 import { WEIGHTS } from './rubric'
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-// The selector of one chart. Hidden until the page finds at least two days on record.
+// The selector of one chart: always in its place; «Evolución» is off until the page finds at least two days on record.
 export const evoSwitch = (id: string): string => {
   const w = t().portal.web
 
-  return `<span class="switch evo-sw" role="group" aria-label="${esc(w.evoAria)}" data-evo="${id}" hidden><button type="button" data-e="0" class="on">${esc(w.evoHoy)}</button><button type="button" data-e="1">${esc(w.evoTiempo)}</button></span>`
+  return `<span class="switch evo-sw" role="group" aria-label="${esc(w.evoAria)}" data-evo="${id}"><button type="button" data-e="0" class="on">${esc(w.evoHoy)}</button><button type="button" data-e="1" aria-disabled="true" data-tip="${esc(w.evoFalta)}">${esc(w.evoTiempo)}</button></span>`
 }
 
-export const EVO_CSS = `.viz{position:relative}.viz>.evo-sw{position:absolute;right:14px;bottom:14px;background:var(--paper);z-index:2}.adn .viz>.evo-sw{background:#15171A}.switch.evo-sw{flex-wrap:nowrap}.evo-sw button{padding:4px 11px;font-size:12.5px}
-.viz.ev>.spot{display:none}.evo{border:1px solid var(--hair);padding:20px 20px 58px;display:flex;flex-direction:column;justify-content:center}.evo-t{color:var(--ink2);font-size:14px;margin-bottom:14px;min-height:28px;display:flex;align-items:center;gap:10px}
-.pl{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(200px,1fr);gap:20px 40px;align-items:end}.pl.col{grid-template-columns:minmax(0,1fr)}.pl-p{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:clamp(12px,2vw,28px)}
-.pl-g{position:relative;height:var(--h,400px);margin-top:30px;border-bottom:1px solid var(--ink3);cursor:crosshair}.pl-g svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.pl-g path{vector-effect:non-scaling-stroke;stroke-linejoin:round}.pl-g path[data-dr]{cursor:pointer;transition:filter 180ms}.pl-g path[data-dr]:hover,.pl-g path.hi{filter:brightness(1.18)}
-.pl-g .ls{fill:none;stroke:#F2F3F4;stroke-width:1.1;pointer-events:none}.pl-g .lt{fill:none;stroke:var(--ink);stroke-width:2;pointer-events:none}
-.pl-d{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#E5383B;box-shadow:0 0 0 2px var(--paper);pointer-events:none}.pl-v{position:absolute;right:0;transform:translateY(-100%);padding-bottom:9px;font-size:16px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
-.pl-n{display:flex;justify-content:space-between;align-items:baseline;gap:2px 10px;flex-wrap:wrap;margin-top:7px;font-size:15px}.pl-n small{color:var(--ink3);font-size:12px;white-space:nowrap}
-.pl-l{display:grid;grid-template-columns:minmax(0,1fr) repeat(var(--n),auto);font-size:13.5px}.pl-l>div{display:contents}.pl-l span{padding:5px 0 5px 12px;border-bottom:1px solid var(--hair);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.pl-l .hd span{color:var(--ink3);font-size:12px}
-.pl-l span:first-child{padding-left:0;text-align:left;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)}.pl-l i{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--c);margin-right:9px}.pl-l button{all:unset;cursor:pointer}.pl-l [data-dr] span{cursor:pointer}.pl-l [data-dr]:hover span:first-child,.pl-l button:focus-visible{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+// Pressing a selector changes the drawing and nothing else (Tomás, 2026-12-30): what was there keeps its place, invisible, and the new drawing lies over
+// it. So no box ever grows, shrinks or pushes a button. The one exception is the ranking's rows, which grow smoothly to hold their small charts.
+export const EVO_CSS = `.viz{position:relative}.viz>.evo-sw{position:absolute;right:14px;bottom:14px;background:var(--paper);z-index:3}.adn .viz>.evo-sw{background:#15171A}.switch.evo-sw{flex-wrap:nowrap}.evo-sw button{padding:4px 11px;font-size:12.5px}.evo-sw button[aria-disabled=true]{opacity:.45;cursor:default}
+.ev-box{position:relative}.evo{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;animation:ev-in 320ms cubic-bezier(.16,1,.30,1) both}@keyframes ev-in{from{opacity:0}}
+.viz>.evo{inset:17% 4% 60px}.viz[data-evb=adn]>.evo{inset:26px 26px 64px}.viz .sp{transition:opacity 180ms}.viz.ev .sp,.viz[data-evb=adn].ev>.spot,.ev-box.ev>svg,.areas.ev .ar-list>details{visibility:hidden;opacity:0}.viz:has(.msc:hover)>.evo{opacity:0}
+.tw-body .evo{padding:44px 8px 8px}.areas .ar-list{position:relative}.ar-list>.evo>.pl{position:sticky;top:96px;height:min(100%,600px);padding:52px 0 14px}
+.areas.ev .ar-lg,.areas.ev .ar-tools,#gauss.ev .g-lg,#gauss.ev .g-paint{visibility:hidden}
+.pl{position:relative;flex:1;min-height:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:clamp(12px,2vw,28px)}.pl>div{display:flex;flex-direction:column;min-height:0;min-width:0}
+.pl-c{position:absolute;left:0;top:8px;z-index:2;display:flex;align-items:center;gap:10px;font-size:14px}.tw-body .pl-c{top:-36px}.pl-c .btn{padding:4px 12px;font-size:12.5px;background:var(--paper)}
+.pl-g{position:relative;flex:1;min-height:0;border-bottom:1px solid var(--ink3);cursor:crosshair}.pl-g svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.pl-g path{vector-effect:non-scaling-stroke;stroke-linejoin:round}.pl-g path[data-dr]{cursor:pointer;transition:filter 180ms;outline:none}.pl-g path[data-dr]:hover,.pl-g path[data-dr]:focus-visible{filter:brightness(1.18)}
+.pl-g .ls{fill:none;stroke:#F2F3F4;stroke-width:1.1;pointer-events:none}.pl-g .lt{fill:none;stroke:var(--ink);stroke-width:2;pointer-events:none}.pl-g .lr{fill:none;stroke:#E9D25B;stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
+.pl-d{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#E5383B;box-shadow:0 0 0 2px var(--paper);pointer-events:none}.pl-v{position:absolute;right:0;transform:translateY(-100%);padding-bottom:9px;font-size:16px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}.pl-v{text-shadow:0 0 3px var(--paper),0 0 3px var(--paper),0 0 5px var(--paper)}.pl-v em{font-style:normal;color:#E9D25B;margin-right:12px}
+.pl-b{position:absolute;right:0;width:62%;container-type:size;pointer-events:none}.pl-b span{position:absolute;right:12px;top:50%;max-width:calc(100% - 12px);transform:translateY(-50%);font-size:12.5px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--t);padding:1px 4px;border-radius:3px;background:var(--c)}@container (max-height:15px){.pl-b span{display:none}}
+.pl-n{display:flex;justify-content:space-between;align-items:baseline;gap:2px 10px;margin-top:7px;font-size:15px;white-space:nowrap}.pl-n small{color:var(--ink3);font-size:12px;overflow:hidden;text-overflow:ellipsis}
 .evl .cur,.pl-g .cur,.pl-g .sc{position:absolute;top:0;bottom:0;width:0;border-left:1px solid var(--ink);pointer-events:none}.evl .cur,.pl-g .cur{display:none}.evl:hover .cur,.pl-g:hover .cur{display:block}.pl-g .sc{border-left:1px dashed var(--ink3)}
 .evl{position:relative;display:block;height:26px}.evl svg,#rank-table .evl svg{position:absolute;inset:0;width:100%;height:100%;margin:0;overflow:visible}.evl path{vector-effect:non-scaling-stroke}
 .dl-u{color:#94B27E}.dl-d{color:#D67D5E}.dl-0{color:var(--ink3)}
 #rank-table td.evc{padding:6px 7px}.evc .evl{margin-right:3px}.evc .evv{display:flex;justify-content:center;align-items:center;gap:5px;font-size:12.5px;margin-top:3px;font-variant-numeric:tabular-nums}.evc .evv svg{width:14px;height:14px;margin:0;vertical-align:0}.evc .evv em{font-style:normal;font-size:11.5px}
 .evs{display:flex;height:8px;border-radius:4px;overflow:hidden;gap:2px;margin:9px 0}.evs i{display:block;height:100%;min-width:2px}
-.areas.ev .ar-list,.areas.ev .ar-lg,.areas.ev .ar-tools{display:none}.ar-pl{margin-top:18px;--h:440px}.tw-body>.ar-pl{padding:8px 0}.adn .evo{--h:540px}.ar-ctl .evo-sw{margin-left:auto}
-#gauss.ev .g-lg,#gauss.ev .g-paint{display:none}.g3{cursor:grab;outline:none;touch-action:pan-y}.g3:active{cursor:grabbing}.g3:focus-visible .g3-h{stroke:var(--ink3)}
-@media (max-width:960px){.pl{grid-template-columns:minmax(0,1fr)}}@media (max-width:720px){.evo{padding:14px 10px 54px}.pl-g,.ar-pl .pl-g{height:280px}.pl-v{font-size:13.5px}.pl-n{font-size:14px}#rank-table td.evc{padding:5px 0}.evc .evs{margin:5px 1px}.evc .evv b{letter-spacing:-.02em}.evc .evv{flex-direction:column;gap:0;font-size:11px}.evc .evv em{font-size:10px}.evc .evl{height:18px}}`
+#rank-table.fijo table{table-layout:fixed}#rank-table.quieto tbody tr.row{animation:none;transition:none!important}#rank-table.abre .evl,#rank-table.abre .evs{animation:ev-abre 420ms cubic-bezier(.16,1,.30,1) both}#rank-table.cierra .evl,#rank-table.cierra .evs{animation:ev-abre 320ms cubic-bezier(.16,1,.30,1) reverse both}@keyframes ev-abre{from{height:0;margin-top:0;margin-bottom:0;opacity:0}}
+.g3{cursor:grab;outline:none;touch-action:pan-y}.g3:active{cursor:grabbing}.g3:focus-visible .g3-h{stroke:var(--ink3)}
+@media (max-width:720px){.pl-v{font-size:13.5px}.pl-n{font-size:13px}.pl-n small{display:none}.pl-b span{font-size:11px;right:6px}#rank-table td.evc{padding:5px 0}.evc .evs{margin:5px 1px}.evc .evv b{letter-spacing:-.02em}.evc .evv{flex-direction:column;gap:0;font-size:11px}.evc .evv em{font-size:11px}.evc .evl{height:18px}}`
 
 // Runs inside the portal's script: it uses its esc, T, fm, placeTip, hideTip, NAMES, CATS, ARCH, DIMS, MINE and people.
 export const EVO_JS = String.raw`${HISTORIA_JS}
@@ -75,22 +80,24 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
   // 100x's copies carry the dimensions of the latest day only: a category opens where its dimensions were measured over time too.
   const cuantos = s => s.filter(v => v !== null).length, conDims = (h, c) => { const n = Math.max.apply(null, dimsOf(c).map(id => cuantos(h.get('m:' + id)))); return n > 1 && n * 2 >= cuantos(h.get('c:' + c)) }
   const META = () => (window.X100_AREAS && window.X100_AREAS.ids) || { a: [], s: [], o: '', e: '' }
-  // What each chart stacks: { items: [{ id, n, c, dr }], panels: [{ n, S, fin: v => text, own: (S, day, band) => text }], crumb }.
-  const nowReal = (gente, eje, keyN, keyR, items, topN, topR, op, own) => ({ items, panels: [[T('nowName'), keyN, topN], [T('realName'), keyR, topR]].map(p => ({ n: p[0], S: capas(gente, eje, items.map(x => p[1] + x.id), Object.assign({ tope: p[2] }, op)), fin: num1, own, liso: !gente.some(h => items.some(x => some(h.raw(p[1] + x.id)))) })), junto: true, fijo: keyN === 'm:' })
+  // What each chart stacks: { items: [{ id, n, c, dr }], panels: [{ n, S, fin: v => text, own: (S, day, band) => text, real }], crumb }.
+  // The bands are today's level; the real level is one line over them (Tomás, 2026-12-30), where somebody's was measured.
+  const nowReal = (gente, eje, keyN, keyR, items, topN, topR, op, own) => ({ items, fijo: keyN === 'm:', deReal: () => capas(gente, eje, items.map(x => keyR + x.id), Object.assign({ tope: topR }, op)),
+    panels: [{ n: T('nowName'), S: capas(gente, eje, items.map(x => keyN + x.id), Object.assign({ tope: topN }, op)), fin: num1, own, real: gente.some(h => some(h.raw(topR))) ? capas(gente, eje, [topR], { tope: topR }).top : null }] })
   const ownRaw = (S, i, k) => num1(S.raw[i][k])
   const pilaCat = (g, eje, c) => { const ids = dimsOf(c); return nowReal(g, eje, 'm:', 'M:', ids.map((id, i) => ({ id, n: NAMES[id][0], c: tono(CATC[c], i, ids.length) })), 'c:' + c, 'C:' + c, { resta: 1 }, ownRaw) }
   const pilaScore = (g, eje, abre) => nowReal(g, eje, 'c:', 'C:', CAT_IDS.map(c => ({ id: c, n: (CATS[c] || [c])[0], c: CATC[c], dr: !!abre && abre(c) })), 'n', 'r', { pesos: CAT_IDS.map(c => PESO[c]) }, ownRaw)
   const pilaDims = (g, eje) => nowReal(g, eje, 'm:', 'M:', [].concat.apply([], CAT_IDS.map(c => dimsOf(c).map((id, i, l) => ({ id, n: NAMES[id][0], c: tono(CATC[c], i, l.length) })))), 'n', 'r', { resta: 1, pesos: [].concat.apply([], CAT_IDS.map(c => dimsOf(c).map((id, i, l) => PESO[c] / l.length))) }, ownRaw)
   const pilaAdn = (g, eje) => { const ids = Object.keys(ARCH), S = capas(g, eje, ids.map(id => 't:' + id), { tope: 100 }); return { items: ids.map(id => ({ id, n: ARCH[id][0], c: ARCH[id][2] })), panels: [{ n: T('evoAdn'), S, fin: pct1, own: (s, i, k) => pct1(s.v[i][k]) }] } }
-  // Ocupación: a person's work is 100 %; of a team, each person is one, so the top is how many are measured. Expertise: the mean of the areas; inside
-  // an area, the area's own (its best subarea).
+  // Ocupación: a person's work is 100 %; of a team, each person is one, so the top is how many are measured. Expertise: the points of every area
+  // added up (Tomás, 2026-12-30): it has no ceiling of 100 and grows as the person learns; inside an area, the points of its subareas.
   const pilaAreas = (g, eje, sub, team) => {
     const M = META(), area = M.a.find(a => a.id === sub), subs = area ? M.s.filter(s => s.area === sub) : []
     const items = area ? subs.map((s, i) => ({ id: s.id, n: s.name, c: tono(area.color, i, subs.length) })) : M.a.map(a => ({ id: a.id, n: a.name, c: a.color, dr: true }))
     const uno = team ? 1 : 100, occ = area ? { tope: uno, suma: team, grupo: M.a.map(a => 'o:' + a.id), cual: 'o:' + sub } : { tope: uno, suma: team }
-    const O = capas(g, eje, items.map(x => (area ? 'O:' : 'o:') + x.id), occ), E = capas(g, eje, items.map(x => (area ? 'E:' : 'e:') + x.id), { tope: area ? 'e:' + sub : 'media' })
+    const O = capas(g, eje, items.map(x => (area ? 'O:' : 'o:') + x.id), occ), E = capas(g, eje, items.map(x => (area ? 'E:' : 'e:') + x.id), { tope: 'suma', suma: team })
     const gentes = (v, S, i) => num1(v) + ' ' + unit(Math.round(v * 10) / 10) + (area ? ' · ' + pct1(v / S.n[i] * 100) : '')
-    return { items, fijo: !!area, crumb: area ? area.name : '', todas: T('evoTodas'), panels: [{ n: M.o, S: O, fin: team ? gentes : pct1, own: (S, i, k) => pct1(team ? S.v[i][k] / S.n[i] * 100 : S.v[i][k]) }, { n: M.e, S: E, fin: num1, own: ownRaw }] }
+    return { items, fijo: !!area, crumb: area ? area.name : '', todas: T('evoTodas'), panels: [{ n: M.o, S: O, fin: team ? gentes : pct1, own: (S, i, k) => pct1(team ? S.v[i][k] / S.n[i] * 100 : S.v[i][k]) }, { n: M.e, S: E, fin: v => fm(T('evoPuntos'), { n: num1(Math.round(v)) }), own: (S, i, k) => num1(Math.round(S.v[i][k])) }] }
   }
   // Where each day falls and the outline of a band between two heights, in per cent of the drawing.
   const trazo = (d, S, hi) => {
@@ -99,54 +106,55 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
     const back = f => at.slice().reverse().map(i => 'L' + X(i).toFixed(2) + ' ' + Y(f(i)).toFixed(2)).join('')
     return { at, X, Y, line, back }
   }
-  // One stacked area: the biggest band below, a light line between bands, the total at its end.
-  const pilaPanel = (d, items, orden, p, hi, x) => {
-    const { at, X, Y, line, back } = trazo(d, p.S, hi), z = at[at.length - 1], uno = at.length === 1
-    if (!at.length) return '<div><div class="pl-g"></div><div class="pl-n"><b>' + esc(p.n) + '</b><small>' + esc(T('evoNada')) + '</small></div></div>'
+  // Dark or light ink over a band, whichever reads better.
+  const tinta = c => { const [r, g, b] = [1, 3, 5].map(i => Math.pow(parseInt(c.slice(i, i + 2), 16) / 255, 2.2)); return .2126 * r + .7152 * g + .0722 * b > .2 ? '#101214' : '#F2F3F4' }
+  // One stacked area: the biggest band below, a light line between bands, each name inside its band, the total at its end and the real level as a line.
+  const pilaPanel = (d, items, orden, p, x, cab) => {
+    const hi = Math.max.apply(null, p.S.top.concat(p.real || [], 0).map(v => v || 0)), { at, X, Y, line, back } = trazo(d, p.S, hi), z = at[at.length - 1], uno = at.length === 1
+    const pie = t => cab ? '' : '<div class="pl-n"><b>' + esc(p.n) + '</b><small>' + esc(t) + '</small></div>'
+    if (!at.length) return '<div><div class="pl-g"></div>' + pie(T('evoNada')) + '</div>'
     const hasta = j => i => orden.slice(0, j).reduce((t, k) => t + p.S.v[i][k], 0)
-    let svg = '', ls = ''
-    // A figure whose parts were never sent (100x's real level) is one plain area.
-    if (p.liso) svg = '<path d="' + line(() => 0) + back(i => p.S.top[i]) + 'Z" fill="#7C828C"/>'
-    else orden.forEach((k, j) => {
-      const it = items[k], dr = it.dr ? ' data-dr="' + it.id + '"' : '', c = ' fill="' + it.c + '" data-b="' + it.id + '"' + dr
+    let svg = '', ls = '', nombres = ''
+    orden.forEach((k, j) => {
+      const it = items[k], dr = it.dr ? ' data-dr="' + it.id + '" tabindex="0" role="button" aria-label="' + esc(it.n) + '"' : '', c = ' fill="' + it.c + '" data-b="' + it.id + '"' + dr
       // One day on record is a column at its date, never a slope nobody measured.
       svg += uno ? '<path d="M' + (X(z) - 4).toFixed(2) + ' ' + Y(hasta(j)(z)).toFixed(2) + 'H' + X(z).toFixed(2) + 'V' + Y(hasta(j + 1)(z)).toFixed(2) + 'H' + (X(z) - 4).toFixed(2) + 'Z"' + c + '/>' : '<path d="' + line(hasta(j)) + back(hasta(j + 1)) + 'Z"' + c + '/>'
       if (j && !uno) ls += '<path class="ls" d="' + line(hasta(j)) + '"/>'
+      if (!uno) nombres += '<div class="pl-b" style="top:' + Y(hasta(j + 1)(z)).toFixed(2) + '%;height:' + (p.S.v[z][k] / (hi || 1) * 100).toFixed(2) + '%;--c:' + it.c + ';--t:' + tinta(it.c) + '"><span>' + esc(it.n) + '</span></div>'
     })
     const a = msOf(d[0]), w = msOf(d[d.length - 1]) - a, marks = (x || []).filter(k => k > d[0] && k <= d[d.length - 1]).map(k => '<u class="sc" style="left:' + ((msOf(k) - a) / w * 100).toFixed(2) + '%"></u>').join('')
-    LN.push({ d, x, tip: i => p.S.v[i] === null ? [['', '–']] : [[p.n, p.fin(p.S.top[i], p.S, i)]].concat((p.liso ? [] : orden).slice().reverse().filter(k => p.S.v[i][k] > 0).slice(0, 14).map(k => [items[k].n, p.own(p.S, i, k)])) })
-    return '<div><div class="pl-g" data-l="' + (LN.length - 1) + '" role="img" aria-label="' + esc(p.n + ': ' + p.fin(p.S.top[at[0]], p.S, at[0]) + ' → ' + p.fin(p.S.top[z], p.S, z)) + '"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + svg + ls + (uno ? '' : '<path class="lt" d="' + line(i => p.S.top[i]) + '"/>') + '</svg>' + marks +
-      '<i class="pl-d" style="left:' + X(z).toFixed(2) + '%;top:' + Y(p.S.top[z]).toFixed(2) + '%"></i><b class="pl-v" style="top:' + Y(p.S.top[z]).toFixed(2) + '%">' + esc(p.fin(p.S.top[z], p.S, z)) + '</b><u class="cur"></u></div><div class="pl-n"><b>' + esc(p.n) + '</b><small>' + esc(uno ? fm(T('evoDesde'), { d: dayText(d[z]) }) : dayText(d[at[0]]) + ' – ' + dayText(d[z])) + '</small></div></div>'
+    const R = p.real && p.real[z] !== null && p.real[z] !== undefined ? p.real : null, rt = R ? esc(T('realName') + ' ' + num1(R[z])) : '', junto = R && Math.abs(R[z] - p.S.top[z]) / (hi || 1) < .1, y = Y(p.S.top[z]).toFixed(2), yr = R ? Y(Math.max(R[z], junto ? p.S.top[z] : 0)).toFixed(2) : 0
+    LN.push({ d, x, tip: i => p.S.v[i] === null ? [['', '–']] : [[p.n, p.fin(p.S.top[i], p.S, i)]].concat(R && R[i] !== null ? [[T('realName'), num1(R[i])]] : [], orden.slice().reverse().filter(k => p.S.v[i][k] > 0).slice(0, 14).map(k => [items[k].n, p.own(p.S, i, k)])) })
+    return '<div><div class="pl-g" data-l="' + (LN.length - 1) + '" role="group" aria-label="' + esc(p.n + ': ' + p.fin(p.S.top[at[0]], p.S, at[0]) + ' → ' + p.fin(p.S.top[z], p.S, z)) + '"><svg viewBox="0 0 100 100" preserveAspectRatio="none">' + svg + ls + (uno ? '' : '<path class="lt" d="' + line(i => p.S.top[i]) + '"/>' + (R ? '<path class="lr" d="' + trazo(d, { v: R }, hi).line(i => R[i]) + '"/>' : '')) + '</svg>' + nombres + marks +
+      '<i class="pl-d" style="left:' + X(z).toFixed(2) + '%;top:' + y + '%"></i>' + (cab ? '' : R && !junto ? '<b class="pl-v" style="top:' + yr + '%"><em style="margin:0">' + rt + '</em></b><b class="pl-v" style="top:' + y + '%">' + esc(p.fin(p.S.top[z], p.S, z)) + '</b>' : '<b class="pl-v" style="top:' + (R ? yr : y) + '%">' + (R ? '<em>' + rt + '</em>' : '') + esc(p.fin(p.S.top[z], p.S, z)) + '</b>') + '<u class="cur"></u></div>' + pie(uno ? fm(T('evoDesde'), { d: dayText(d[z]) }) : dayText(d[at[0]]) + ' – ' + dayText(d[z])) + '</div>'
   }
-  // The charts of one stack side by side, and the bands with their figures of the last day: a click on either opens what is inside.
-  const pilaHtml = (id, d, P, x, cls) => {
+  // The charts of one stack side by side: a click on a band opens what is inside. cab: the box already says its name and figures.
+  const pilaHtml = (id, d, P, x, cab) => {
     if (!P.panels.some(p => p.S.v.filter(v => v !== null).length > 1)) return ''
+    // The drawing starts on the first day with a figure, the same one for the charts side by side.
+    const ini = Math.min.apply(null, P.panels.map(p => p.S.v.findIndex(v => v !== null)).filter(i => i >= 0)), corta = l => l.slice(ini)
+    d = corta(d); P.panels.forEach(p => { p.S = { v: corta(p.S.v), top: corta(p.S.top), raw: corta(p.S.raw), n: corta(p.S.n) }; if (p.real) p.real = corta(p.real) })
     const fin = p => { for (let i = d.length - 1; i >= 0; i--) if (p.S.v[i] !== null) return i; return -1 }, ult = P.panels.map(fin)
     const peso = k => P.panels.reduce((t, p, j) => t || (ult[j] < 0 ? 0 : p.S.v[ult[j]][k]), 0), usados = P.items.map((it, k) => k).filter(k => P.panels.some(p => p.S.v.some(v => v !== null && v[k] > 0)))
     // The biggest below; the parts of one color keep their order, from dark to light.
-    const orden = P.fijo ? usados : usados.sort((a, b) => peso(b) - peso(a)), tops = P.panels.map(p => Math.max.apply(null, p.S.top.map(v => v || 0).concat(0))), hi = Math.max.apply(null, tops)
-    const fila = k => { const it = P.items[k]; return '<div role="row"' + (it.dr ? ' data-dr="' + it.id + '"' : '') + ' data-b="' + it.id + '" style="--c:' + it.c + '"><span role="rowheader" title="' + esc(it.n) + '"><i></i>' + (it.dr ? '<button type="button">' + esc(it.n) + '</button>' : esc(it.n)) + '</span>' + P.panels.map((p, j) => '<span role="cell">' + (ult[j] < 0 || p.liso ? '–' : esc(p.own(p.S, ult[j], k))) + '</span>').join('') + '</div>' }
-    return (P.crumb ? '<div class="evo-t"><button type="button" class="btn" data-dr="" data-pila="' + id + '">' + esc(P.todas) + '</button><b>' + esc(P.crumb) + '</b></div>' : '') +
-      '<div class="pl ' + (cls || '') + '" data-pila="' + id + '"><div class="pl-p">' + P.panels.map((p, j) => pilaPanel(d, P.items, orden, p, P.junto ? hi : tops[j], x)).join('') + '</div><div class="pl-l" role="table" style="--n:' + P.panels.length + '"><div class="hd" role="row"><span></span>' + P.panels.map(p => '<span role="columnheader">' + esc(p.n) + '</span>').join('') + '</div>' + orden.slice().reverse().map(fila).join('') + '</div></div>'
+    const orden = P.fijo ? usados : usados.sort((a, b) => peso(b) - peso(a))
+    return '<div class="pl" data-pila="' + id + '">' + (P.crumb ? '<div class="pl-c"><button type="button" class="btn" data-dr="">' + esc(P.todas) + '</button><b>' + esc(P.crumb) + '</b></div>' : '') + P.panels.map(p => pilaPanel(d, P.items, orden, p, x, cab)).join('') + '</div>'
   }
-  const setSw = (sw, has, on) => { sw.hidden = !has; sw.querySelectorAll('button').forEach(b => { const o = (b.dataset.e === '1') === on; b.classList.toggle('on', o); b.setAttribute('aria-pressed', o ? 'true' : 'false') }) }
-  // One chart of a person, in its own place and at its own height.
+  // Lays the new drawing over a box, whose own size never changes; '' takes it away.
+  const encima = (box, html) => { const ev = box.querySelector(':scope>.evo'); if (ev) ev.remove(); if (html) { const n = document.createElement('div'); n.className = 'evo'; n.innerHTML = html; box.appendChild(n) } }
+  // A chart with no history keeps its selector in place, with «Evolución» off: nothing appears later and pushes what is beside it.
+  const setSw = (sw, has, on) => { sw.querySelectorAll('button').forEach(b => { const o = (b.dataset.e === '1') === on; b.classList.toggle('on', o); b.setAttribute('aria-pressed', o ? 'true' : 'false'); if (b.dataset.e === '1') { b.setAttribute('aria-disabled', has ? 'false' : 'true'); if (has) b.removeAttribute('data-tip'); else b.dataset.tip = T('evoFalta') } }) }
+  // One chart of a person: its frame, title, figures and legend stay; only the drawing changes.
   const paintViz = (box, H) => {
-    const id = box.dataset.evb, sw = box.querySelector('.evo-sw'), g = H ? [cae(H)] : [], html = !H || (id !== 'adn' && !conDims(g[0], id)) ? '' : pilaHtml(id, H.d, id === 'adn' ? pilaAdn(g, H.d) : pilaCat(g, H.d, id), H.x, id === 'adn' ? '' : 'col'), has = html !== '', on = has && EVO.has(id)
-    if (sw) setSw(sw, has, on)
-    let ev = box.querySelector('.evo')
-    if (!on) { box.classList.remove('ev'); if (ev) ev.remove(); return }
-    if (!ev) { ev = document.createElement('div'); ev.className = 'evo'; ev.style.minHeight = box.offsetHeight + 'px'; box.appendChild(ev) }
-    ev.innerHTML = (id === 'adn' ? '' : '<div class="evo-t">' + esc((box.closest('#pane-me') ? J('titlesme') : TITLES)[id] || '') + '</div>') + html
-    box.classList.add('ev')
+    const id = box.dataset.evb, sw = box.querySelector('.evo-sw'), g = H ? [cae(H)] : [], html = !H || (id !== 'adn' && !conDims(g[0], id)) ? '' : pilaHtml(id, H.d, id === 'adn' ? pilaAdn(g, H.d) : pilaCat(g, H.d, id), H.x, id !== 'adn'), on = html !== '' && EVO.has(id)
+    if (sw) setSw(sw, html !== '', on)
+    box.classList.toggle('ev', on); encima(box, on ? html : '')
   }
-  // The business areas, in the place of their rows: Ocupación and Expertise; a click on an area opens its subareas.
+  // The business areas, over their rows: Ocupación and Expertise; a click on an area opens its subareas.
   const paintAreas = (sec, hs, team) => {
     const d = hs.length ? ejeDe(hs) : [], html = hs.some(H => META().a.some(a => some(H.get('o:' + a.id)))) && d.length > 1 ? pilaHtml('areas', d, pilaAreas(hs, d, EVO.get('areas') || '', team), hs.length === 1 ? hs[0].x : []) : '', on = html !== '' && EVO.has('areas')
-    const sw = sec.querySelector('.evo-sw'); if (sw) setSw(sw, html !== '', on)
-    sec.querySelectorAll('.ar-pl').forEach(x => x.remove()); sec.classList.toggle('ev', on)
-    if (!on) return
-    const box = document.createElement('div'); box.className = 'ar-pl'; box.innerHTML = html; sec.querySelector('.ar-ctl').after(box)
+    const sw = sec.querySelector('.evo-sw'), box = sec.querySelector('.ar-list'); if (sw) setSw(sw, html !== '', on)
+    sec.classList.toggle('ev', on); if (box) encima(box, on ? html : '')
   }
   const paintPerson = (root, H) => { root.querySelectorAll('.viz[data-evb]').forEach(b => paintViz(b, H)); root.querySelectorAll('.areas:not(.team)').forEach(s => paintAreas(s, H ? [H] : [], false)) }
   const MEH = histOf(MINE.h)
@@ -159,7 +167,7 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
   // What a column's figure is made of: the score, of its categories; a category, of its dimensions; anything else, one band.
   const cellPila = (H, k, key, color) => {
     const g = [cae(H)], cat = k.indexOf('cat:') === 0 ? k.slice(4) : '', real = /^[rC]/.test(key), P = key === 'n' || (key === 'r' && CAT_IDS.some(c => some(H.get('C:' + c)))) ? pilaScore(g, H.d) : cat && conDims(g[0], cat) ? pilaCat(g, H.d, cat) : null
-    if (P) return { items: P.items, S: P.panels[real ? 1 : 0].S }
+    if (P) return { items: P.items, S: real ? P.deReal() : P.panels[0].S }
     return { items: [{ n: '', c: color }], S: capas(g, H.d, [key], { tope: key }) }
   }
   const adnOfKey = n => { const o = Object.keys(ARCH), a = Math.floor(n / o.length), b = n % o.length; return [o[a], o[b]].filter((id, i) => ARCH[id] && (i === 0 || b !== a)) }
@@ -183,7 +191,7 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
     const lit = idx.filter(k => picked.has(k) && histP(people[k])), hs = (lit.length ? lit : idx).map(k => histP(people[k])).filter(Boolean); if (!hs.length) return ''
     const d = ejeDe(hs), g = hs.map(cae), abierta = EVO.get('equipo') || ''; if (d.length < 2) return ''
     const abre = c => g.some(h => conDims(h, c)), P = mode === 'cat' ? (CATS[abierta] && abre(abierta) ? Object.assign(pilaCat(g, d, abierta), { crumb: CATS[abierta][0], todas: T('evoTodasCat') }) : pilaScore(g, d, abre)) : mode === 'dim' ? (CAT_IDS.some(abre) ? pilaDims(g, d) : null) : mode === 'arch' ? pilaAdn(g, d) : pilaAreas(g, d, abierta, true)
-    const html = P ? pilaHtml('equipo', d, P, []) : ''; return html ? '<div class="ar-pl">' + html + '</div>' : ''
+    const html = P ? pilaHtml('equipo', d, P, []) : ''; return html
   }
   // The bell over time, in three dimensions: across, the figure; in depth, the days, today in front; in height, the people. Dragging (or the arrow
   // keys) turns it. The same normal curve as the bell of today, one per day, joined into a surface; in «Barras», the people counted.
@@ -205,7 +213,7 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
     let g = '<rect class="g3-h" x="' + (o.x0 + 4) + '" y="' + (o.y0 + 4) + '" width="' + (o.w - 8) + '" height="' + (o.h - 8) + '" fill="transparent" stroke="transparent" rx="8"/>' + (o.title ? '<text x="' + (o.x0 + 16) + '" y="' + (o.y0 + 28) + '" font-size="17" fill="#A9ADB1" font-family="' + SVG_FONT + '">' + esc(o.title) + '</text>' : '')
     // The floor: the figure in front, the days on the side that is nearer.
     for (let v = 0; v <= hi; v += hi === 5 ? 1 : 20) g += '<path d="M' + xy(P(v / hi, 0, 0)) + 'L' + xy(P(v / hi, 1, 0)) + '" stroke="#2C3035"/>' + tx(P(v / hi, 1.09, 0), String(v), 'middle')
-    const paso = Math.max(1, Math.ceil((C.length - 1) / 5)), fechas = C.filter((c, i) => i === C.length - 1 || (i % paso === 0 && 1 - T01(c) > .1))
+    const paso = Math.max(1, Math.ceil((C.length - 1) / (o.w < 300 ? 2 : 5))), fechas = C.filter((c, i) => i === C.length - 1 || (i % paso === 0 && 1 - T01(c) > .1))
     fechas.forEach(c => { g += '<path d="M' + xy(P(0, T01(c), 0)) + 'L' + xy(P(1, T01(c), 0)) + '" stroke="#2C3035"/>' + tx(P(lado ? 1.05 : -.05, T01(c), 0), dayText(c.x), lado ? 'start' : 'end') })
     const caras = [], cara = (pts, c, j, extra) => { caras.push({ z: pts.reduce((t, p) => t + p[2], 0) / pts.length, s: '<path d="M' + pts.map(xy).join('L') + 'Z" fill="' + c + '" data-q="' + j + '" ' + (extra || '') + '/>' }) }
     let pico = 0
@@ -249,16 +257,17 @@ export const EVO_JS = String.raw`${HISTORIA_JS}
   document.addEventListener('pointermove', e => { if (!gira) return; vuelta((e.clientX - gira[0]) * .008, e.pointerType === 'mouse' ? (e.clientY - gira[1]) * .006 : 0); gira = [e.clientX, e.clientY] })
   ;['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, () => { gira = null }))
   document.addEventListener('keydown', e => { const d = { ArrowLeft: [-.1, 0], ArrowRight: [.1, 0], ArrowUp: [0, -.08], ArrowDown: [0, .08] }[e.key]; if (d && e.target && e.target.closest && e.target.closest('.g3')) { e.preventDefault(); vuelta(d[0], d[1]) } })
-  const guardaEvo = () => { const h = location.hash, mine = document.getElementById('pane-rank') === null || document.getElementById('pane-rank').hidden; history.replaceState(null, '', evoOn(mine ? '#mi-nivel' : h || '#ranking')); hideTip(); paintEvo() }
+  const guardaEvo = id => { const h = location.hash, mine = document.getElementById('pane-rank') === null || document.getElementById('pane-rank').hidden; history.replaceState(null, '', evoOn(mine ? '#mi-nivel' : h || '#ranking')); hideTip(); paintEvo(id) }
   // Opens what is inside a band, or goes back to all of them.
   document.addEventListener('click', e => {
     const b = e.target && e.target.closest ? e.target.closest('[data-dr]') : null, box = b && b.closest('[data-pila]'); if (!box) return
-    EVO.set(box.dataset.pila, b.dataset.dr); guardaEvo()
+    EVO.set(box.dataset.pila, b.dataset.dr); guardaEvo(box.dataset.pila)
   })
+  document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.matches && e.target.matches('path[data-dr]')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })) } })
   document.addEventListener('click', e => {
-    const b = e.target && e.target.closest ? e.target.closest('.evo-sw button') : null; if (!b) return
+    const b = e.target && e.target.closest ? e.target.closest('.evo-sw button') : null; if (!b || b.getAttribute('aria-disabled') === 'true') return
     e.preventDefault(); const id = b.parentNode.dataset.evo
     if (b.dataset.e === '1') EVO.set(id, ''); else EVO.delete(id)
-    guardaEvo()
+    guardaEvo(id)
   })
 `

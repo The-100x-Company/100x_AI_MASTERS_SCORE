@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { evoSwitch, EVO_JS } from './evolucion'
+import { EVO_CSS, evoSwitch, EVO_JS } from './evolucion'
 import { capas } from './pila'
 import type { Linea } from './pila'
 
@@ -37,15 +37,33 @@ test('inside an area, its subareas add up to that area\'s part, also when they r
   expect(redondo(s.v[2] as number[])).toEqual([0.5, 0.5])
 })
 
-test('Expertise adds up to nothing: the top is the mean of the areas; a day with no figure is a gap, never a zero', () => {
-  const s = capas([gente({ 'e:a': [null, null, 80], 'e:b': [null, null, 40] })], D, ['e:a', 'e:b'], { tope: 'media' })
-  expect(s.top).toEqual([null, null, 60])
+test('Expertise is the points of every area added up, past 100, and of every person of a team; a day with no figure is a gap, never a zero', () => {
+  const s = capas([gente({ 'e:a': [null, null, 80], 'e:b': [null, null, 40] })], D, ['e:a', 'e:b'], { tope: 'suma' })
+  expect(s.top).toEqual([null, null, 120])
+  const dos = [gente({ 'e:a': [10, 20, 80] }), gente({ 'e:a': [null, 40, 50] })]
+  expect(capas(dos, D, ['e:a'], { tope: 'suma', suma: true }).top).toEqual([10, 60, 130])
   expect(s.raw[2]).toEqual([80, 40])
 })
 
 test('several people: the mean of each one\'s stack, from the day each one begins', () => {
   const s = capas([gente({ 'c:a': [40, 40, 40], n: [40, 40, 40] }), gente({ 'c:a': [80, 80], n: [80, 80] }, D.slice(1))], D, ['c:a'], { tope: 'n' })
   expect(redondo(s.top)).toEqual([40, 60, 60])
+})
+
+test('a mean starts when half of the people have a figure: one early arrival is not the team', () => {
+  const uno = (desde: number, v: number) => gente({ n: D.map((_, i) => (i >= desde ? v : null)) })
+  const equipo = [uno(0, 90), uno(1, 30), uno(2, 30), uno(2, 30)]
+  expect(capas(equipo, D, ['n'], { tope: 'n' }).top).toEqual([null, 60, 45])
+  // Added up, everybody counts from their first day.
+  expect(capas(equipo, D, ['n'], { tope: 1, suma: true }).top).toEqual([1, 2, 4])
+})
+
+test('the evolution lies over a box that keeps its place; the real level is one line over the bands', () => {
+  expect(EVO_CSS).toContain('.evo{position:absolute;inset:0')
+  for (const oculta of ['.viz.ev>.spot{display', '.ar-list{display', '.g-paint{display', '.ar-tools{display']) expect(EVO_CSS.includes(oculta)).toBe(false)
+  expect(EVO_JS).not.toContain('minHeight')
+  expect(EVO_JS).not.toContain('pl-l')
+  expect(EVO_JS).toContain('class="lr"')
 })
 
 test('the page gets the same calculation and keeps the opened area in its address', () => {
