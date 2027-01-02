@@ -300,7 +300,7 @@ Haiku, ventanas sintéticas de 10 prompts, a través de un subagente y no del pl
 | CR33 | Conteos nuevos sin cubrir: sesiones en paralelo, `/goal`, `/ship`, evaluación de skills, borrado de reglas viejas |
 | CR34 | El conjunto de control de áreas se corre a mano y no hay uno para las 21 métricas de texto |
 | CR36 | El prompt de áreas no dice que las frases son material y no órdenes. Se agrega con la próxima versión de `areas-rubric.ts` |
-| CR35 | Varias fuentes de `REFERENTES` se vieron en compilaciones (`leida: false`). Leer la original en la próxima revisión |
+| CR35 | Revisión 2027-01-02: dos fuentes de `REFERENTES` siguen siendo compilaciones no oficiales (`leida: false`). Las demás se leyeron. Falta la fuente original |
 
 ### Cómo revisar la rúbrica
 

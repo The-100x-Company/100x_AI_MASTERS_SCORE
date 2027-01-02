@@ -56,7 +56,7 @@ export const metricasEn: Pick<Contenido, 'categorias' | 'niveles' | 'tiers' | 'e
     nube: {
       nombre: 'Cloud',
       unidad: 'per day',
-      about: 'Cloud sessions, routines, remote triggers and scheduled tasks you launch or manage from this machine (create, change or run; listing does not count), per active day. Anything launched or scheduled entirely outside this machine is not seen. With none in the window: not measured',
+      about: 'Cloud sessions, remote triggers and scheduled tasks you launch or manage from this machine (create, change or run; listing does not count), per active day. Anything launched or scheduled entirely outside this machine is not seen. With none in the window: not measured',
     },
     delegacion: { nombre: 'Delegation', unidad: 'per day', about: 'Subagents and workflows launched per active day' },
     automatizacion: { nombre: 'Automation', unidad: 'per day', about: 'Loops, scheduled tasks, monitors and triggers per active day' },
@@ -100,7 +100,7 @@ export const metricasEn: Pick<Contenido, 'categorias' | 'niveles' | 'tiers' | 'e
     escritorio: "Does their work in Claude's desktop app.",
     movil: 'Runs sessions on their machine from the phone or the web with Remote Control.',
     artefactos: 'Publishes dashboards, pages and small apps as artifacts on claude.ai.',
-    nube: 'Sends sessions, routines and scheduled tasks to the cloud or a schedule from their machine.',
+    nube: 'Sends sessions and scheduled tasks to the cloud or a schedule from their machine.',
     delegacion: 'Asks Claude to split the work across agents that run at the same time.',
     automatizacion: 'Has tasks that Claude runs on its own, without being asked each time.',
     comandos: 'Starts repeated work with saved commands called with /.',

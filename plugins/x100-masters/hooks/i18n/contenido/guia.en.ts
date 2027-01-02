@@ -217,7 +217,7 @@ export const guiaEn: Contenido['guia'] = {
     ],
   },
   nube: {
-    measure: 'You send cloud sessions, routines and scheduled tasks from this computer. Work done elsewhere does not show.',
+    measure: 'You send cloud sessions and scheduled tasks from this computer. Work done elsewhere does not show.',
     how: [
       'Choose "Cloud" in the environment selector, under the message box.',
       'Type /schedule to create a scheduled task that runs in the cloud.',
