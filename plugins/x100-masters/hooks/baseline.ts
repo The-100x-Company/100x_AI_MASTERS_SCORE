@@ -170,7 +170,7 @@ export const NOTES: Record<string, Note> = {
   escritorio: { source: 'conteo', r: 0.57, separates: 'no', why: 'Parte del trabajo en la app de escritorio. En ISMO todo es escritorio (p25 0,99): mide dónde se instaló, no cómo se trabaja.' },
   movil: { source: 'conteo', r: null, separates: 'no', why: 'Días con Remote Control. Nadie lo usa hoy (todos 0). Se conserva: separa en teoría a quien sigue el trabajo fuera del escritorio.' },
   artefactos: { source: 'conteo', r: 0.55, separates: 'si', why: 'Artefactos publicados por día. Real p50 0,23. Empuje oficial de la ronda 0.5.0.' },
-  nube: { source: 'conteo', r: 0.14, separates: 'no', why: 'Sesiones en la nube, rutinas y disparadores. Casi nadie lo usa (máx 0,56). Separa en teoría.' },
+  nube: { source: 'conteo', r: 0.14, separates: 'no', why: 'Sesiones en la nube, tareas programadas y disparadores. Casi nadie lo usa (máx 0,56). Separa en teoría.' },
   contexto: { source: 'regex', r: -0.08, separates: 'no', why: 'Prompts con @archivo o ruta. Regex FILE de score.ts. No separa: quien trabaja con documentos de negocio pega texto en vez de rutas [?]. ' + BP + ', «Write a specific prompt».' },
   planificacion: { source: 'regex', r: 0.68, separates: 'si', why: 'Spec, plan o entrevista previa por 100 prompts: regex PLAN más ExitPlanMode, AskUserQuestion y archivos spec. ' + BP + ', «Brainstorm with Claude first». Real p50 2,6.' },
   conduccion: { source: 'conteo', r: 0.52, separates: 'si', why: 'Interrupciones (Esc) por 100 prompts. ' + BP + ', «Steer the session». Real p50 0,7.' },

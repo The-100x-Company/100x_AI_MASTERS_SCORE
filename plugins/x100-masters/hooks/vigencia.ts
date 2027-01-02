@@ -30,5 +30,5 @@ export const TECHO = [
 // What the advice may recommend today. Sonnet's training is older than the product: without this list it recommends what it remembers.
 export const PRODUCTO = [
   'Funciones vigentes de Claude que puedes recomendar, si a la persona le sirven: skills propios y su evaluación; CLAUDE.md corto para las reglas estrictas y memoria para lo demás; subagentes y workflows; /goal y /loop con criterio de salida; tareas programadas, también en la nube; proyectos con sesiones en paralelo; /code-review y /security-review; hooks y mods; conectores MCP; artefactos con datos en vivo, hojas y pizarras; Remote Control desde el teléfono; nivel de esfuerzo según la tarea.',
-  'No recomiendes trucos que ya no ayudan: «piensa paso a paso», MAYÚSCULAS, «no te equivoques», dictar cada paso, usar subagentes solo para ahorrar contexto ni agregar reglas sin quitar las viejas.',
+  'No recomiendes trucos que ya no ayudan: «piensa paso a paso», MAYÚSCULAS, «no te equivoques», dictar cada paso ni agregar reglas sin quitar las viejas.',
 ].join('\n')
