@@ -121,7 +121,7 @@ En esta versión el mod habla español e inglés. Elige el idioma por el ajuste 
 
 - Lee Claude Code, Cowork y la exportación del chat. No puede leer claude.ai por sí solo. No cuentan Claude in Chrome ni Office.
 - Los formatos de Cowork y de la exportación del chat no están documentados. Sin verificar con una sesión real ni con una exportación real.
-- Móvil y nube se ven solo por rastro local: días con sesiones manejadas por Remote Control, y sesiones cloud, rutinas y tareas programadas lanzadas o gestionadas desde esta computadora. Sin rastro, la métrica muestra «sin medir» y no entra al promedio.
+- Móvil y nube se ven solo por rastro local: días con sesiones manejadas por Remote Control, y sesiones cloud y tareas programadas lanzadas o gestionadas desde esta computadora. Sin rastro, la métrica muestra «sin medir» y no entra al promedio.
 - El dominio y el rol de owner o admin los declara el mod. La base no puede verificarlos contra Anthropic. Quien se registre sin la llave de la empresa recibe sobres que no puede abrir.
 - Quien tenga la llave de la empresa lee todo lo de esa empresa. Se comparte solo por canal privado.
 - Las listas que carga 100x (individuos aceptados, admins, perfiles vinculados) usan el SHA-256 simple de cada correo, así que quien conoce un correo puede comprobar si está en esas listas. En cada alta el servidor recibe ese hash simple solo para buscarlo y no lo guarda.

@@ -223,7 +223,7 @@ export const GUIDE: Record<string, { measure: string; how: string[]; examples: s
     ],
   },
   nube: {
-    measure: 'Mandas sesiones cloud, rutinas y tareas programadas desde este equipo. Lo hecho fuera de él no se ve.',
+    measure: 'Mandas sesiones cloud y tareas programadas desde este equipo. Lo hecho fuera de él no se ve.',
     how: [
       'Elige «Cloud» en el selector de entorno, debajo del cuadro de mensaje.',
       'Escribe /schedule para crear una tarea programada que corre en la nube.',
@@ -646,7 +646,7 @@ export const MEASURE_THEM: Record<string, string> = {
   escritorio: 'Hace su trabajo en la app de escritorio de Claude.',
   movil: 'Maneja sesiones de su equipo desde el teléfono o la web con Remote Control.',
   artefactos: 'Publica tableros, páginas y apps pequeñas como artefactos en claude.ai.',
-  nube: 'Manda a la nube o a una agenda sesiones, rutinas y tareas programadas desde su equipo.',
+  nube: 'Manda a la nube o a una agenda sesiones y tareas programadas desde su equipo.',
   delegacion: 'Le pide a Claude repartir el trabajo en agentes que avanzan al mismo tiempo.',
   automatizacion: 'Tiene tareas que Claude corre solo, sin pedirlas cada vez.',
   comandos: 'Arranca su trabajo repetido con comandos guardados que llama con /.',

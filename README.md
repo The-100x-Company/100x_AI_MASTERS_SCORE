@@ -123,7 +123,7 @@ In this version the mod speaks Spanish and English. It picks the language from t
 
 - It reads Claude Code, Cowork and the chat export. It cannot read claude.ai by itself. Claude in Chrome and Office are not counted.
 - The formats of Cowork and of the chat export are not documented. Not verified with a real session or a real export.
-- Mobile and cloud are seen only through local traces: days with sessions driven by Remote Control, and cloud sessions, routines and scheduled tasks launched or managed from this computer. When there is no trace the metric shows "not measured" and stays out of the average.
+- Mobile and cloud are seen only through local traces: days with sessions driven by Remote Control, and cloud sessions and scheduled tasks launched or managed from this computer. When there is no trace the metric shows "not measured" and stays out of the average.
 - The domain and the owner or admin role are declared by the mod. The database cannot check them against Anthropic. Someone who registers without the company key receives envelopes they cannot open.
 - Whoever holds the company key reads everything of that company. Share it only through a private channel.
 - The lists that 100x loads (accepted individuals, admins, linked profiles) use the plain SHA-256 of each email, so whoever knows an email can check whether it is on those lists. At each registration the server receives that plain hash only to look it up and does not store it.

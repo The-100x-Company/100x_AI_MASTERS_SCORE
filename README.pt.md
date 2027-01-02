@@ -121,7 +121,7 @@ Nesta versão o mod fala espanhol e inglês. Escolhe o idioma pela configuraçã
 
 - Lê o Claude Code, o Cowork e a exportação do chat. Não consegue ler o claude.ai sozinho. Claude in Chrome e Office não contam.
 - Os formatos do Cowork e da exportação do chat não são documentados. Não verificado com uma sessão real nem com uma exportação real.
-- Celular e nuvem aparecem só por rastro local: dias com sessões conduzidas por Remote Control, e sessões cloud, rotinas e tarefas agendadas iniciadas ou gerenciadas a partir deste computador. Sem rastro, a métrica mostra «não medido» e fica fora da média.
+- Celular e nuvem aparecem só por rastro local: dias com sessões conduzidas por Remote Control, e sessões cloud e tarefas agendadas iniciadas ou gerenciadas a partir deste computador. Sem rastro, a métrica mostra «não medido» e fica fora da média.
 - O domínio e o papel de owner ou admin são declarados pelo mod. O banco não consegue verificá-los junto à Anthropic. Quem se cadastra sem a chave da empresa recebe envelopes que não consegue abrir.
 - Quem tem a chave da empresa lê tudo dessa empresa. Ela só circula por canal privado.
 - As listas que a 100x carrega (indivíduos aceitos, admins, perfis vinculados) usam o SHA-256 simples de cada e-mail, então quem conhece um e-mail pode verificar se ele está nessas listas. A cada cadastro o servidor recebe esse hash simples só para consultá-lo e não o guarda.
